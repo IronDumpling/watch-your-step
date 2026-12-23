@@ -16,6 +16,25 @@ func setup(root):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heart = game.heart_shape()
 	items[5] = make_alarm()
+	items[7] = svg_icon("""
+<path fill="#ff4d36" stroke="#632d30" stroke-width="6" d="M10 47L27 54L51 40L83 67Q117 69 120 91L109 102H11Z"/>
+<path stroke="#fffbe9" stroke-width="10" d="M12 92H113 M44 64L60 50 M59 74L74 60"/>
+""")
+	items[8] = svg_icon("""
+<path fill="#30d98e" stroke="#164739" stroke-width="6" d="M22 19H76V68Q116 69 117 100H19Z"/>
+<path stroke="#ffdd44" stroke-width="12" d="M19 27H79 M18 102H116"/>
+<path stroke="white" stroke-width="6" d="M35 43V70"/>
+""")
+	items[9] = svg_icon("""
+<path fill="#a55bfb" stroke="#40297b" stroke-width="6" d="M14 19L37 29L51 17L82 43Q115 42 119 65H12Z"/>
+<path stroke="#43359e" fill="none" stroke-width="9" d="M28 67L96 79L28 92L96 103 M12 109H117"/>
+<path stroke="#ffffff" stroke-width="6" d="M19 54H97"/>
+""")
+	items[10] = svg_icon("""
+<rect x="34" y="6" width="62" height="115" rx="30" fill="#5ddfff" stroke="#11578b" stroke-width="6" transform="rotate(24 65 64)"/>
+<path stroke="#175992" stroke-width="15" fill="none" d="M40 48L78 32L90 74"/>
+<path stroke="#ffffff" stroke-width="6" fill="none" d="M40 48L78 32L90 74"/>
+""")
 	items[4] = svg_icon("""
 <path fill="#fbb526" stroke="#6b291d" stroke-width="6" stroke-linejoin="round" d="M11 25 Q20 31 34 25 C53 45 59 82 76 81 L102 73 Q122 80 122 96 Q116 108 75 108 C57 106 47 62 29 61 L24 105 H15 L17 64 Q6 46 11 25Z"/>
 <path fill="none" stroke="#fff2ac" stroke-width="6" d="M18 36 Q21 44 32 44 M82 91 L102 84"/>
@@ -117,7 +136,7 @@ func _draw():
 	words("红心回血",77,150,17)
 	for k in [4,5,6]:
 		draw_texture_rect(items[k],Rect2(37,158+(k-4)*30,29,29),false)
-	words("高跟鞋   步幅加大，时长叠加",77,178,15,GOLD)
+	words("鞋子       每步磨损，踩脏脱鞋",77,178,15,GOLD)
 	words("闹钟       子弹时间",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
 	words("右键使用主动道具，拾取会替换",39,269,15,MUTED)
@@ -125,6 +144,18 @@ func _draw():
 	words("F1    开发者调参",1092,51,18,WHITE,168)
 	if game.dead:
 		return
+	var shoe = game.shoes
+	box(194,582,142,120,INK)
+	if shoe.kind:
+		draw_texture_rect(items[shoe.kind],Rect2(199,588,44,44),false)
+		words(shoe.NAMES[shoe.kind],249,618,18,GOLD)
+		words(shoe.effect(),194,651,16,WHITE,142)
+		box(210,660,110,6,Color("415d70"),3)
+		box(210,660,110.0*shoe.remaining/shoe.capacity(),6,MINT,3)
+		words("剩余 %d 步"%shoe.remaining,194,689,15,MUTED,142)
+	else:
+		words("光脚",194,632,21,WHITE,142)
+		words("踩污物扣心",194,668,16,MUTED,142)
 	box(944,582,142,120,INK)
 	if game.held:
 		draw_texture_rect(items[game.held],Rect2(987,589,56,56),false)
@@ -137,7 +168,7 @@ func _draw():
 		box(944,532,142,42,INK)
 		words("吸尘 %.1f 秒"%game.vacuum_left,944,559,16,MINT,142)
 	var cfg = game.cfg
-	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+cfg.bonus))
+	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+maxf(cfg.bonus,cfg.jump_bonus)))
 	var base = cfg.max_step*scale_px
 	var length = game.reach()*scale_px
 	var x = 640-length*.5
@@ -152,12 +183,12 @@ func _draw():
 	var f = maxf(0,game.charge) if game.swing<0 else game.last_charge
 	var stride = lerpf(cfg.min_step,game.reach(),f)
 	box(x,634,length,14,Color("415d70"),7)
-	if game.boost_left>0:
+	if shoe.bonus()>0:
 		box(x+base,634,length-base,14,Color("98712d"),5)
 	box(x,634,minf(stride*scale_px,base),14,MINT,7)
 	if stride>cfg.max_step:
 		box(x+base,634,(stride-cfg.max_step)*scale_px,14,GOLD,5)
-	if game.boost_left>0:
+	if shoe.bonus()>0:
 		draw_line(Vector2(x+base,631),Vector2(x+base,651),WHITE,2)
 	words("步幅 %.2f / %.2f 米"%[stride,game.reach()],371,683,16)
 	var state = "按住空格起步" if game.distance==0 else "自由迈步"
@@ -171,8 +202,6 @@ func _draw():
 		state = "%.1f 秒后蓄力"%(left+slow_part*(1-cfg.slow))
 	words(state,590,683,16,MUTED,130)
 	var effects = ""
-	if game.boost_left>0:
-		effects += "鞋 %.1fs  "%game.boost_left
 	if game.slow_left>0:
 		effects += "慢速 %.1fs"%game.slow_left
 	words(effects,721,683,16,VIOLET if game.slow_left>0 else GOLD,200)

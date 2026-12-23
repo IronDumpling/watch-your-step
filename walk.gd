@@ -4,7 +4,7 @@ var cam = Camera3D.new()
 var body = Node3D.new()
 var feet = []
 var ground = preload("res://ground.gd").new()
-var soles = []
+var shoes = preload("res://shoes.gd").new()
 var paws = []
 var dog_stride = 0.0
 var dog_pair = 0
@@ -34,7 +34,6 @@ var dog
 var next_dog
 var trail_z
 
-var boost_left = 0.0
 var idle = 0.0
 var last_charge = 0.0
 var auto_charge = false
@@ -213,9 +212,6 @@ func _ready():
 	for i in [-1,1]:
 		var f = group(self,Vector3(i*.19,0,0))
 		feet.append(f)
-		part(f,Vector3(0,.11,0),Vector3(.29,.19,.49),RED)
-		var sole = part(f,Vector3(0,.04,0),Vector3(.30,.07,.5),"fff5db")
-		soles.append(ground.carrier(ground.sole,Vector2(.27,.46),int(cfg.foot_loss),sole))
 		legs.append(part(self,Vector3.ZERO,Vector3.ONE,NAVY))
 		part(body,Vector3(i*.41,.31,0),Vector3(.2,.46,.26),GOLD).rotation.z = i*.22
 		part(body,Vector3(i*.46,.06,0),Vector3.ONE*.22,"ed995e",1)
@@ -226,6 +222,7 @@ func _ready():
 	part(body,Vector3(0,1.16,-.33),Vector3(.76,.08,.53),RED)
 	part(body,Vector3(0,.37,.29),Vector3(.5,.55,.24),"147e95")
 	part(body,Vector3(0,.29,.43),Vector3(.39,.22,.09),"37c8bb")
+	shoes.setup(self)
 	add_child(aim)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
 	part(aim,Vector3.ZERO,Vector3(.25,.03,.42),"ffffff")
@@ -287,7 +284,14 @@ func grow():
 			spawn_item(row,x,randi()%3)
 		elif j>=4 and (j-4)%int(cfg.gap*cfg.items)==0:
 			var index = int((j-4)/(cfg.gap*cfg.items))
-			spawn_item(row,randf_range(-edge,edge),[6,3,5,4][index%4])
+			spawn_item(row,randf_range(-edge,edge),[6,3,5][index%3])
+		if j>=2 and (j-2)%int(cfg.gap*cfg.shoe_gap)==0:
+			var choice = int((j-2)/(cfg.gap*cfg.shoe_gap))%shoes.TYPES.size()
+			var x = randf_range(-edge,edge)
+			if objects.size() and objects.back().get_parent()==row:
+				x = -edge if objects.back().position.x>=0 else edge
+			if not ground.at(Vector3(x,0,-j)):
+				spawn_item(row,x,shoes.TYPES[choice])
 	while rows.front().position.z > -distance+8:
 		rows.pop_front().queue_free()
 	ground.prune()
@@ -312,7 +316,7 @@ func spawn_item(row,x,k):
 	elif k==3:
 		heart_pickup(n)
 	else:
-		var c = [GOLD,PURPLE,"0ed9ef"][k-4]
+		var c = shoes.COLORS.get(k,PURPLE if k==CLOCK else "0ed9ef")
 		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
 		var sprite = Sprite3D.new()
 		n.add_child(sprite)
@@ -341,14 +345,14 @@ func contact(p):
 	return null
 
 func reach():
-	return cfg.max_step+(cfg.bonus if boost_left>0 else 0.0)
+	return cfg.max_step+shoes.bonus()
 
 func preview():
 	var base = feet[1-side].position
 	var mouse = get_viewport().get_mouse_position()
 	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
 	var diff = point-base
-	var limit = deg_to_rad(cfg.angle)
+	var limit = deg_to_rad(shoes.turn_angle())
 	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense,-limit,limit)
 	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*stride
@@ -429,11 +433,12 @@ func step():
 func reward(k):
 	if k==3:
 		change_lives(int(cfg.extra))
-	elif k==4:
-		boost_left += cfg.boost_seconds
+		feedback = "红心 +%d"%int(cfg.extra)
+	elif k in shoes.TYPES:
+		feedback = shoes.equip(k)
 	else:
 		held = k
-	feedback = ["红心 +%d"%int(cfg.extra),"高跟鞋 +%.1f 秒"%cfg.boost_seconds,"已装备闹钟","已装备吸尘器"][k-3]
+		feedback = "已装备闹钟" if k==CLOCK else "已装备吸尘器"
 	feedback_time = 1.3
 
 func activate():
@@ -459,19 +464,18 @@ func on_dog(p):
 	return dog != null and dog.position.distance_to(p)<=cfg.precision
 
 func land():
-	var reason = ground.touch(soles[side],target)
+	var dirty = ground.at(target)!=null
+	shoes.land(side,target)
 	swing = -1
 	side = 1-side
 	distance = -target.z
 	idle = 0.0
 	var hit = contact(target)
-	if reason!="":
-		damage(reason)
-	elif on_dog(target):
+	if not dirty and on_dog(target):
 		reward(randi_range(3,6))
 		feedback = "精准踩中！  "+feedback
 		retire_dog()
-	elif hit:
+	elif not dirty and hit:
 		reward(hit.get_meta("kind"))
 		objects.erase(hit)
 		hit.queue_free()
@@ -605,7 +609,6 @@ func _process(delta):
 	if panel.visible or dead:
 		return
 	feedback_time -= delta
-	boost_left = maxf(0,boost_left-delta)
 	var dt = delta-minf(delta,slow_left)*(1.0-cfg.slow)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
@@ -614,7 +617,7 @@ func _process(delta):
 	run_dog(dt)
 	if swing>=0:
 		swing = minf(1,swing+dt/cfg.swing)
-		feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*.43*sin(PI*swing)
+		feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*(.77 if shoes.kind==9 else .43)*sin(PI*swing)
 		pose(swing)
 		if vacuum_left>0:
 			sweep()
@@ -632,12 +635,12 @@ func _process(delta):
 				elapsed = 0
 		if charge>=0:
 			elapsed += tick
-			charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
+			charge = panel.curve(minf(1,elapsed/shoes.charge_time()),cfg)
 		pose(0)
 		if vacuum_left>0:
 			sweep()
 		preview()
-		if charge>=1 and elapsed>=cfg.time+cfg.delay:
+		if charge>=1 and elapsed>=shoes.charge_time()+cfg.delay:
 			step()
 	if not dead:
 		aerial(dt)
