@@ -8,6 +8,7 @@ const LEAVES = [["269773","46aa59"],["de5735","ee9225"],["169974","38aa77"],["33
 var plan = {}
 var last_shoe = -1000
 var last_item = -1
+var last_heart = -1000
 
 func tier(d):
 	return clampi(floori(d/LENGTH),0,NAMES.size()-1)
@@ -16,13 +17,13 @@ func environment(d):
 	return maxi(0,floori(d/LENGTH))%NAMES.size()
 
 func pool(cfg,d):
-	var kinds = [3]
+	var kinds = []
 	if d>=cfg.vac_unlock:
 		kinds.append(6)
 	if d>=cfg.clock_unlock:
 		kinds.append(5)
-	if d>=cfg.double_unlock:
-		kinds.append(11)
+	if d>=cfg.scan_unlock:
+		kinds.append(13)
 	if cfg.sweeper_on and d>=maxf(cfg.stop_unlock,cfg.sweeper_start):
 		kinds.append(12)
 	return kinds
@@ -31,7 +32,10 @@ func reward(cfg,d):
 	var choices = pool(cfg,d)
 	if choices.size()>1:
 		choices.erase(last_item)
-	var k = choices.pick_random()
+	var k = choices.pick_random() if not choices.is_empty() else -1
+	if d-last_heart>=cfg.heart_spacing and randf()<cfg.heart_chance:
+		last_heart = d
+		return 11 if d>=cfg.double_unlock and randf()<.22 else 3
 	var footwear = []
 	if d>=cfg.boot_unlock:
 		footwear.append(8)
@@ -60,7 +64,7 @@ func plan_block(game,start):
 		if d<3:
 			continue
 		var crossing = d>=cfg.crossing and (d-int(cfg.crossing))%int(cfg.cross_gap)==0
-		if not crossing:
+		if not crossing and d>=minf(cfg.scan_unlock,cfg.vac_unlock):
 			gifts.append(d)
 		var width = game.width_at(d)
 		if d==4 or d>=start+28 or d in [rest,rest+1]:
@@ -118,6 +122,11 @@ func plan_block(game,start):
 			drops[d]=true
 	var side = [-1,1].pick_random()
 	var route = 0.0
+	var snow_pickup = -1
+	if environment(start+LENGTH)==3:
+		for d in drops:
+			if d>=cfg.scan_unlock:
+				snow_pickup = maxi(snow_pickup,d)
 	for d in range(start,start+LENGTH):
 		var edge = (game.width_at(d)-1)*.5
 		if occupied.get(d)==2:
@@ -130,7 +139,9 @@ func plan_block(game,start):
 			plan[d]=[[x,hazard_kind(d)]]
 			route = -side*minf(.45,edge)
 		elif drops.has(d):
-			var item = 6 if d==4 and cfg.vac_unlock<=4 else reward(cfg,d)
+			var item = 13 if d==snow_pickup else (6 if d==4 and cfg.vac_unlock<=4 else reward(cfg,d))
+			if item<0:
+				continue
 			last_item = item
 			plan[d]=[[clampf(route+randf_range(-.16,.16),-edge,edge),item]]
 

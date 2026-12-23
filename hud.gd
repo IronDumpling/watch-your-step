@@ -7,7 +7,7 @@ const MINT = Color("25e2bc")
 const GOLD = Color("ffc43d")
 const VIOLET = Color("d6aaff")
 var game
-const ACTIVES = {5:"闹钟",6:"吸尘器",12:"扫地车暂停器"}
+const ACTIVES = {5:"闹钟",6:"吸尘器",12:"扫地车暂停器",13:"粪便探测器"}
 var items = {}
 var heart
 
@@ -17,6 +17,15 @@ func setup(root):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heart = game.heart_shape()
 	items[5] = make_alarm()
+	items[13] = svg_icon("""
+<circle cx="64" cy="64" r="56" fill="#0b4345" stroke="#23edab" stroke-width="8"/>
+<circle cx="64" cy="64" r="35" fill="none" stroke="#28ad89" stroke-width="4"/>
+<path d="M64 64L64 13A51 51 0 0 1 108 39Z" fill="#1dd790"/>
+<path d="M64 64L103 30" stroke="#edffe6" stroke-width="6"/>
+<circle cx="40" cy="48" r="9" fill="#ffb023"/>
+<circle cx="81" cy="85" r="8" fill="#ffdd62"/>
+<circle cx="64" cy="64" r="6" fill="white"/>
+""")
 	items[11] = svg_icon("""
 <path fill="#ff3654" stroke="#992138" stroke-width="4" d="M48 93 L10 54 C-7 25 29 5 48 29 C69 4 101 28 86 54Z"/>
 <path fill="#ff3654" stroke="white" stroke-width="5" d="M80 117 L42 78 C25 49 61 29 80 53 C101 28 133 52 118 78Z"/>
@@ -161,12 +170,44 @@ func draw_sweeper():
 		words(start,1100,134,17,WHITE)
 		words("被追上即结束",1049,157,14,MUTED)
 
+func draw_scan():
+	var active = game.scan_left>0
+	var cam = game.cam
+	for patch in game.ground.patches:
+		if not is_instance_valid(patch.node):
+			continue
+		var p = patch.node.global_position
+		if not active and (game.course.environment(-p.z)!=3 or patch.tint.b<.65):
+			continue
+		var center = cam.unproject_position(p+Vector3.UP*.07)
+		if center.y< -50 or center.y>730:
+			continue
+		var radius = patch.size*Vector2(1,.777)*360.0/cam.size
+		var outline = PackedVector2Array()
+		if patch.round:
+			for i in 32:
+				outline.append(center+Vector2.from_angle(i*TAU/32)*radius)
+		else:
+			for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+				outline.append(center+v*radius)
+		if active:
+			draw_colored_polygon(outline,Color("ff492953"))
+		outline.append(outline[0])
+		draw_polyline(outline,Color("4a2236") if active else Color("45647999"),5 if active else 2,true)
+		if active:
+			draw_polyline(outline,Color("ff693e"),2.5,true)
+			if patch.round:
+				var tip=center-Vector2(0,radius.y+17+3*sin(game.scan_left*6))
+				draw_circle(tip,12,Color("b22d29"))
+				words("!",tip.x-10,tip.y+7,19,WHITE,20)
+
 func _draw():
 	if not game:
 		return
+	draw_scan()
 	if game.vacuum_left>0 and not game.dead:
 		draw_fan()
-	box(20,20,277,265,INK)
+	box(20,20,277,294,INK)
 	words("鼠标",39,53,18,MINT)
 	words("控制落脚方向",112,53)
 	words("空格",39,81,18,MINT)
@@ -181,7 +222,12 @@ func _draw():
 	words("鞋子       弹簧鞋跳跃，雨靴防污",77,178,14,GOLD)
 	words("闹钟       子弹时间",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
-	words("左键使用主动道具，拾取会替换",39,269,15,MUTED)
+	draw_texture_rect(items[13],Rect2(37,247,29,29),false)
+	words("探测器   标记地面污物",77,268,16,MINT)
+	words("左键使用主动道具，Esc 暂停",39,298,15,MUTED)
+	box(1030,20,52,48,INK)
+	box(1048,34,5,20,WHITE,2)
+	box(1059,34,5,20,WHITE,2)
 	box(1092,20,168,48,INK)
 	words("F1    开发者调参",1092,51,18,WHITE,168)
 	if game.dead:
@@ -213,6 +259,10 @@ func _draw():
 	if game.vacuum_left>0:
 		box(944,532,142,42,INK)
 		words("吸尘 %.1f 秒"%game.vacuum_left,944,559,16,MINT,142)
+	if game.scan_left>0:
+		var y = 482 if game.vacuum_left>0 else 532
+		box(944,y,142,42,INK)
+		words("探测 %.1f 秒"%game.scan_left,944,y+27,16,MINT,142)
 	var cfg = game.cfg
 	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+cfg.jump_bonus))
 	var base = cfg.max_step*scale_px
@@ -268,7 +318,7 @@ func _draw():
 	elif game.bird:
 		msg = "鸟袭！快走出红圈"
 	if msg!="":
-		box(20,295,277,45,INK)
-		words(msg,20,324,16,WHITE,277)
+		box(20,324,277,45,INK)
+		words(msg,20,353,16,WHITE,277)
 
 

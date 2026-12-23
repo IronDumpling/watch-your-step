@@ -1,0 +1,76 @@
+extends Node
+
+# Small synthesized one-shots. Each sound is built once and can overlap other effects.
+const RATE = 22050
+var clips = {}
+var voices = []
+var cursor = 0
+var master = .72
+var steps = .72
+var muted = false
+var rng = RandomNumberGenerator.new()
+
+func _ready():
+	rng.seed = 131
+	for i in 10:
+		var voice = AudioStreamPlayer.new()
+		add_child(voice)
+		voices.append(voice)
+	# delay, duration, starting and ending frequency, gain, noise mix
+	synth("step",[[0,.103,165,47,.48,.39],[.034,.07,900,310,.13,.86]])
+	synth("shoe",[[0,.07,305,86,.52,.28],[.046,.086,195,82,.32,.56]])
+	synth("hop",[[0,.155,235,740,.29,.04],[.06,.13,360,990,.13,0]])
+	synth("land",[[0,.17,175,53,.6,.33],[.028,.09,480,109,.24,.42]])
+	synth("splat",[[0,.2,252,48,.46,.67],[.025,.092,235,620,.27,.18],[.11,.145,360,90,.37,.14],[.19,.1,480,148,.27,.28]])
+	synth("drop",[[0,.09,570,185,.25,.16],[.05,.075,211,95,.2,.5]])
+	synth("heal",[[0,.17,523,523,.3,0],[.09,.2,659,659,.3,0],[.18,.32,1046,1046,.27,0]])
+	synth("hurt",[[0,.18,392,261,.34,.04],[.13,.24,247,123,.38,.025]])
+	synth("get",[[0,.1,780,880,.27,0],[.065,.23,1175,1319,.23,0]])
+	synth("scan",[[0,.36,1050,1030,.27,0],[.18,.4,1380,1360,.17,0]])
+	synth("use",[[0,.28,245,890,.27,.12],[.06,.31,490,1780,.12,.05]])
+	synth("tap",[[0,.085,680,420,.27,.015]])
+	synth("warning",[[0,.12,875,720,.23,0],[.18,.14,875,720,.2,0]])
+	synth("end",[[.23,.22,392,392,.24,0],[.4,.23,311,311,.24,0],[.58,.41,196,147,.3,0]])
+
+func synth(id,notes):
+	var mix = PackedFloat32Array()
+	for n in notes:
+		var offset = int(n[0]*RATE)
+		var count = int(n[1]*RATE)
+		if mix.size()<offset+count:
+			mix.resize(offset+count)
+		var phase = 0.0
+		var noise = 0.0
+		for i in count:
+			var t = float(i)/count
+			phase += TAU*lerpf(n[2],n[3],t)/RATE
+			noise = lerpf(noise,rng.randf_range(-1,1),.38)
+			var wave = sin(phase)+.14*sin(phase*2)
+			var env = minf(1,i/64.0)*(1-t)*(1-t)
+			mix[offset+i] += n[4]*env*lerpf(wave,noise*1.9,n[5])
+	var bytes = PackedByteArray()
+	bytes.resize(mix.size()*2)
+	for i in mix.size():
+		bytes.encode_s16(i*2,int(clampf(mix[i],-1,1)*32760))
+	var wav = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = bytes
+	clips[id] = wav
+
+func update_volume():
+	for voice in voices:
+		var gain = master*(steps if voice.has_meta("foot") and voice.get_meta("foot") else 1.0)
+		voice.volume_db = -80 if muted or gain<=0 else linear_to_db(gain)
+
+func play(id):
+	if muted or master<=0:
+		return
+	var voice = voices[cursor]
+	cursor = (cursor+1)%voices.size()
+	var foot = id in ["step","shoe","land","hop"]
+	voice.set_meta("foot",foot)
+	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" else 1.0
+	voice.stream = clips[id]
+	update_volume()
+	voice.play()

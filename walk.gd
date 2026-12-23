@@ -58,7 +58,10 @@ var clock = 0.0
 var next_attack = 18.0
 
 
-var result
+var menu = preload("res://menu.gd").new()
+var sound = preload("res://sound.gd").new()
+var end_reason = ""
+var scan_left = 0.0
 
 var font = SystemFont.new()
 var mats = {}
@@ -112,7 +115,7 @@ void fragment(){
 	flash.material = mat
 
 func blink(tint):
-	pending_colors.append(Color(tint,cfg.flash))
+	pending_colors.append(Color(tint,cfg.flash*(.2 if menu.reduced_flash else 1.0)))
 	if not pulse or not pulse.is_valid():
 		show_next_flash()
 
@@ -128,10 +131,12 @@ func show_next_flash():
 
 func change_lives(amount):
 	var old = lives
-	lives = maxi(0,lives+amount)
+	lives = clampi(lives+amount,0,maxi(int(cfg.max_lives),int(cfg.lives)))
 	if lives>old:
+		sound.play("heal")
 		blink("00ed64")
 	elif lives<old:
+		sound.play("hurt")
 		blink("ff152b")
 
 func paint(c):
@@ -176,22 +181,8 @@ func part(parent,p,s,c,kind=0):
 	n.position = p
 	return n
 
-func label(x,y,w,h,size):
-	var l = Label.new()
-	add_child(l)
-	l.position = Vector2(x,y)
-	l.size = Vector2(w,h)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_font_override("font",font)
-	l.add_theme_font_size_override("font_size",size)
-	var bg = StyleBoxFlat.new()
-	bg.bg_color = Color("142e43ed")
-	bg.set_corner_radius_all(18)
-	l.add_theme_stylebox_override("normal",bg)
-	return l
-
 func _ready():
+	add_child(sound)
 	font.font_names = ["Microsoft YaHei","Noto Sans CJK SC"]
 	font.font_weight = 700
 	panel.setup(font)
@@ -232,6 +223,10 @@ func _ready():
 	part(body,Vector3(0,1.16,-.33),Vector3(.76,.08,.53),RED)
 	part(body,Vector3(0,.37,.29),Vector3(.5,.55,.24),"147e95")
 	part(body,Vector3(0,.29,.43),Vector3(.39,.22,.09),"37c8bb")
+	for i in [-1,1]:
+		part(body,Vector3(i*.14,.94,-.306),Vector3(.065,.105,.048),NAVY,1)
+		part(body,Vector3(i*.225,.835,-.304),Vector3(.102,.05,.03),"e98666",1)
+	part(body,Vector3(0,.808,-.301),Vector3(.096,.029,.018),"723d31")
 	shoes.setup(self)
 	add_child(aim)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
@@ -241,12 +236,12 @@ func _ready():
 	add_child(hud)
 	hud.setup(self)
 	grow()
-	result = label(405,98,470,508,25)
-	result.hide()
 	add_child(panel)
 	if FileAccess.file_exists("user://walk.dat"):
 		scores = FileAccess.open("user://walk.dat",FileAccess.READ).get_var()
 	pose(0)
+	add_child(menu)
+	menu.setup(self)
 
 func width_at(d):
 	var offset = floori(d+.5)-int(cfg.narrow_start)
@@ -309,7 +304,7 @@ func spawn_item(row,x,k):
 	elif k==3:
 		heart_pickup(n)
 	else:
-		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:HEART,12:"ff6539"}.get(k,GOLD))
+		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:HEART,12:"ff6539",13:"00c887"}.get(k,GOLD))
 		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
 		var sprite = Sprite3D.new()
 		n.add_child(sprite)
@@ -359,7 +354,7 @@ func preview():
 	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
 	var diff = point-base
 	var limit = deg_to_rad(cfg.angle)
-	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense,-limit,limit)
+	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense*menu.sensitivity,-limit,limit)
 	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*stride
 	target = keep_inside(target)
@@ -404,10 +399,28 @@ func wait_limit():
 	return cfg.wait4
 
 func _input(e):
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
+		if panel.visible:
+			panel.cancel()
+		elif menu.visible:
+			menu.back()
+		else:
+			menu.open("pause")
+		get_viewport().set_input_as_handled()
+		return
+	if menu.visible:
+		if e is InputEventKey and e.pressed and not e.echo:
+			if menu.screen=="home" and e.keycode==KEY_ENTER:
+				menu.resume()
+			elif menu.screen=="over" and e.keycode==KEY_R:
+				menu.restart()
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 		if panel.visible:
 			return
-		if Rect2(1092,20,168,48).has_point(e.position):
+		if Rect2(1030,20,52,48).has_point(e.position):
+			menu.open("pause")
+		elif Rect2(1092,20,168,48).has_point(e.position):
 			panel.show()
 		elif not dead and held!=0:
 			activate()
@@ -425,8 +438,6 @@ func _input(e):
 			return
 		if panel.visible:
 			return
-		if e.keycode==KEY_R and dead and e.pressed:
-			get_tree().reload_current_scene()
 		if dead or swing>=0 or e.keycode!=KEY_SPACE:
 			return
 		if e.pressed:
@@ -444,6 +455,7 @@ func step():
 	last_charge = charge
 	origin = feet[side].position
 	if shoes.kind==9:
+		sound.play("hop")
 		jump_starts = [feet[0].position,feet[1].position]
 		gathering = 0
 	swing = 0
@@ -453,8 +465,9 @@ func step():
 func reward(k):
 	if k==3 or k==11:
 		var amount = int(cfg.extra)*(2 if k==11 else 1)
+		var before = lives
 		change_lives(amount)
-		feedback = "红心 +%d"%amount
+		feedback = "红心 +%d"%(lives-before) if lives>before else "红心已满"
 	elif k in shoes.TYPES:
 		feedback = shoes.equip(k)
 		if k==9:
@@ -463,13 +476,19 @@ func reward(k):
 	else:
 		held = k
 		feedback = "已装备"+hud.ACTIVES[k]
+	if k not in [3,11]:
+		sound.play("get")
 	feedback_time = 1.3
 
 func activate():
+	sound.play("scan" if held==13 else "use")
 	if held==CLOCK:
 		slow_left = cfg.duration
 		blink("a421ff")
 		feedback = "子弹时间"
+	elif held==13:
+		scan_left = cfg.scan_time
+		feedback = "探测开启 · 避开橙红标记"
 	elif held==12:
 		stop_left = cfg.stop_seconds
 		feedback = "扫地车暂停"
@@ -496,6 +515,10 @@ func land():
 	var dirty = dirty_landing()
 	if shoes.kind==9:
 		jump_center = target
+	if dirty and not bike_hit and not dog_hit:
+		sound.play("splat")
+	else:
+		sound.play("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step"))
 	shoes.land(side,target,bike_hit or dog_hit)
 	swing = -1
 	side = 1-side
@@ -503,7 +526,11 @@ func land():
 	idle = 0.0
 	var hit = contact(target)
 	if bike_hit or dog_hit:
-		reward(course.reward(cfg,distance))
+		var prize = course.reward(cfg,distance)
+		if prize>=0:
+			reward(prize)
+		else:
+			feedback = "尚未解锁道具"
 		if bike_hit:
 			traffic.claim()
 			feedback = "踩中自行车！ "+feedback
@@ -539,13 +566,13 @@ func finish(reason):
 	var file = FileAccess.open("user://walk.dat",FileAccess.WRITE)
 	if file:
 		file.store_var(scores)
-	result.text = "%s\n本次  %.2f 米\n\n本地排行榜\n" % [reason,distance]
-	for i in scores.size():
-		result.text += "\n%02d      %.2f 米" % [i+1,scores[i]]
-	result.text += "\n\n按 R 再走一次"
-	result.show()
+	end_reason = reason
+	sound.play("end")
+	hud.hide()
+	menu.open("over")
 
 func bird_pile(p):
+	sound.play("drop")
 	for row in rows:
 		if absf(row.position.z-p.z)<=.5:
 			spawn_item(row,p.x,2).global_position = p
@@ -556,6 +583,7 @@ func aerial(dt):
 	if flock.active:
 		return
 	if not bird and distance>=next_attack:
+		sound.play("warning")
 		clock = 0
 		bird = group(self,Vector3.ZERO)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
@@ -652,8 +680,9 @@ func run_dog(dt):
 			retire_dog()
 
 func _process(delta):
-	if panel.visible or dead:
+	if menu.visible or panel.visible or dead:
 		return
+	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
 	var dt = delta-slow_dt*(1.0-cfg.slow)

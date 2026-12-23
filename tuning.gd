@@ -7,6 +7,11 @@ const SPEC = {
 	"fold_seconds":["扫地杆伸缩时间 · 秒",1.25,.25,3,.05],
 	"sweeper_start":["扫地车出现 · 米",10,0,200,1],
 	"sweeper_gap":["扫地车初始距离 · 米",5,.5,20,.5],
+	"max_lives":["红心上限",3,1,9,1],
+	"heart_chance":["回血道具概率",.1,0,.5,.01],
+	"heart_spacing":["回血最小间距 · 米",30,0,120,1],
+	"scan_unlock":["探测器解锁 · 米",10,0,100,1],
+	"scan_time":["探测持续 · 现实秒",12,1,40,.5],
 	"boot_unlock":["雨靴解锁 · 米",35,0,250,1],
 	"spring_unlock":["弹簧鞋解锁 · 米",70,0,300,1],
 	"shoe_chance":["鞋子出现概率",.12,0,.6,.01],
@@ -193,6 +198,7 @@ func save():
 	for key in inputs:
 		cfg.set_value("game",key,inputs[key].value)
 	if cfg.save(PATH)==OK:
+		get_tree().set_meta("play_now",true)
 		get_tree().reload_current_scene()
 	else:
 		note.text = "保存失败，请检查存档目录权限"
