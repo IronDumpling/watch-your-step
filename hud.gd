@@ -7,6 +7,7 @@ const MINT = Color("25e2bc")
 const GOLD = Color("ffc43d")
 const VIOLET = Color("d6aaff")
 var game
+const ACTIVES = {5:"闹钟",6:"吸尘器",12:"扫地车暂停器"}
 var items = {}
 var heart
 
@@ -16,6 +17,14 @@ func setup(root):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heart = game.heart_shape()
 	items[5] = make_alarm()
+	items[11] = svg_icon("""
+<path fill="#ff3654" stroke="#992138" stroke-width="4" d="M48 93 L10 54 C-7 25 29 5 48 29 C69 4 101 28 86 54Z"/>
+<path fill="#ff3654" stroke="white" stroke-width="5" d="M80 117 L42 78 C25 49 61 29 80 53 C101 28 133 52 118 78Z"/>
+""")
+	items[12] = svg_icon("""
+<path fill="#fa4924" stroke="#75233b" stroke-width="5" d="M39 5H89L123 39V89L89 123H39L5 89V39Z"/>
+<path fill="white" d="M38 34H55V94H38ZM73 34H90V94H73Z"/>
+""")
 	items[7] = svg_icon("""
 <path fill="#ff4d36" stroke="#632d30" stroke-width="6" d="M10 47L27 54L51 40L83 67Q117 69 120 91L109 102H11Z"/>
 <path stroke="#fffbe9" stroke-width="10" d="M12 92H113 M44 64L60 50 M59 74L74 60"/>
@@ -137,7 +146,7 @@ func draw_sweeper():
 		draw_circle(Vector2(x+3,126),7,MINT)
 	words("追近！" if near else "扫地车",1094,107,15,color)
 	if active:
-		words("%.2f 米/秒"%car.speed,1149,107,14,WHITE)
+		words("暂停 %.1fs"%game.stop_left if game.stop_left>0 else "%.2f 米/秒"%car.speed,1149,107,14,WHITE)
 		var half_road = game.width_at(car.front)*.5
 		var a = game.cam.unproject_position(Vector3(-half_road,.04,-car.front))
 		var b = game.cam.unproject_position(Vector3(half_road,.04,-car.front))
@@ -178,6 +187,9 @@ func _draw():
 	if game.dead:
 		return
 	draw_sweeper()
+	var area = game.course.environment(game.distance)
+	box(1030,178,230,46,INK)
+	words("%02d    %s"%[int(game.distance/30)+1,game.course.NAMES[area]],1030,208,18,WHITE,230)
 	var shoe = game.shoes
 	box(194,582,142,120,INK)
 	if shoe.kind:
@@ -193,7 +205,7 @@ func _draw():
 	box(944,582,142,120,INK)
 	if game.held:
 		draw_texture_rect(items[game.held],Rect2(987,589,56,56),false)
-		words("闹钟" if game.held==5 else "吸尘器",944,663,17,WHITE,142)
+		words(ACTIVES[game.held],944,663,17,WHITE,142)
 		words("左键使用",944,688,16,MINT,142)
 	else:
 		words("主动道具",944,629,17,MUTED,142)
@@ -240,13 +252,20 @@ func _draw():
 		effects += "慢速 %.1fs"%game.slow_left
 	words(effects,721,683,16,VIOLET if game.slow_left>0 else GOLD,200)
 	var msg = game.feedback if game.feedback_time>0 else ""
+
 	if game.dog and msg=="":
 		msg = "踩中狗脚下的金圈可获得道具"
-	if game.traffic.bike and msg=="":
-		msg = "跨过棕色脏车辙！" if game.traffic.dirty else "自行车横穿，留意轮迹"
+	if game.traffic.bike and msg=="" and not game.traffic.claimed:
+		msg = "落点变金时出脚，踩车拿道具"
+	elif game.traffic.bike and game.traffic.dirty and msg=="":
+		msg = "跨过沾粪的车辙！"
 	elif msg=="" and game.width_at(game.distance+2)<cfg.width:
 		msg = "橙色路沿处收窄，注意落脚"
-	if game.bird:
+	if game.flock.active and game.flock.wave<3:
+		msg = "迁徙鸟群   %d / 3   躲开红圈！"%(game.flock.wave+1)
+		box(1030,233,230,47,Color("9f313af7"))
+		words("精英来袭   ·   迁徙鸟群",1030,264,18,WHITE,230)
+	elif game.bird:
 		msg = "鸟袭！快走出红圈"
 	if msg!="":
 		box(20,295,277,45,INK)

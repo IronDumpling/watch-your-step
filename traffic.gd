@@ -6,6 +6,8 @@ var bike
 var direction = 1
 var wheels = []
 var dirty = false
+var claimed = false
+var marker
 var tires = []
 var next_sample
 var lane
@@ -28,6 +30,7 @@ func build(row):
 	lane = row
 	half_width = game.width_at(-row.position.z)*.5
 	dirty = false
+	claimed = false
 	direction = -direction
 	wheels.clear()
 	tires.clear()
@@ -36,6 +39,7 @@ func build(row):
 	bike = game.group(game,Vector3(-direction*(half_width+1.7),0,row.position.z))
 	if direction<0:
 		bike.rotation.y = PI
+	marker = game.part(bike,Vector3.UP*.09,Vector3(game.cfg.bike_radius*2,.26,game.cfg.bike_radius*2),game.GOLD,3)
 	var rear = Vector3(-.55,.33,0)
 	var front = Vector3(.55,.33,0)
 	var seat = Vector3(-.22,.9,0)
@@ -104,9 +108,19 @@ func roll():
 					dirty = true
 		next_sample += step
 
+func hit(p,after=0.0):
+	if not bike or claimed:
+		return false
+	var center = bike.position+Vector3.RIGHT*direction*game.cfg.bike_speed*after
+	return center.distance_to(p)<=game.cfg.bike_radius
+
+func claim():
+	claimed = true
+	marker.hide()
+
 func tick(dt):
 	if not bike:
-		if next_crossing-game.distance>4.2:
+		if next_crossing-game.distance>game.cfg.bike_lead:
 			return
 		for row in game.rows:
 			if -row.position.z==next_crossing:

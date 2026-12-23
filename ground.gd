@@ -3,6 +3,7 @@ extends RefCounted
 # One physical contact point owns one carrier. Quantities are integer units.
 class Carrier:
 	var amount = 0
+	var tint = Color.WHITE
 	var stamp: Callable
 	var size: Vector2
 	var loss: int
@@ -12,6 +13,7 @@ class Carrier:
 
 var game
 var patches = []
+const COLORS = [Color("81442c"),Color("513128"),Color("fffefa")]
 const WHEEL_STEP = .1
 
 func setup(root):
@@ -27,15 +29,15 @@ func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
 		c.clean_material = stain.material_override
 	return c
 
-func register(node, amount, size, reason, round_shape = false):
+func register(node, amount, size, reason, tint, round_shape = false):
 	var patch = {"node":node, "amount":amount, "initial":amount, "size":size, "reason":reason,
-		"round":round_shape, "height":node.scale.y}
+		"tint":tint, "round":round_shape, "height":node.scale.y}
 	patches.append(patch)
 	return patch
 
 func pile(node, kind):
 	var reasons = ["踩到了人粪","踩到了动物粪便","踩到了鸟粪"]
-	return register(node,int(game.cfg.pile_mass),Vector2.ONE,reasons[kind],true)
+	return register(node,int(game.cfg.pile_mass),Vector2.ONE,reasons[kind],COLORS[kind],true)
 
 func prune():
 	patches = patches.filter(func(p): return is_instance_valid(p.node) and not p.node.get_parent().is_queued_for_deletion())
@@ -61,7 +63,7 @@ func at(pos):
 
 func refresh(c):
 	if is_instance_valid(c.stain):
-		c.stain.material_override = game.paint("6a3823") if c.amount>0 else c.clean_material
+		c.stain.material_override = game.paint(c.tint.to_html(false)) if c.amount>0 else c.clean_material
 
 func touch(c, pos):
 	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.
@@ -74,6 +76,8 @@ func touch(c, pos):
 			c.last_source = id
 			var room = maxi(0,int(game.cfg.carry_mass)-c.amount)
 			var take = mini(room,ceili(patch.amount*game.cfg.pick_fraction))
+			if take>0:
+				c.tint = c.tint.lerp(patch.tint,float(take)/(c.amount+take))
 			c.amount += take
 			patch.amount -= take
 			if patch.amount==0:
@@ -90,25 +94,25 @@ func touch(c, pos):
 			continue
 		var amount = mini(c.amount,c.loss)
 		var node = game.group(row,p-row.position)
-		c.stamp.call(node)
+		c.stamp.call(node,c.tint.to_html(false))
 		node.scale.y = .35+.65*amount/float(c.loss)
-		register(node,amount,c.size,"踩到了沾粪的印迹")
+		register(node,amount,c.size,"踩到了沾粪的印迹",c.tint)
 		c.amount -= amount
 		refresh(c)
 		break
 	return ""
 
-func sole(n):
+func sole(n,tint):
 	for i in [-1,1]:
-		game.part(n,Vector3(0,.024,i*.125),Vector3(.27,.055,.21),"693724",1)
-	game.part(n,Vector3(0,.02,0),Vector3(.17,.04,.18),"693724")
+		game.part(n,Vector3(0,.024,i*.125),Vector3(.27,.055,.21),tint,1)
+	game.part(n,Vector3(0,.02,0),Vector3(.17,.04,.18),tint)
 
-func paw(n):
-	game.part(n,Vector3(0,.026,-.043),Vector3(.21,.06,.17),"6b351d",1)
+func paw(n,tint):
+	game.part(n,Vector3(0,.026,-.043),Vector3(.21,.06,.17),tint,1)
 	for i in [-1,0,1]:
-		game.part(n,Vector3(i*.094,.028,.095-.03*abs(i)),Vector3(.079,.055,.09),"6b351d",1)
+		game.part(n,Vector3(i*.094,.028,.095-.03*abs(i)),Vector3(.079,.055,.09),tint,1)
 
-func tread(n):
-	game.part(n,Vector3(0,.028,0),Vector3(WHEEL_STEP,.056,game.cfg.smear),"673424")
+func tread(n,tint):
+	game.part(n,Vector3(0,.028,0),Vector3(WHEEL_STEP,.056,game.cfg.smear),tint)
 	for i in [-1,1]:
-		game.part(n,Vector3(0,.062,i*game.cfg.smear*.29),Vector3(WHEEL_STEP,.015,.038),"9e6041")
+		game.part(n,Vector3(0,.062,i*game.cfg.smear*.29),Vector3(WHEEL_STEP,.015,.038),Color(tint).darkened(.21).to_html(false))

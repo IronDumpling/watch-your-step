@@ -94,10 +94,12 @@ func fling(t,model,start,side):
 	model.rotation.z = -side*t*TAU
 	model.scale = Vector3.ONE*maxf(.01,1.0-t*t*t)
 
-func land(side,p):
+func land(side,p,raised=false):
 	var contacts = carriers if kind else bare
 	var reason = ""
-	if kind==9:
+	if raised:
+		pass # The landing is on an elevated target, clear of any deposit underneath.
+	elif kind==9:
 		# Both soles transfer independently, but a jump only costs one durability.
 		for i in 2:
 			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i))

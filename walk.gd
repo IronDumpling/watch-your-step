@@ -2,6 +2,7 @@ extends Node3D
 
 var cam = Camera3D.new()
 var body = Node3D.new()
+var flock = preload("res://flock.gd").new()
 var course = preload("res://course.gd").new()
 var feet = []
 var jump_starts = []
@@ -34,6 +35,7 @@ const CLOCK = 5
 const VACUUM = 6
 var held = 0
 var vacuum_left = 0.0
+var stop_left = 0.0
 var slow_left = 0.0
 var elapsed = 0.0
 var dog
@@ -196,6 +198,7 @@ func _ready():
 	cfg = panel.values
 	ground.setup(self)
 	traffic.setup(self)
+	flock.setup(self)
 	sweeper.game = self
 	lives = int(cfg.lives)
 	next_attack = cfg.bird
@@ -269,22 +272,18 @@ func grow():
 		var width = width_at(j)
 		var edge = (width-1)*.5
 		var narrow = width<cfg.width
-		part(row,Vector3(0,-.11,0),Vector3(width,.22,1),"efd39e" if j%4 else "ebce97")
+		var zone = course.environment(j)
+		var path = Color(course.PATHS[zone])
+		part(row,Vector3(0,-.11,0),Vector3(width,.22,1),path.to_html(false) if j%4 else path.darkened(.025).to_html(false))
 		for i in [-1,1]:
-			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),"83cb78")
+			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),course.BANKS[zone])
 			part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"ff862f" if narrow else "fff2ce")
 			if narrow:
 				part(row,Vector3(i*(edge+.62),.112,0),Vector3(.23,.025,.39),"fff2ce").rotation.y = i*.26
 			if width_at(j+1)<width:
 				var span = (width-width_at(j+1))*.5
 				part(row,Vector3(i*(width-span)*.5,.05,-.4),Vector3(span,.1,.2),"ff862f")
-			var x = i*(edge+randf_range(1.1,3.5))
-			if (j+i)%5 == 0:
-				part(row,Vector3(i*(edge+2.85),.78,0),Vector3(.34,1.6,.34),"976042")
-				part(row,Vector3(i*(edge+2.85),2,0),Vector3(2.2,2.7,2.2),"269773" if i>0 else "46aa59",1)
-			else:
-				part(row,Vector3(x,.09,0),Vector3(.52,.48,.55),"59af57",1)
-				part(row,Vector3(x,.34,0),Vector3.ONE*.15,"fff2bd",1)
+			course.scenery(self,row,j,i,edge)
 		course.populate(self,row,j)
 	while rows.front().position.z > -distance+8:
 		rows.pop_front().queue_free()
@@ -310,7 +309,7 @@ func spawn_item(row,x,k):
 	elif k==3:
 		heart_pickup(n)
 	else:
-		var c = shoes.COLORS.get(k,PURPLE if k==CLOCK else "0ed9ef")
+		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:HEART,12:"ff6539"}.get(k,GOLD))
 		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
 		var sprite = Sprite3D.new()
 		n.add_child(sprite)
@@ -379,10 +378,12 @@ func update_marker():
 	sole_marks[0].position.x = -.17 if shoes.kind==9 else 0.0
 	sole_marks[1].position.x = .17
 	var tint = MINT
-	if dirty_landing():
-		tint = RED
-	elif on_dog(target):
+	var duration = cfg.jump_time if shoes.kind==9 else cfg.swing
+	var until_land = duration*(1.0-maxf(swing,0))
+	if traffic.hit(target,until_land) or on_dog(target):
 		tint = GOLD
+	elif dirty_landing():
+		tint = RED
 	if not mats.has("ring"+tint):
 		var marker = paint(tint).duplicate()
 		marker.no_depth_test = true
@@ -450,9 +451,10 @@ func step():
 	aim.visible = shoes.kind==9
 
 func reward(k):
-	if k==3:
-		change_lives(int(cfg.extra))
-		feedback = "红心 +%d"%int(cfg.extra)
+	if k==3 or k==11:
+		var amount = int(cfg.extra)*(2 if k==11 else 1)
+		change_lives(amount)
+		feedback = "红心 +%d"%amount
 	elif k in shoes.TYPES:
 		feedback = shoes.equip(k)
 		if k==9:
@@ -460,7 +462,7 @@ func reward(k):
 			gathering = .19
 	else:
 		held = k
-		feedback = "已装备闹钟" if k==CLOCK else "已装备吸尘器"
+		feedback = "已装备"+hud.ACTIVES[k]
 	feedback_time = 1.3
 
 func activate():
@@ -468,6 +470,9 @@ func activate():
 		slow_left = cfg.duration
 		blink("a421ff")
 		feedback = "子弹时间"
+	elif held==12:
+		stop_left = cfg.stop_seconds
+		feedback = "扫地车暂停"
 	elif held==VACUUM:
 		vacuum_left = cfg.vac_seconds
 		sweep()
@@ -486,19 +491,25 @@ func on_dog(p):
 	return dog != null and dog.position.distance_to(p)<=cfg.precision
 
 func land():
+	var bike_hit = traffic.hit(target)
+	var dog_hit = on_dog(target)
 	var dirty = dirty_landing()
 	if shoes.kind==9:
 		jump_center = target
-	shoes.land(side,target)
+	shoes.land(side,target,bike_hit or dog_hit)
 	swing = -1
 	side = 1-side
 	distance = -target.z
 	idle = 0.0
 	var hit = contact(target)
-	if not dirty and on_dog(target):
-		reward([3,5,6,8,9].pick_random())
-		feedback = "精准踩中！  "+feedback
-		retire_dog()
+	if bike_hit or dog_hit:
+		reward(course.reward(cfg,distance))
+		if bike_hit:
+			traffic.claim()
+			feedback = "踩中自行车！ "+feedback
+		else:
+			retire_dog()
+			feedback = "踩中狗狗！ "+feedback
 	elif not dirty and hit:
 		reward(hit.get_meta("kind"))
 		objects.erase(hit)
@@ -534,7 +545,16 @@ func finish(reason):
 	result.text += "\n\n按 R 再走一次"
 	result.show()
 
+func bird_pile(p):
+	for row in rows:
+		if absf(row.position.z-p.z)<=.5:
+			spawn_item(row,p.x,2).global_position = p
+			break
+
 func aerial(dt):
+	flock.tick(dt)
+	if flock.active:
+		return
 	if not bird and distance>=next_attack:
 		clock = 0
 		bird = group(self,Vector3.ZERO)
@@ -561,10 +581,7 @@ func aerial(dt):
 		p.x = clampf(p.x,-edge,edge)
 		if Vector2(body.position.x-p.x,body.position.z-p.z).length()<cfg.radius:
 			damage("被鸟粪击中")
-		for row in rows:
-			if absf(row.position.z-p.z)<=.5:
-				spawn_item(row,p.x,2).global_position = p
-				break
+		bird_pile(p)
 		var exit_flight = create_tween()
 		exit_flight.tween_property(bird,"position:x",11.0,.65)
 		exit_flight.tween_callback(bird.queue_free)
@@ -638,7 +655,8 @@ func _process(delta):
 	if panel.visible or dead:
 		return
 	feedback_time -= delta
-	var dt = delta-minf(delta,slow_left)*(1.0-cfg.slow)
+	var slow_dt = minf(delta,slow_left)
+	var dt = delta-slow_dt*(1.0-cfg.slow)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep()
@@ -691,7 +709,10 @@ func _process(delta):
 			sweep()
 			vacuum_left = maxf(0,vacuum_left-delta)
 	if not dead:
-		sweeper.tick(dt)
+		var frozen = minf(delta,stop_left)
+		stop_left -= frozen
+		var free_dt = delta-frozen
+		sweeper.tick(free_dt-maxf(0,slow_dt-frozen)*(1.0-cfg.slow))
 	hud.queue_redraw()
 
 

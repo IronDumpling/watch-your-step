@@ -1,78 +1,175 @@
 extends RefCounted
 
-# Accumulate spacing by distance, not by frame or by footfall.
-var hazard_credit = 0.0
-var loot_credit = 0.0
-var previous_hazard = -10
-var previous_pickup = -10
-var run = 0
-var side = 1
-var pattern = 0
-var section_start = 8
-var section_size = 0
-var rewards = []
-var last_reward = 9
-var route = 0.0
+const LENGTH = 30
+const NAMES = ["晴日公园","枫叶大道","海滨栈道","雪松山口","霓虹街区"]
+const PATHS = ["efd39e","edbd85","efdbaf","c5dfea","9295af"]
+const BANKS = ["83cb78","b0bd64","61cfcd","e0f1f5","414666"]
+const LEAVES = [["269773","46aa59"],["de5735","ee9225"],["169974","38aa77"],["337477","275767"],["9274bc","536da1"]]
+var plan = {}
+var last_shoe = -1000
+var last_item = -1
 
-func reward():
-	if rewards.is_empty():
-		rewards = [3,5,6,8,9]
-		rewards.shuffle()
-		if rewards.back()==last_reward:
-			rewards.push_front(rewards.pop_back())
-	last_reward = rewards.pop_back()
-	return last_reward
+func tier(d):
+	return clampi(floori(d/LENGTH),0,NAMES.size()-1)
+
+func environment(d):
+	return maxi(0,floori(d/LENGTH))%NAMES.size()
+
+func pool(cfg,d):
+	var kinds = [3]
+	if d>=cfg.vac_unlock:
+		kinds.append(6)
+	if d>=cfg.clock_unlock:
+		kinds.append(5)
+	if d>=cfg.double_unlock:
+		kinds.append(11)
+	if cfg.sweeper_on and d>=maxf(cfg.stop_unlock,cfg.sweeper_start):
+		kinds.append(12)
+	return kinds
+
+func reward(cfg,d):
+	var choices = pool(cfg,d)
+	if choices.size()>1:
+		choices.erase(last_item)
+	var k = choices.pick_random()
+	var footwear = []
+	if d>=cfg.boot_unlock:
+		footwear.append(8)
+	if d>=cfg.spring_unlock:
+		footwear.append(9)
+	if footwear.size()>0 and d-last_shoe>=cfg.shoe_spacing and randf()<cfg.shoe_chance:
+		k = footwear.pick_random()
+		last_shoe = d
+	last_item = k
+	return k
+
+func hazard_kind(d):
+	return randi_range(0,2 if d>=18 else (1 if d>=6 else 0))
+
+func plan_block(game,start):
+	plan.clear()
+	var cfg = game.cfg
+	var level = tier(start)
+	var count = int(cfg["piles"+str(level)])+randi_range(-1,1)
+	var loot = int(cfg["loot"+str(level)])+randi_range(0,1)
+	var candidates = []
+	var gifts = []
+	var paired = []
+	var rest = start+randi_range(13,16)
+	for d in range(start,start+LENGTH):
+		if d<3:
+			continue
+		var crossing = d>=cfg.crossing and (d-int(cfg.crossing))%int(cfg.cross_gap)==0
+		if not crossing:
+			gifts.append(d)
+		var width = game.width_at(d)
+		if d==4 or d>=start+28 or d in [rest,rest+1]:
+			continue
+		if game.width_at(d+1)!=width or game.width_at(d-1)!=width:
+			continue
+		candidates.append(d)
+		if width>=4 and not crossing and level>=2:
+			paired.append(d)
+	candidates.shuffle()
+	paired.shuffle()
+	var occupied = {}
+	var pairs = mini(paired.size(),maxi(0,level-1))
+	var selected = []
+	if start==0:
+		for d in [3,7]:
+			if d in candidates:
+				selected.append(d)
+	selected.append_array(paired.slice(0,pairs))
+	selected.append_array(candidates)
+	for d in selected:
+		if count<=0:
+			break
+		if occupied.has(d):
+			continue
+		if (occupied.has(d-1) and occupied.has(d+1)) or (occupied.has(d-1) and occupied.has(d-2)) or (occupied.has(d+1) and occupied.has(d+2)):
+			continue
+		var narrow = game.width_at(d)<cfg.width
+		if narrow and (occupied.has(d-1) or occupied.has(d+1)):
+			continue
+		var split = d in paired and pairs>0 and count>=2
+		occupied[d] = 2 if split else 1
+		if split:
+			pairs -= 1
+		count -= occupied[d]
+	# Fill a missed quota with two-sided gates, never by blocking the entrance.
+	for d in paired:
+		if count<=0:
+			break
+		if occupied.get(d)==1:
+			occupied[d]=2
+			count-=1
+	gifts.shuffle()
+	if start==0 and 4 in gifts:
+		gifts.push_front(4)
+	var drops = {}
+	for spacing in [2,1]:
+		for d in gifts:
+			if drops.size()>=loot:
+				break
+			if occupied.has(d) or drops.has(d):
+				continue
+			if spacing==2 and (drops.has(d-1) or drops.has(d+1)):
+				continue
+			drops[d]=true
+	var side = [-1,1].pick_random()
+	var route = 0.0
+	for d in range(start,start+LENGTH):
+		var edge = (game.width_at(d)-1)*.5
+		if occupied.get(d)==2:
+			plan[d]=[[-edge*.86,hazard_kind(d)],[edge*.86,hazard_kind(d)]]
+			route=0
+		elif occupied.has(d):
+			if not occupied.has(d-1) and randf()<.65:
+				side *= -1
+			var x = side*edge*(1.0 if edge<1 else randf_range(.55,.94))
+			plan[d]=[[x,hazard_kind(d)]]
+			route = -side*minf(.45,edge)
+		elif drops.has(d):
+			var item = 6 if d==4 and cfg.vac_unlock<=4 else reward(cfg,d)
+			last_item = item
+			plan[d]=[[clampf(route+randf_range(-.16,.16),-edge,edge),item]]
 
 func populate(game,row,d):
-	if d<2:
+	if d<0:
 		return
-	var cfg = game.cfg
-	var edge = (game.width_at(d)-1)*.5
-	if d<=7:
-		# Teach one mechanic at a time before the variable sections.
-		if d==2 or d==4:
-			game.spawn_item(row,0 if d==2 else -.25,9 if d==2 else 6)
-			previous_pickup = d
-		elif d==3 or d==7:
-			game.spawn_item(row,edge*.85 if d==3 else -edge*.65,randi()%3)
-			previous_hazard = d
-		return
-	var level = clampf((d-7.0)/cfg.ramp_distance,0,1)
-	if d>=section_start+section_size:
-		section_start = d
-		section_size = randi_range(16,21)
-		pattern = (pattern+randi_range(1,2))%3
-		side = -side
-	var beat = d-section_start
-	var narrow = game.width_at(d)<cfg.width
-	var transition = game.width_at(d-1)!=game.width_at(d) or game.width_at(d+1)!=game.width_at(d)
-	var rest = beat>=section_size-3
-	var rhythm = 1.22 if beat>=8 and not rest else .95
-	var spacing = lerpf(cfg.easy_gap,minf(cfg.easy_gap,cfg.hard_gap),level)
-	var interval = lerpf(cfg.loot_start,minf(cfg.loot_start,cfg.loot_end),level)
-	hazard_credit = minf(1.5,hazard_credit+rhythm/spacing)
-	loot_credit = minf(1.5,loot_credit+1.0/interval)
-	var crossing = d>=cfg.crossing and (d-int(cfg.crossing))%int(cfg.cross_gap)==0
-	var place = hazard_credit>=1 or (crossing and hazard_credit>=.7)
-	if place and not transition and not rest and (not narrow or d-previous_hazard>=2) and (run<2 or d-previous_hazard>1):
-		hazard_credit -= 1
-		run = run+1 if d-previous_hazard==1 else 1
-		previous_hazard = d
-		if run==1 and (pattern==0 or (pattern==1 and beat>=8) or randf()<.28):
-			side *= -1
-		var x = side*edge*(1.0 if narrow else randf_range(.48,.95))
-		var split = level>.45 and edge>=1.45 and run==1 and not crossing and randf()<.55*level
-		if split:
-			game.spawn_item(row,-edge*.88,randi()%3)
-			game.spawn_item(row,edge*.88,randi()%3)
-			route = 0
+	if d%LENGTH==0:
+		plan_block(game,d)
+	for entry in plan.get(d,[]):
+		game.spawn_item(row,entry[0],entry[1])
+
+func scenery(g,row,d,side,edge):
+	var zone = environment(d)
+	var x = side*(edge+2.85)
+	var color = LEAVES[zone][0 if side<0 else 1]
+	if zone==4:
+		if (d+side)%4==0:
+			g.part(row,Vector3(x,1.05,0),Vector3(1.9,2.1,2.7),"343351")
+			g.part(row,Vector3(x,2.12,0),Vector3(2,.13,2.8),color)
+			for j in [-1,0,1]:
+				g.part(row,Vector3(x-side,1.45,j*.78),Vector3(.1,.67,.43),"ff97ca" if side<0 else "64eaea")
+		elif d%2==0:
+			g.part(row,Vector3(side*(edge+1.05),.41,0),Vector3(.1,.88,.1),"292943")
+			g.part(row,Vector3(side*(edge+1.05),.93,0),Vector3(.32,.26,.32),"ffd176",1)
+	elif (d+side)%5==0:
+		g.part(row,Vector3(x,.78,0),Vector3(.34,1.6,.34),"976042")
+		if zone==2:
+			for j in 6:
+				var a=j*TAU/6
+				var leaf=g.part(row,Vector3(x+sin(a)*.62,1.78,cos(a)*.62),Vector3(.48,.3,1.75),color,1)
+				leaf.rotation=Vector3(.25,a,0)
+		elif zone==3:
+			g.part(row,Vector3(x,1.45,0),Vector3(2.1,2.5,2.1),color,2)
+			g.part(row,Vector3(x,2.2,0),Vector3(1.5,1.7,1.5),"f9ffff",2)
 		else:
-			game.spawn_item(row,x,randi()%3)
-			route = -side*minf(.48,edge)
-	elif loot_credit>=1 and d-previous_pickup>=2 and not crossing:
-		loot_credit -= 1
-		previous_pickup = d
-		var x = clampf(route+randf_range(-.12,.12),-edge,edge)
-		if narrow or transition:
-			x = 0
-		game.spawn_item(row,x,reward())
+			g.part(row,Vector3(x,2,0),Vector3(2.2,2.7,2.2),color,1)
+	elif zone==2:
+		g.part(row,Vector3(x,.015,0),Vector3(randf_range(.5,1.7),.025,.09),"bafff2")
+	else:
+		var px=side*(edge+randf_range(1.1,3.5))
+		g.part(row,Vector3(px,.09,0),Vector3(.52,.48,.55),color,1)
+		g.part(row,Vector3(px,.34,0),Vector3.ONE*.15,"fff2bd",1)
