@@ -17,7 +17,7 @@ var next_row = -5
 var distance = 0.0
 var panel = preload("res://tuning.gd").new()
 var cfg
-var edge
+var traffic = preload("res://traffic.gd").new()
 var lives
 var slow_left = 0.0
 var elapsed = 0.0
@@ -180,7 +180,7 @@ func _ready():
 	font.font_weight = 700
 	panel.setup(font)
 	cfg = panel.values
-	edge = (cfg.width-1)*.5
+	traffic.setup(self)
 	lives = int(cfg.lives)
 	next_attack = cfg.bird
 	next_dog = cfg.dog
@@ -229,16 +229,39 @@ func _ready():
 		scores = FileAccess.open("user://walk.dat",FileAccess.READ).get_var()
 	pose(0)
 
+func width_at(d):
+	var offset = floori(d+.5)-int(cfg.narrow_start)
+	if offset>=0 and offset%int(cfg.narrow_gap)<cfg.narrow_len:
+		return minf(cfg.width,cfg.narrow_width)
+	return cfg.width
+
+func road_limit(d):
+	# Reserve half a cell around each landing even at the lip of a bottleneck.
+	return (minf(width_at(d-.499),width_at(d+.499))-1)*.5
+
+func keep_inside(p):
+	var bound = road_limit(-p.z)
+	p.x = clampf(p.x,-bound,bound)
+	return p
+
 func grow():
 	while next_row < distance+17:
 		var j = next_row
 		next_row += 1
 		var row = group(self,Vector3(0,0,-j))
 		rows.append(row)
-		part(row,Vector3(0,-.11,0),Vector3(cfg.width,.22,1),"efd39e" if j%4 else "ebce97")
+		var width = width_at(j)
+		var edge = (width-1)*.5
+		var narrow = width<cfg.width
+		part(row,Vector3(0,-.11,0),Vector3(width,.22,1),"efd39e" if j%4 else "ebce97")
 		for i in [-1,1]:
 			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),"83cb78")
-			part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"fff2ce")
+			part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"ff862f" if narrow else "fff2ce")
+			if narrow:
+				part(row,Vector3(i*(edge+.62),.112,0),Vector3(.23,.025,.39),"fff2ce").rotation.y = i*.26
+			if width_at(j+1)<width:
+				var span = (width-width_at(j+1))*.5
+				part(row,Vector3(i*(width-span)*.5,.05,-.4),Vector3(span,.1,.2),"ff862f")
 			var x = i*(edge+randf_range(1.1,3.5))
 			if (j+i)%5 == 0:
 				part(row,Vector3(i*(edge+2.85),.78,0),Vector3(.34,1.6,.34),"976042")
@@ -247,7 +270,10 @@ func grow():
 				part(row,Vector3(x,.09,0),Vector3(.52,.48,.55),"59af57",1)
 				part(row,Vector3(x,.34,0),Vector3.ONE*.15,"fff2bd",1)
 		if j>=3 and (j-3)%int(cfg.gap)==0:
-			spawn_item(row,0 if j==3 else randf_range(-edge,edge),randi()%3)
+			var x = 0.0 if j==3 else randf_range(-edge,edge)
+			if narrow:
+				x = edge if x>0 else -edge
+			spawn_item(row,x,randi()%3)
 		elif j>=4 and (j-4)%int(cfg.gap*cfg.items)==0:
 			var index = int((j-4)/(cfg.gap*cfg.items))
 			spawn_item(row,randf_range(-edge,edge),3+index%3)
@@ -293,7 +319,7 @@ func spawn_item(row,x,k):
 		symbol.position.y = .53
 
 func pose(t):
-	body.position = (feet[0].position+feet[1].position)*.5
+	body.position = keep_inside((feet[0].position+feet[1].position)*.5)
 	body.position.y = .89+.08*sin(t*PI)-maxf(charge,0)*.09
 	body.rotation.z = (.08 if side else -.08)*sin(t*PI)
 	for i in 2:
@@ -322,11 +348,20 @@ func preview():
 	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense,-limit,limit)
 	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*stride
-	target.x = clampf(target.x,-edge,edge)
+	target = keep_inside(target)
+	# Use the remaining stride to approach the entrance without snapping sideways.
+	if target.distance_to(base)>stride+.0001:
+		var dx = clampf(target.x-base.x,-stride,stride)
+		var forward = sqrt(maxf(0,stride*stride-dx*dx))
+		target = base+Vector3(dx,0,-forward)
+		if absf(target.x)>road_limit(-target.z):
+			target.z = base.z
 	aim.position = target+Vector3.UP*.09
 	var hit = contact(target)
 	var tint = RED if hit and hit.get_meta("kind")<3 else MINT
-	if on_dog(target):
+	if traffic.on_track(target):
+		tint = RED
+	elif on_dog(target):
 		tint = GOLD
 	if not mats.has("ring"+tint):
 		var marker = paint(tint).duplicate()
@@ -403,7 +438,9 @@ func land():
 	distance = -target.z
 	idle = 0.0
 	var hit = contact(target)
-	if on_dog(target):
+	if traffic.on_track(target):
+		damage("踩到了自行车留下的粪便")
+	elif on_dog(target):
 		reward(randi_range(3,5))
 		feedback = "精准踩中！  "+feedback
 		retire_dog()
@@ -464,6 +501,8 @@ func aerial(dt):
 		drop.position = warning.position+Vector3.UP*(3-3*(clock-cfg.flight)/cfg.fall)
 	if clock>=cfg.flight+cfg.fall:
 		var p = warning.position
+		var edge = road_limit(-p.z)
+		p.x = clampf(p.x,-edge,edge)
 		if Vector2(body.position.x-p.x,body.position.z-p.z).length()<cfg.radius:
 			damage("被鸟粪击中")
 		for row in rows:
@@ -486,6 +525,7 @@ func retire_dog():
 
 func run_dog(dt):
 	if not dog and distance>=next_dog:
+		var edge = road_limit(distance+6)
 		dog = group(self,Vector3(randf_range(-edge,edge),0,-distance-6))
 		trail_z = dog.position.z+1.4
 		part(dog,Vector3(0,.4,0),Vector3(.54,.43,.83),"ce7537")
@@ -501,12 +541,14 @@ func run_dog(dt):
 		part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
 	if dog:
 		dog.position.z += dt*cfg.speed
+		var lane_limit = road_limit(-dog.position.z)
+		dog.position.x = clampf(dog.position.x,-lane_limit,lane_limit)
 		for i in [7,8,11,12]:
 			dog.get_child(i).rotation.x = sin(dog.position.z*9)*(.6 if i in [7,12] else -.6)
 		if dog.position.z>=trail_z:
 			var p = Vector3(dog.position.x,0,trail_z-.86)
 			trail_z += cfg.trail
-			var allowed = true
+			var allowed = absf(p.x)<=road_limit(-p.z) and not traffic.on_track(p)
 			for n in objects:
 				if n.global_position.distance_to(p)<1:
 					allowed = false
@@ -526,10 +568,11 @@ func _process(delta):
 	boost_left = maxf(0,boost_left-delta)
 	var dt = delta-minf(delta,slow_left)*(1.0-cfg.slow)
 	slow_left = maxf(0,slow_left-delta)
+	traffic.tick(dt)
 	run_dog(dt)
 	if swing>=0:
 		swing = minf(1,swing+dt/cfg.swing)
-		feet[side].position = origin.lerp(target,smoothstep(0,1,swing))+Vector3.UP*.43*sin(PI*swing)
+		feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*.43*sin(PI*swing)
 		pose(swing)
 		if swing>=1:
 			feet[side].position = target

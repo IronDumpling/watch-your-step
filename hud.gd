@@ -123,6 +123,10 @@ func _draw():
 	var msg = game.feedback if game.feedback_time>0 else ""
 	if game.dog and msg=="":
 		msg = "踩中狗脚下的金圈可获得道具"
+	if game.traffic.bike and msg=="":
+		msg = "跨过棕色脏车辙！" if game.traffic.dirty else "自行车横穿，留意轮迹"
+	elif msg=="" and game.width_at(game.distance+2)<cfg.width:
+		msg = "橙色路沿处收窄，注意落脚"
 	if game.bird:
 		msg = "鸟袭！快走出红圈"
 	if msg!="":
