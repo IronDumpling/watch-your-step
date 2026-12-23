@@ -135,8 +135,15 @@ func draw_sweeper():
 	for x in [1053,1076]:
 		box(x,115,7,4,WHITE,1)
 		draw_circle(Vector2(x+3,126),7,MINT)
-	words("扫地车追近！" if near else "扫地车",1100,107,17,color)
+	words("追近！" if near else "扫地车",1094,107,15,color)
 	if active:
+		words("%.2f 米/秒"%car.speed,1149,107,14,WHITE)
+		var half_road = game.width_at(car.front)*.5
+		var a = game.cam.unproject_position(Vector3(-half_road,.04,-car.front))
+		var b = game.cam.unproject_position(Vector3(half_road,.04,-car.front))
+		if a.y<584:
+			draw_line(a,b,Color("6b281ebb"),6,true)
+			draw_dashed_line(a,b,Color("ff6937") if near else GOLD,4,11,true,true)
 		words("相距 %.2f 米"%car.gap,1100,134,19,WHITE)
 		box(1049,146,192,7,Color("516276"),3)
 		box(1049,146,192*clampf(car.gap/cfg.sweeper_gap,0,1),7,color,3)
@@ -154,15 +161,15 @@ func _draw():
 	words("鼠标",39,53,18,MINT)
 	words("控制落脚方向",112,53)
 	words("空格",39,81,18,MINT)
-	words("按住蓄力，松开迈步",112,81)
-	var hint = "首步后自动蓄力，满蓄出脚" if game.cfg.start_auto==0 else "%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto
+	words("按住蓄力，松开起跳" if game.shoes.kind==9 else "按住蓄力，松开迈步",112,81)
+	var hint = "首步后自动蓄力，满蓄出发" if game.cfg.start_auto==0 else "%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto
 	words(hint,39,109,16,MUTED)
 	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
 	icon(52,144,21)
 	words("红心回血",77,150,17)
 	for k in [4,5,6]:
-		draw_texture_rect(items[k],Rect2(37,158+(k-4)*30,29,29),false)
-	words("鞋子       每步磨损，踩脏脱鞋",77,178,15,GOLD)
+		draw_texture_rect(items[9 if k==4 else k],Rect2(37,158+(k-4)*30,29,29),false)
+	words("鞋子       弹簧鞋跳跃，雨靴防污",77,178,14,GOLD)
 	words("闹钟       子弹时间",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
 	words("左键使用主动道具，拾取会替换",39,269,15,MUTED)
@@ -179,7 +186,7 @@ func _draw():
 		words(shoe.effect(),194,651,16,WHITE,142)
 		box(210,660,110,6,Color("415d70"),3)
 		box(210,660,110.0*shoe.remaining/shoe.capacity(),6,MINT,3)
-		words("剩余 %d 步"%shoe.remaining,194,689,15,MUTED,142)
+		words(("剩余 %d 跳" if shoe.kind==9 else "剩余 %d 步")%shoe.remaining,194,689,15,MUTED,142)
 	else:
 		words("光脚",194,632,21,WHITE,142)
 		words("踩污物扣心",194,668,16,MUTED,142)
@@ -195,7 +202,7 @@ func _draw():
 		box(944,532,142,42,INK)
 		words("吸尘 %.1f 秒"%game.vacuum_left,944,559,16,MINT,142)
 	var cfg = game.cfg
-	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+maxf(cfg.bonus,cfg.jump_bonus)))
+	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+cfg.jump_bonus))
 	var base = cfg.max_step*scale_px
 	var length = game.reach()*scale_px
 	var x = 640-length*.5
@@ -206,7 +213,7 @@ func _draw():
 	if game.lives>9:
 		words("× %d"%game.lives,400,616,19)
 	words("%.2f 米"%game.distance,578,619,24,WHITE,166)
-	words("下一步  %s脚"%("右" if game.side else "左"),786,616,18,MUTED)
+	words("双脚弹跳" if shoe.kind==9 else "下一步  %s脚"%("右" if game.side else "左"),786,616,18,MUTED)
 	var f = maxf(0,game.charge) if game.swing<0 else game.last_charge
 	var stride = lerpf(cfg.min_step,game.reach(),f)
 	box(x,634,length,14,Color("415d70"),7)
@@ -217,12 +224,12 @@ func _draw():
 		box(x+base,634,(stride-cfg.max_step)*scale_px,14,GOLD,5)
 	if shoe.bonus()>0:
 		draw_line(Vector2(x+base,631),Vector2(x+base,651),WHITE,2)
-	words("步幅 %.2f / %.2f 米"%[stride,game.reach()],371,683,16)
+	words(("跳距 %.2f / %.2f 米" if shoe.kind==9 else "步幅 %.2f / %.2f 米")%[stride,game.reach()],371,683,16)
 	var state = "按住空格起步" if game.distance==0 else "自由迈步"
 	if game.swing>=0:
-		state = "迈步中"
+		state = "腾空中" if shoe.kind==9 else "迈步中"
 	elif game.charge>=0:
-		state = "满蓄" if game.charge>=1 else ("自动蓄力中" if game.auto_charge else "松开空格迈步")
+		state = "满蓄" if game.charge>=1 else ("自动蓄力中" if game.auto_charge else ("松开空格起跳" if shoe.kind==9 else "松开空格迈步"))
 	elif game.wait_limit()>=0:
 		var left = maxf(0,game.wait_limit()-game.idle)
 		var slow_part = minf(game.slow_left,left/cfg.slow)

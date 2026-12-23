@@ -2,7 +2,12 @@ extends Node3D
 
 var cam = Camera3D.new()
 var body = Node3D.new()
+var course = preload("res://course.gd").new()
 var feet = []
+var jump_starts = []
+var jump_center = Vector3.ZERO
+var sole_marks = []
+var gathering = 0.0
 var ground = preload("res://ground.gd").new()
 var shoes = preload("res://shoes.gd").new()
 var paws = []
@@ -227,7 +232,8 @@ func _ready():
 	shoes.setup(self)
 	add_child(aim)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
-	part(aim,Vector3.ZERO,Vector3(.25,.03,.42),"ffffff")
+	for i in 2:
+		sole_marks.append(part(aim,Vector3.ZERO,Vector3(.21,.03,.4),"ffffff"))
 	setup_flash()
 	add_child(hud)
 	hud.setup(self)
@@ -279,21 +285,7 @@ func grow():
 			else:
 				part(row,Vector3(x,.09,0),Vector3(.52,.48,.55),"59af57",1)
 				part(row,Vector3(x,.34,0),Vector3.ONE*.15,"fff2bd",1)
-		if j>=3 and (j-3)%int(cfg.gap)==0:
-			var x = 0.0 if j==3 else randf_range(-edge,edge)
-			if narrow:
-				x = edge if x>0 else -edge
-			spawn_item(row,x,randi()%3)
-		elif j>=4 and (j-4)%int(cfg.gap*cfg.items)==0:
-			var index = int((j-4)/(cfg.gap*cfg.items))
-			spawn_item(row,randf_range(-edge,edge),[6,3,5][index%3])
-		if j>=2 and (j-2)%int(cfg.gap*cfg.shoe_gap)==0:
-			var choice = int((j-2)/(cfg.gap*cfg.shoe_gap))%shoes.TYPES.size()
-			var x = randf_range(-edge,edge)
-			if objects.size() and objects.back().get_parent()==row:
-				x = -edge if objects.back().position.x>=0 else edge
-			if not ground.at(Vector3(x,0,-j)):
-				spawn_item(row,x,shoes.TYPES[choice])
+		course.populate(self,row,j)
 	while rows.front().position.z > -distance+8:
 		rows.pop_front().queue_free()
 	ground.prune()
@@ -332,6 +324,9 @@ func pose(t):
 	body.position = keep_inside((feet[0].position+feet[1].position)*.5)
 	body.position.y = .89+.08*sin(t*PI)-maxf(charge,0)*.09
 	body.rotation.z = (.08 if side else -.08)*sin(t*PI)
+	if shoes.kind==9:
+		body.position.y = .9+feet[0].position.y-.18*maxf(charge,0)-.13*sin(PI*t)
+		body.rotation.z = 0
 	for i in 2:
 		var a = feet[i].position+Vector3.UP*.14
 		var b = body.position+Vector3((i*2-1)*.18,.04,0)
@@ -351,12 +346,20 @@ func contact(p):
 func reach():
 	return cfg.max_step+shoes.bonus()
 
+func jump_foot(center,i):
+	return center+Vector3((i*2-1)*.17,0,0)
+
+func dirty_landing():
+	if shoes.kind==9:
+		return ground.at(jump_foot(target,0))!=null or ground.at(jump_foot(target,1))!=null
+	return ground.at(target)!=null
+
 func preview():
-	var base = feet[1-side].position
+	var base = jump_center if shoes.kind==9 else feet[1-side].position
 	var mouse = get_viewport().get_mouse_position()
 	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
 	var diff = point-base
-	var limit = deg_to_rad(shoes.turn_angle())
+	var limit = deg_to_rad(cfg.angle)
 	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense,-limit,limit)
 	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*stride
@@ -368,9 +371,15 @@ func preview():
 		target = base+Vector3(dx,0,-forward)
 		if absf(target.x)>road_limit(-target.z):
 			target.z = base.z
+	update_marker()
+
+func update_marker():
 	aim.position = target+Vector3.UP*.09
+	sole_marks[1].visible = shoes.kind==9
+	sole_marks[0].position.x = -.17 if shoes.kind==9 else 0.0
+	sole_marks[1].position.x = .17
 	var tint = MINT
-	if ground.at(target):
+	if dirty_landing():
 		tint = RED
 	elif on_dog(target):
 		tint = GOLD
@@ -433,9 +442,12 @@ func step():
 	preview()
 	last_charge = charge
 	origin = feet[side].position
+	if shoes.kind==9:
+		jump_starts = [feet[0].position,feet[1].position]
+		gathering = 0
 	swing = 0
 	charge = -1
-	aim.hide()
+	aim.visible = shoes.kind==9
 
 func reward(k):
 	if k==3:
@@ -443,6 +455,9 @@ func reward(k):
 		feedback = "红心 +%d"%int(cfg.extra)
 	elif k in shoes.TYPES:
 		feedback = shoes.equip(k)
+		if k==9:
+			jump_center = target
+			gathering = .19
 	else:
 		held = k
 		feedback = "已装备闹钟" if k==CLOCK else "已装备吸尘器"
@@ -471,7 +486,9 @@ func on_dog(p):
 	return dog != null and dog.position.distance_to(p)<=cfg.precision
 
 func land():
-	var dirty = ground.at(target)!=null
+	var dirty = dirty_landing()
+	if shoes.kind==9:
+		jump_center = target
 	shoes.land(side,target)
 	swing = -1
 	side = 1-side
@@ -479,7 +496,7 @@ func land():
 	idle = 0.0
 	var hit = contact(target)
 	if not dirty and on_dog(target):
-		reward(randi_range(3,6))
+		reward([3,5,6,8,9].pick_random())
 		feedback = "精准踩中！  "+feedback
 		retire_dog()
 	elif not dirty and hit:
@@ -628,15 +645,29 @@ func _process(delta):
 	traffic.tick(dt)
 	run_dog(dt)
 	if swing>=0:
-		swing = minf(1,swing+dt/cfg.swing)
-		feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*(.77 if shoes.kind==9 else .43)*sin(PI*swing)
+		var jump = shoes.kind==9
+		swing = minf(1,swing+dt/(cfg.jump_time if jump else cfg.swing))
+		if jump:
+			var height = 4.0*swing*(1.0-swing)*.93
+			for i in 2:
+				var center = jump_starts[i].lerp(jump_foot(target,i),swing)
+				feet[i].position = center+Vector3.UP*height
+		else:
+			feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*.43*sin(PI*swing)
 		pose(swing)
 		if vacuum_left>0:
 			sweep()
+		if jump:
+			update_marker()
 		if swing>=1:
-			feet[side].position = target
+			if not jump:
+				feet[side].position = target
 			land()
 	else:
+		if gathering>0:
+			for i in 2:
+				feet[i].position = feet[i].position.lerp(jump_foot(jump_center,i),minf(1,dt/gathering))
+			gathering = maxf(0,gathering-dt)
 		var tick = dt
 		if charge<0 and wait_limit()>=0:
 			idle += dt
@@ -647,12 +678,12 @@ func _process(delta):
 				elapsed = 0
 		if charge>=0:
 			elapsed += tick
-			charge = panel.curve(minf(1,elapsed/shoes.charge_time()),cfg)
+			charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
 		pose(0)
 		if vacuum_left>0:
 			sweep()
 		preview()
-		if charge>=1 and elapsed>=shoes.charge_time()+cfg.delay:
+		if charge>=1 and elapsed>=cfg.time+cfg.delay:
 			step()
 	if not dead:
 		aerial(dt)

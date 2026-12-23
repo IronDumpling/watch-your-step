@@ -5,7 +5,11 @@ var vehicle
 var brushes = []
 var tires = []
 var warning
-var bar
+var arms = []
+var tips = []
+var stripe
+var speed = 0.0
+var span = 0.0
 var gap = 0.0
 var front = 0.0
 var camera_blend = 0.0
@@ -49,7 +53,19 @@ func build():
 	warning = game.group(vehicle,Vector3(0,1.72,1.0))
 	block(warning,0,0,0,.39,.14,.22,"eb4515")
 	block(warning,0,.032,0,.13,.13,.24,"fff580")
-	bar = block(vehicle,0,.245,.3,1,.115,.13,INK)
+	block(vehicle,0,.25,.34,1.65,.18,.23,INK)
+	stripe = block(vehicle,0,.034,0,1,.034,.065,"ff5028")
+	for side in [-1,1]:
+		var arm = game.group(vehicle,Vector3.ZERO)
+		arms.append(arm)
+		block(arm,0,.29,.36,1,.16,.23,INK)
+		block(arm,0,.388,.36,1,.045,.21,"ffaf17")
+		for j in 4:
+			block(arm,(j-1.5)*.23,.418,.36,.085,.025,.22,INK).rotation.y = .27*side
+		var tip = game.group(vehicle,Vector3.ZERO)
+		tips.append(tip)
+		block(tip,0,.33,.36,.14,.35,.25,CAB)
+		block(tip,0,.54,.36,.15,.09,.22,"ff352b")
 	for i in 4:
 		var head = game.group(vehicle,Vector3.ZERO)
 		brushes.append(head)
@@ -60,17 +76,43 @@ func build():
 		game.part(head,Vector3(0,.156,0),Vector3(.7,.19,.7),CAB,1)
 		game.part(head,Vector3(0,.22,0),Vector3(.29,.12,.29),WHITE,1)
 
+func travel(dt):
+	var a = game.cfg.acceleration
+	var cap = maxf(game.cfg.speed_cap,game.cfg.sweeper_speed)
+	var ramp = minf(dt,maxf(0,cap-speed)/a) if a>0 else dt
+	return speed*dt+a*ramp*(dt-ramp*.5)
+
 func animate(dt):
 	clock += dt
 	vehicle.position.z = -front
-	var width = game.width_at(front)
-	bar.scale.x = width*.81
+	var cfg = game.cfg
+	# Anticipate the entrance with the same motion law as the truck.
+	var phase = fposmod(front-(cfg.narrow_start-.5),cfg.narrow_gap)
+	var narrow = minf(cfg.width,cfg.narrow_width)
+	var extension = 0.0
+	if phase>=cfg.narrow_len:
+		var approach = maxf(.001,travel(cfg.fold_seconds))
+		var leaving = maxf(.001,speed*cfg.fold_seconds)
+		extension = smoothstep(0,1,minf((phase-cfg.narrow_len)/leaving,(cfg.narrow_gap-phase)/approach))
+	if front<cfg.narrow_start-.5:
+		extension = smoothstep(0,maxf(.001,travel(cfg.fold_seconds)),cfg.narrow_start-.5-front)
+	span = lerpf(narrow,cfg.width,extension)
+	stripe.scale.x = game.width_at(front)
+	for i in 2:
+		var side = i*2-1
+		var length = span*.5-.63
+		arms[i].position.x = side*(.51+length*.5)
+		arms[i].scale.x = length
+		tips[i].position.x = side*(span*.5-.09)
+		brushes[i].position = Vector3(side*.42,0,.43)
+		brushes[i].scale = Vector3(.87,1,.87)
+		var outer = brushes[i+2]
+		var size = clampf((span-1.45)*.49,.36,1.04)
+		outer.position = Vector3(side*(span*.5-size*.48),0,size*.48)
+		outer.scale = Vector3(size,1,size)
 	for i in 4:
-		var head = brushes[i]
-		head.position = Vector3(width*((i+.5)/4.0-.5),0,width*.125)
-		head.scale = Vector3(width*.25,1,width*.25)
-		head.rotation.y += dt*(12 if i%2 else -12)
-		tires[i].rotation.x -= dt*game.cfg.sweeper_speed/.295
+		brushes[i].rotation.y += dt*(12 if i%2 else -12)
+		tires[i].rotation.x -= dt*speed/.295
 	warning.rotation.y = clock*10
 
 func tick(dt):
@@ -80,11 +122,13 @@ func tick(dt):
 	if not vehicle:
 		if game.distance<=0 or game.distance<game.cfg.sweeper_start:
 			return
+		speed = game.cfg.sweeper_speed
 		front = player-game.cfg.sweeper_gap
 		build()
 		dt = 0.0
 	var previous = front
-	front = minf(player,front+dt*game.cfg.sweeper_speed)
+	front = minf(player,front+travel(dt))
+	speed = minf(maxf(game.cfg.sweeper_speed,game.cfg.speed_cap),speed+game.cfg.acceleration*dt)
 	gap = maxf(0,player-front)
 	# Sweep the whole traveled strip, including long frames. Never clean behind the vehicle again.
 	game.ground.clean(func(p): return -p.z>=previous-.025 and -p.z<=front+.025)

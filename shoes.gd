@@ -1,6 +1,6 @@
 extends RefCounted
 
-const TYPES = [4,7,8,9,10]
+const TYPES = [8,9]
 const NAMES = {0:"光脚",4:"高跟鞋",7:"运动鞋",8:"雨靴",9:"弹簧鞋",10:"拖鞋"}
 const COLORS = {4:"ffb21e",7:"fa4936",8:"2dc681",9:"8d54fa",10:"16b4ec"}
 const WEAR = {4:"heels",7:"runners",8:"boots",9:"spring",10:"slides"}
@@ -25,26 +25,16 @@ func capacity():
 	return int(game.cfg[WEAR[kind]]) if kind else 0
 
 func bonus():
-	if kind==4:
-		return game.cfg.bonus
 	return game.cfg.jump_bonus if kind==9 else 0.0
 
-func charge_time():
-	return game.cfg.time+(game.cfg.runner_time if kind==7 else 0.0)
-
-func turn_angle():
-	return minf(87,game.cfg.angle+(game.cfg.slide_angle if kind==10 else 0.0))
-
 func effect():
-	match kind:
-		4: return "步幅 +%.2f 米"%bonus()
-		7: return "蓄力 +%.2f 秒"%game.cfg.runner_time
-		8: return "额外防污 ×%d"%saved_hits
-		9: return "弹跳 +%.2f 米"%bonus()
-		10: return "转向 %.0f°"%turn_angle()
-	return "注意脚下"
+	if kind==8:
+		return "额外防污 ×%d"%saved_hits
+	return "双脚弹跳" if kind==9 else "注意脚下"
 
 func equip(k):
+	if k not in TYPES:
+		return ""
 	var same = kind==k
 	if not same:
 		discard(false)
@@ -105,8 +95,16 @@ func fling(t,model,start,side):
 	model.scale = Vector3.ONE*maxf(.01,1.0-t*t*t)
 
 func land(side,p):
-	var c = carriers[side] if kind else bare[side]
-	var reason = game.ground.touch(c,p)
+	var contacts = carriers if kind else bare
+	var reason = ""
+	if kind==9:
+		# Both soles transfer independently, but a jump only costs one durability.
+		for i in 2:
+			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i))
+			if hit!="":
+				reason = hit
+	else:
+		reason = game.ground.touch(contacts[side],p)
 	if not kind:
 		if reason!="":
 			game.damage(reason)
