@@ -337,7 +337,7 @@ func preview():
 	ring.material_override = mats["ring"+tint]
 
 func wait_limit():
-	if distance<cfg.start_auto:
+	if distance<=0 or distance<cfg.start_auto:
 		return -1.0
 	if distance<30:
 		return cfg.wait1

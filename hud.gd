@@ -67,7 +67,8 @@ func _draw():
 	words("控制落脚方向",112,53)
 	words("空格",39,81,18,MINT)
 	words("按住蓄力，松开迈步",112,81)
-	words("%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto,39,109,16,MUTED)
+	var hint = "首步后自动蓄力，满蓄出脚" if game.cfg.start_auto==0 else "%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto
+	words(hint,39,109,16,MUTED)
 	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
 	icon(52,144,21)
 	words("红心回血",77,150,17)
@@ -103,11 +104,11 @@ func _draw():
 	if game.boost_left>0:
 		draw_line(Vector2(x+base,631),Vector2(x+base,651),WHITE,2)
 	words("步幅 %.2f / %.2f 米"%[stride,game.reach()],371,683,16)
-	var state = "自由迈步"
+	var state = "按住空格起步" if game.distance==0 else "自由迈步"
 	if game.swing>=0:
 		state = "迈步中"
 	elif game.charge>=0:
-		state = "满蓄" if game.charge>=1 else ("按空格迈步" if game.auto_charge else "松开空格迈步")
+		state = "满蓄" if game.charge>=1 else ("自动蓄力中" if game.auto_charge else "松开空格迈步")
 	elif game.wait_limit()>=0:
 		var left = maxf(0,game.wait_limit()-game.idle)
 		var slow_part = minf(game.slow_left,left/cfg.slow)
