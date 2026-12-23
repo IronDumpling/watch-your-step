@@ -169,8 +169,12 @@ func open(page):
 		button("开始游戏",247,resume,true)
 		button("排行榜",317,open.bind("scores"))
 		button("设  置",387,settings)
-		button("退出游戏",457,get_tree().quit)
-		word("空格迈步    ·    鼠标瞄准    ·    左键使用道具",38,529,385,28,16,Color("b8d5df"))
+		button("操作指南",457,open.bind("guide"))
+		word("左手滑动瞄准   ·   右手按住蓄力，松手出发",38,529,385,28,16,Color("b8d5df"))
+	elif page=="guide":
+		word("操作指南",38,36,362,65,42)
+		word("左侧滑杆控制方向，居中直行。\n\n按住右侧圆键蓄力，松手迈步。\n自动蓄力时，轻点圆键提前出发。\n\n点击右侧道具槽即可使用。\n\n注意路面污物和身后的扫地车！",38,113,370,305,19)
+		button("返回",488,open.bind("home"),true)
 	elif page=="pause":
 		word("游戏暂停",38,36,362,65,42)
 		word("已走 %.2f 米"%game.distance,38,110,362,48,23,TEAL)
@@ -178,7 +182,7 @@ func open(page):
 		button("设  置",267,settings)
 		button("重新开始",338,restart)
 		button("返回主菜单",409,home)
-		word("Esc 继续游戏     ·     F1 开发者调参",38,506,380,36,17)
+		word("点击继续游戏，返回赛道",38,506,380,36,17)
 	elif page=="settings":
 		word("游戏设置",38,22,360,65,36)
 		slider("音效总音量",106,game.sound.master,0,1,"master")
@@ -196,7 +200,7 @@ func open(page):
 			word("%02d"%(i+1),39,157+49*i,70,39,21,Color("ffcb4d") if i==0 else TEAL)
 			word("%.2f 米"%game.scores[i] if game.scores.size()>i else "—",145,157+49*i,240,39,22)
 		if over:
-			button("再走一次   R",420,restart,true)
+			button("再走一次",420,restart,true)
 		button("返回主菜单",491,home if over else open.bind("home"),not over)
 
 func settings():
@@ -207,7 +211,7 @@ func back():
 	if screen=="settings":
 		save()
 		open(back_to)
-	elif screen=="scores":
+	elif screen in ["scores","guide"]:
 		open("home")
 	elif screen=="pause":
 		resume()

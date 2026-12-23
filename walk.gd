@@ -60,6 +60,7 @@ var clock = 0.0
 var next_attack = 18.0
 
 
+var touch = preload("res://touch.gd").new()
 var menu = preload("res://menu.gd").new()
 var sound = preload("res://sound.gd").new()
 var end_reason = ""
@@ -184,6 +185,7 @@ func part(parent,p,s,c,kind=0):
 	return n
 
 func _ready():
+	get_tree().quit_on_go_back=false
 	add_child(sound)
 	font.font_names = ["Microsoft YaHei","Noto Sans CJK SC"]
 	font.font_weight = 700
@@ -354,11 +356,8 @@ func dirty_landing():
 
 func preview():
 	var base = jump_center if shoes.kind==9 else feet[1-side].position
-	var mouse = get_viewport().get_mouse_position()
-	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
-	var diff = point-base
 	var limit = deg_to_rad(cfg.angle)
-	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense*menu.sensitivity,-limit,limit)
+	var theta = clampf(touch.axis*limit*cfg.sense*menu.sensitivity,-limit,limit)
 	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*stride
 	target = keep_inside(target)
@@ -402,14 +401,27 @@ func wait_limit():
 		return cfg.wait3
 	return cfg.wait4
 
+func back():
+	touch.reset(self)
+	if panel.visible:
+		panel.cancel()
+	elif menu.visible:
+		menu.back()
+	else:
+		menu.open("pause")
+
+func _notification(what):
+	if not is_node_ready():
+		return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		back()
+	elif what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if not menu.visible and not panel.visible and not dead:
+			back()
+
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
-		if panel.visible:
-			panel.cancel()
-		elif menu.visible:
-			menu.back()
-		else:
-			menu.open("pause")
+		back()
 		get_viewport().set_input_as_handled()
 		return
 	if menu.visible:
@@ -419,40 +431,33 @@ func _input(e):
 			elif menu.screen=="over" and e.keycode==KEY_R:
 				menu.restart()
 		return
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F1:
+		touch.reset(self)
 		if panel.visible:
-			return
-		if Rect2(1030,20,52,48).has_point(e.position):
-			menu.open("pause")
-		elif Rect2(1092,20,168,48).has_point(e.position):
-			panel.show()
-		elif not dead and held!=0:
-			activate()
+			panel.cancel()
 		else:
-			return
+			panel.show()
 		get_viewport().set_input_as_handled()
 		return
-	if e is InputEventKey and not e.echo:
-		if e.keycode==KEY_F1 and e.pressed:
-			if panel.visible:
-				panel.cancel()
-			else:
-				panel.show()
-			get_viewport().set_input_as_handled()
-			return
-		if panel.visible:
-			return
-		if dead or swing>=0 or e.keycode!=KEY_SPACE:
-			return
-		if e.pressed:
-			if charge<0:
-				auto_charge = false
-				elapsed = 0
-				charge = 0
-			else:
-				step()
-		elif charge>=0 and not auto_charge:
+	if panel.visible or dead:
+		return
+	if touch.handle(self,e):
+		get_viewport().set_input_as_handled()
+	elif e is InputEventKey and not e.echo and e.keycode==KEY_SPACE:
+		stride_input(e.pressed)
+
+func stride_input(down):
+	if swing>=0:
+		return
+	if down:
+		if charge<0:
+			auto_charge = false
+			elapsed = 0
+			charge = 0
+		else:
 			step()
+	elif charge>=0 and not auto_charge:
+		step()
 
 func step():
 	preview()
