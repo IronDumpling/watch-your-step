@@ -3,6 +3,11 @@ extends Node3D
 var cam = Camera3D.new()
 var body = Node3D.new()
 var feet = []
+var ground = preload("res://ground.gd").new()
+var soles = []
+var paws = []
+var dog_stride = 0.0
+var dog_pair = 0
 var legs = []
 var side = 0
 var aim = Node3D.new()
@@ -184,6 +189,7 @@ func _ready():
 	font.font_weight = 700
 	panel.setup(font)
 	cfg = panel.values
+	ground.setup(self)
 	traffic.setup(self)
 	lives = int(cfg.lives)
 	next_attack = cfg.bird
@@ -208,7 +214,8 @@ func _ready():
 		var f = group(self,Vector3(i*.19,0,0))
 		feet.append(f)
 		part(f,Vector3(0,.11,0),Vector3(.29,.19,.49),RED)
-		part(f,Vector3(0,.04,0),Vector3(.30,.07,.5),"fff5db")
+		var sole = part(f,Vector3(0,.04,0),Vector3(.30,.07,.5),"fff5db")
+		soles.append(ground.carrier(ground.sole,Vector2(.27,.46),int(cfg.foot_loss),sole))
 		legs.append(part(self,Vector3.ZERO,Vector3.ONE,NAVY))
 		part(body,Vector3(i*.41,.31,0),Vector3(.2,.46,.26),GOLD).rotation.z = i*.22
 		part(body,Vector3(i*.46,.06,0),Vector3.ONE*.22,"ed995e",1)
@@ -283,14 +290,17 @@ func grow():
 			spawn_item(row,randf_range(-edge,edge),[6,3,5,4][index%4])
 	while rows.front().position.z > -distance+8:
 		rows.pop_front().queue_free()
+	ground.prune()
 	objects = objects.filter(func(n): return n.global_position.z < -distance+6)
 
 func spawn_item(row,x,k):
 	var n = group(row,Vector3(x,0,0))
 	n.set_meta("kind",k)
-	objects.append(n)
 	if k<3:
 		n.scale = Vector3(1.20,1,1.20)
+		ground.pile(n,k)
+	else:
+		objects.append(n)
 	if k==2:
 		for i in range(5):
 			part(n,Vector3(cos(i*2.5)*.21,.045,sin(i*2.5)*.21),Vector3(.47,.12,.43),"fffefa",1)
@@ -310,6 +320,7 @@ func spawn_item(row,x,k):
 		sprite.pixel_size = .0072
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sprite.position.y = .55
+	return n
 
 func pose(t):
 	body.position = keep_inside((feet[0].position+feet[1].position)*.5)
@@ -350,9 +361,8 @@ func preview():
 		if absf(target.x)>road_limit(-target.z):
 			target.z = base.z
 	aim.position = target+Vector3.UP*.09
-	var hit = contact(target)
-	var tint = RED if hit and hit.get_meta("kind")<3 else MINT
-	if traffic.on_track(target):
+	var tint = MINT
+	if ground.at(target):
 		tint = RED
 	elif on_dog(target):
 		tint = GOLD
@@ -443,33 +453,26 @@ func in_fan(p):
 	return delta.length()<=cfg.vac_range and delta.y>=delta.length()*cos(deg_to_rad(cfg.vac_angle*.5))
 
 func sweep():
-	for n in objects.duplicate():
-		if n.get_meta("kind")<3 and in_fan(n.global_position):
-			objects.erase(n)
-			n.queue_free()
-	traffic.clean()
+	ground.clean(in_fan)
 
 func on_dog(p):
 	return dog != null and dog.position.distance_to(p)<=cfg.precision
 
 func land():
+	var reason = ground.touch(soles[side],target)
 	swing = -1
 	side = 1-side
 	distance = -target.z
 	idle = 0.0
 	var hit = contact(target)
-	if traffic.on_track(target):
-		damage("踩到了自行车留下的粪便")
+	if reason!="":
+		damage(reason)
 	elif on_dog(target):
 		reward(randi_range(3,6))
 		feedback = "精准踩中！  "+feedback
 		retire_dog()
 	elif hit:
-		var k = hit.get_meta("kind")
-		if k>=3:
-			reward(k)
-		else:
-			damage(["踩到了人粪","踩到了动物粪便","踩到了鸟粪"][k])
+		reward(hit.get_meta("kind"))
 		objects.erase(hit)
 		hit.queue_free()
 	grow()
@@ -527,8 +530,7 @@ func aerial(dt):
 			damage("被鸟粪击中")
 		for row in rows:
 			if absf(row.position.z-p.z)<=.5:
-				spawn_item(row,p.x,2)
-				objects.back().global_position = p
+				spawn_item(row,p.x,2).global_position = p
 				break
 		var exit_flight = create_tween()
 		exit_flight.tween_property(bird,"position:x",11.0,.65)
@@ -543,11 +545,25 @@ func retire_dog():
 	dog = null
 	next_dog = distance+cfg.repeat
 
+func dog_contacts(old_pos):
+	var travel = dog.position.z-old_pos.z
+	while dog_stride<=travel:
+		var center = old_pos.lerp(dog.position,dog_stride/maxf(.00001,travel))
+		for i in [[0,3],[1,2]][dog_pair]:
+			var foot = paws[i]
+			ground.touch(foot,center+foot.stain.position)
+		dog_pair = 1-dog_pair
+		dog_stride += .35
+	dog_stride -= travel
+
 func run_dog(dt):
 	if not dog and distance>=next_dog:
 		var edge = road_limit(distance+6)
 		dog = group(self,Vector3(randf_range(-edge,edge),0,-distance-6))
 		trail_z = dog.position.z+1.4
+		paws.clear()
+		dog_stride = 0
+		dog_pair = 0
 		part(dog,Vector3(0,.4,0),Vector3(.54,.43,.83),"ce7537")
 		part(dog,Vector3(0,.65,.37),Vector3(.59,.56,.5),"ee9847")
 		part(dog,Vector3(0,.55,.65),Vector3(.34,.22,.19),"fff2d8")
@@ -557,26 +573,30 @@ func run_dog(dt):
 			part(dog,Vector3(i*.24,.92,.33),Vector3(.22,.34,.24),"74412c",2)
 			part(dog,Vector3(i*.15,.73,.63),Vector3.ONE*.08,NAVY)
 			for j in [-1,1]:
-				part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
+				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
+				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
 		part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
 	if dog:
+		var old_pos = dog.position
 		dog.position.z += dt*cfg.speed
 		var lane_limit = road_limit(-dog.position.z)
 		dog.position.x = clampf(dog.position.x,-lane_limit,lane_limit)
-		for i in [7,8,11,12]:
-			dog.get_child(i).rotation.x = sin(dog.position.z*9)*(.6 if i in [7,12] else -.6)
+		dog_contacts(old_pos)
+		for i in 4:
+			var phase = TAU*(dog_stride/.7)+PI*(dog_pair+(1 if i in [1,2] else 0))
+			paws[i].stain.rotation.x = sin(phase)*.6
+			paws[i].stain.position.y = .17+.08*(1-cos(phase))
 		if dog.position.z>=trail_z:
 			var p = Vector3(dog.position.x,0,trail_z-.86)
 			trail_z += cfg.trail
-			var allowed = absf(p.x)<=road_limit(-p.z) and not traffic.on_track(p)
+			var allowed = absf(p.x)<=road_limit(-p.z) and not ground.at(p)
 			for n in objects:
 				if n.global_position.distance_to(p)<1:
 					allowed = false
 			if allowed:
 				for row in rows:
 					if absf(row.position.z-p.z)<=.5:
-						spawn_item(row,p.x,1)
-						objects.back().global_position = p
+						spawn_item(row,p.x,1).global_position = p
 						break
 		if dog.position.z>body.position.z+4:
 			retire_dog()

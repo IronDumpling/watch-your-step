@@ -1,0 +1,114 @@
+extends RefCounted
+
+# One physical contact point owns one carrier. Quantities are integer units.
+class Carrier:
+	var amount = 0
+	var stamp: Callable
+	var size: Vector2
+	var loss: int
+	var stain: MeshInstance3D
+	var clean_material
+	var last_source = -1
+
+var game
+var patches = []
+const WHEEL_STEP = .1
+
+func setup(root):
+	game = root
+
+func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
+	var c = Carrier.new()
+	c.stamp = stamp
+	c.size = size
+	c.loss = loss
+	c.stain = stain
+	if stain:
+		c.clean_material = stain.material_override
+	return c
+
+func register(node, amount, size, reason, round_shape = false):
+	var patch = {"node":node, "amount":amount, "initial":amount, "size":size, "reason":reason,
+		"round":round_shape, "height":node.scale.y}
+	patches.append(patch)
+	return patch
+
+func pile(node, kind):
+	var reasons = ["踩到了人粪","踩到了动物粪便","踩到了鸟粪"]
+	return register(node,int(game.cfg.pile_mass),Vector2.ONE,reasons[kind],true)
+
+func prune():
+	patches = patches.filter(func(p): return is_instance_valid(p.node) and not p.node.get_parent().is_queued_for_deletion())
+
+func remove(patch):
+	patches.erase(patch)
+	patch.node.queue_free()
+
+func clean(inside: Callable):
+	for patch in patches.duplicate():
+		if inside.call(patch.node.global_position):
+			remove(patch)
+
+func at(pos):
+	for patch in patches:
+		var d = pos-patch.node.global_position
+		if patch.round:
+			if d.x*d.x+d.z*d.z<=.25:
+				return patch
+		elif absf(d.x)<=patch.size.x*.5 and absf(d.z)<=patch.size.y*.5:
+			return patch
+	return null
+
+func refresh(c):
+	if is_instance_valid(c.stain):
+		c.stain.material_override = game.paint("6a3823") if c.amount>0 else c.clean_material
+
+func touch(c, pos):
+	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.
+	var p = Vector3(pos.x,0,pos.z)
+	var patch = at(p)
+	if patch:
+		var id = patch.node.get_instance_id()
+		var reason = patch.reason
+		if c.last_source!=id:
+			c.last_source = id
+			var room = maxi(0,int(game.cfg.carry_mass)-c.amount)
+			var take = mini(room,ceili(patch.amount*game.cfg.pick_fraction))
+			c.amount += take
+			patch.amount -= take
+			if patch.amount==0:
+				remove(patch)
+			else:
+				patch.node.scale.y = patch.height*(.18+.82*patch.amount/float(patch.initial))
+			refresh(c)
+		return reason
+	c.last_source = -1
+	if c.amount<=0 or absf(p.x)>game.width_at(-p.z)*.5:
+		return ""
+	for row in game.rows:
+		if absf(row.position.z-p.z)>.5:
+			continue
+		var amount = mini(c.amount,c.loss)
+		var node = game.group(row,p-row.position)
+		c.stamp.call(node)
+		node.scale.y = .35+.65*amount/float(c.loss)
+		register(node,amount,c.size,"踩到了沾粪的印迹")
+		c.amount -= amount
+		refresh(c)
+		break
+	return ""
+
+func sole(n):
+	for i in [-1,1]:
+		game.part(n,Vector3(0,.024,i*.125),Vector3(.27,.055,.21),"693724",1)
+	game.part(n,Vector3(0,.02,0),Vector3(.17,.04,.18),"693724")
+
+func paw(n):
+	game.part(n,Vector3(0,.026,-.043),Vector3(.21,.06,.17),"6b351d",1)
+	for i in [-1,0,1]:
+		game.part(n,Vector3(i*.094,.028,.095-.03*abs(i)),Vector3(.079,.055,.09),"6b351d",1)
+
+func tread(n):
+	game.part(n,Vector3(0,.028,0),Vector3(WHEEL_STEP,.056,game.cfg.smear),"673424")
+	for i in [-1,1]:
+		game.part(n,Vector3(0,.062,i*game.cfg.smear*.29),Vector3(WHEEL_STEP,.015,.038),"9e6041")

@@ -6,9 +6,8 @@ var bike
 var direction = 1
 var wheels = []
 var dirty = false
-var cursor_x
-var wheel_offset
-var tracks = []
+var tires = []
+var next_sample
 var lane
 var half_width
 var pedals
@@ -31,6 +30,8 @@ func build(row):
 	dirty = false
 	direction = -direction
 	wheels.clear()
+	tires.clear()
+	next_sample = 0.0
 	rider_legs.clear()
 	bike = game.group(game,Vector3(-direction*(half_width+1.7),0,row.position.z))
 	if direction<0:
@@ -45,6 +46,7 @@ func build(row):
 		wheels.append(wheel)
 		var tire = game.part(wheel,Vector3.ZERO,Vector3(.66,.54,.66),"202338",3)
 		tire.rotation.x = PI/2
+		tires.append(game.ground.carrier(game.ground.tread,Vector2(game.ground.WHEEL_STEP,game.cfg.smear),int(game.cfg.tire_loss),tire))
 		for i in 4:
 			game.part(wheel,Vector3.ZERO,Vector3(.024,.55,.024),"d2f2fa").rotation.z = PI*i/4
 		game.part(wheel,Vector3.ZERO,Vector3(.1,.1,.14),game.GOLD)
@@ -87,57 +89,22 @@ func animate(dt):
 		move_leg(leg[2],a,knee)
 		move_leg(leg[3],knee,b)
 
-func find_contact(old):
-	# Measure along the travel direction, so the first contact wins even on long frames.
-	var first = INF
-	for n in game.objects:
-		if n.get_meta("kind")>=3:
-			continue
-		var p = n.global_position
-		var dz = absf(p.z-bike.position.z)
-		if dz>.5:
-			continue
-		var span = sqrt(.25-dz*dz)
-		for offset in [.55,-.55]:
-			var center = (p.x-old)*direction-offset
-			var travel = maxf(0,center-span)
-			if center+span>=0 and travel<=absf(bike.position.x-old) and travel<first:
-				first = travel
-				wheel_offset = offset
-	if first<INF:
-		dirty = true
-		cursor_x = clampf(old+direction*(first+wheel_offset),-half_width,half_width)
-
-func spread():
-	# Emit short independent pieces so cleaning never redraws the old trail.
-	var end = clampf(bike.position.x+direction*wheel_offset,-half_width,half_width)
-	while (end-cursor_x)*direction>.0001:
-		var length = minf(.125,absf(end-cursor_x))
-		if length<.1249 and absf(end)<half_width:
-			break
-		var middle = cursor_x+direction*length*.5
-		cursor_x += direction*length
-		var piece = game.group(lane,Vector3(middle,0,0))
-		tracks.append(piece)
-		game.part(piece,Vector3(0,.038,0),Vector3(1,.075,game.cfg.smear),"673424")
-		for i in [-1,1]:
-			game.part(piece,Vector3(0,.081,i*game.cfg.smear*.29),Vector3(1,.018,.045),"9e6041")
-		piece.scale.x = length
-
-func clean():
-	for n in tracks.duplicate():
-		if is_instance_valid(n) and game.in_fan(n.global_position):
-			tracks.erase(n)
-			n.queue_free()
-
-func on_track(p):
-	for n in tracks:
-		if is_instance_valid(n) and absf(p.z-n.global_position.z)<=game.cfg.smear*.5 and absf(p.x-n.global_position.x)<=n.scale.x*.5:
-			return true
-	return false
+func roll():
+	# Sample both wheel paths in travel order, independent of frame time.
+	var step = game.ground.WHEEL_STEP
+	var start = -half_width-1.7
+	var traveled = bike.position.x*direction-start
+	while next_sample+step<=traveled+.00001:
+		var center = start+next_sample+step*.5
+		for i in [1,0]:
+			var x = (center+wheels[i].position.x)*direction
+			if absf(x)<=half_width:
+				game.ground.touch(tires[i],Vector3(x,0,bike.position.z))
+				if tires[i].amount>0:
+					dirty = true
+		next_sample += step
 
 func tick(dt):
-	tracks = tracks.filter(func(t): return is_instance_valid(t))
 	if not bike:
 		if next_crossing-game.distance>4.2:
 			return
@@ -152,13 +119,9 @@ func tick(dt):
 		bike.queue_free()
 		bike = null
 		return
-	var old = bike.position.x
 	bike.position.x += direction*game.cfg.bike_speed*dt
 	animate(dt)
-	if not dirty:
-		find_contact(old)
-	if dirty:
-		spread()
+	roll()
 	if bike.position.x*direction>half_width+1.7:
 		mark.queue_free()
 		bike.queue_free()
