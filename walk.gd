@@ -1,0 +1,557 @@
+extends Node3D
+
+var cam = Camera3D.new()
+var body = Node3D.new()
+var feet = []
+var legs = []
+var side = 0
+var aim = Node3D.new()
+var ring
+var charge = -1.0
+var swing = -1.0
+var origin = Vector3.ZERO
+var target = Vector3.ZERO
+var rows = []
+var objects = []
+var next_row = -5
+var distance = 0.0
+var panel = preload("res://tuning.gd").new()
+var cfg
+var edge
+var lives
+var slow_left = 0.0
+var elapsed = 0.0
+var dog
+var next_dog
+var trail_z
+
+var boost_left = 0.0
+var idle = 0.0
+var last_charge = 0.0
+var auto_charge = false
+var feedback = ""
+var feedback_time = 0.0
+const PURPLE = "a460ff"
+
+var dead = false
+var scores = []
+var bird
+var warning
+var drop
+var clock = 0.0
+var next_attack = 18.0
+
+
+var result
+
+var font = SystemFont.new()
+var mats = {}
+const MINT = "16e8bd"
+const RED = "ff413d"
+const NAVY = "19334a"
+const GOLD = "ffbf23"
+
+
+var hud = preload("res://hud.gd").new()
+var pending_colors = []
+var flash = ColorRect.new()
+var pulse: Tween
+const HEART = "ff3255"
+
+func heart_shape():
+	var points = PackedVector2Array()
+	for i in 48:
+		var a = i*TAU/48.0
+		var y = 13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a)
+		points.append(Vector2(16*pow(sin(a),3),-y-2)/32)
+	return points
+
+func heart_pickup(n):
+	var shape = CSGPolygon3D.new()
+	shape.polygon = heart_shape()
+	shape.depth = .15
+	shape.scale = Vector3(.86,-.86,-.86)
+	shape.rotation_degrees.x = -51
+	shape.position.y = .49
+	shape.material = paint(HEART).duplicate()
+	shape.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	n.add_child(shape)
+	part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),HEART,3)
+
+func setup_flash():
+	add_child(flash)
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.color = Color.TRANSPARENT
+	var mat = ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = """
+shader_type canvas_item;
+void fragment(){
+	vec2 d = abs(UV * 2.0 - 1.0);
+	float edge = smoothstep(0.35, 1.12, length(d));
+	COLOR.a *= 0.19 + 0.81 * edge;
+}
+"""
+	flash.material = mat
+
+func blink(tint):
+	pending_colors.append(Color(tint,cfg.flash))
+	if not pulse or not pulse.is_valid():
+		show_next_flash()
+
+func show_next_flash():
+	if pending_colors.is_empty():
+		pulse = null
+		return
+	flash.color = pending_colors.pop_front()
+	pulse = create_tween()
+	pulse.tween_interval(cfg.fade*.27)
+	pulse.tween_property(flash,"color:a",0.0,cfg.fade*.73)
+	pulse.tween_callback(show_next_flash)
+
+func change_lives(amount):
+	var old = lives
+	lives = maxi(0,lives+amount)
+	if lives>old:
+		blink("00ed64")
+	elif lives<old:
+		blink("ff152b")
+
+func paint(c):
+	if not mats.has(c):
+		var m = StandardMaterial3D.new()
+		m.albedo_color = Color(c)
+		m.roughness = 1
+		mats[c] = m
+	return mats[c]
+
+func group(parent,p):
+	var n = Node3D.new()
+	parent.add_child(n)
+	n.position = p
+	return n
+
+func part(parent,p,s,c,kind=0):
+	var n = MeshInstance3D.new()
+	if kind == 0:
+		n.mesh = BoxMesh.new()
+	elif kind == 1:
+		var ball = SphereMesh.new()
+		ball.radial_segments = 9
+		ball.rings = 4
+		n.mesh = ball
+	elif kind == 2:
+		var tube = CylinderMesh.new()
+		tube.radial_segments = 9
+		tube.height = 1
+		tube.top_radius = 0
+		n.mesh = tube
+	else:
+		var tor = TorusMesh.new()
+		tor.inner_radius = .37
+		tor.outer_radius = .5
+		tor.rings = 28
+		tor.ring_segments = 6
+		n.mesh = tor
+	n.material_override = paint(c)
+	n.scale = s
+	parent.add_child(n)
+	n.position = p
+	return n
+
+func label(x,y,w,h,size):
+	var l = Label.new()
+	add_child(l)
+	l.position = Vector2(x,y)
+	l.size = Vector2(w,h)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font",font)
+	l.add_theme_font_size_override("font_size",size)
+	var bg = StyleBoxFlat.new()
+	bg.bg_color = Color("142e43ed")
+	bg.set_corner_radius_all(18)
+	l.add_theme_stylebox_override("normal",bg)
+	return l
+
+func _ready():
+	font.font_names = ["Microsoft YaHei","Noto Sans CJK SC"]
+	font.font_weight = 700
+	panel.setup(font)
+	cfg = panel.values
+	edge = (cfg.width-1)*.5
+	lives = int(cfg.lives)
+	next_attack = cfg.bird
+	next_dog = cfg.dog
+	Input.use_accumulated_input = false
+	add_child(cam)
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = cfg.zoom
+	cam.rotation_degrees.x = -51
+	var env = Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("fff6ee")
+	env.ambient_light_energy = .36
+	cam.environment = env
+	var sun = DirectionalLight3D.new()
+	add_child(sun)
+	sun.rotation_degrees = Vector3(-54,-37,0)
+	sun.shadow_enabled = true
+	sun.light_energy = .55
+	add_child(body)
+	for i in [-1,1]:
+		var f = group(self,Vector3(i*.19,0,0))
+		feet.append(f)
+		part(f,Vector3(0,.11,0),Vector3(.29,.19,.49),RED)
+		part(f,Vector3(0,.04,0),Vector3(.30,.07,.5),"fff5db")
+		legs.append(part(self,Vector3.ZERO,Vector3.ONE,NAVY))
+		part(body,Vector3(i*.41,.31,0),Vector3(.2,.46,.26),GOLD).rotation.z = i*.22
+		part(body,Vector3(i*.46,.06,0),Vector3.ONE*.22,"ed995e",1)
+	part(body,Vector3(0,.32,0),Vector3(.68,.7,.49),GOLD)
+	part(body,Vector3(0,.92,0),Vector3(.65,.59,.59),"ffbc85")
+	part(body,Vector3(0,1,.18),Vector3(.68,.4,.3),"55312c")
+	part(body,Vector3(0,1.23,0),Vector3(.83,.43,.81),RED,1)
+	part(body,Vector3(0,1.16,-.33),Vector3(.76,.08,.53),RED)
+	part(body,Vector3(0,.37,.29),Vector3(.5,.55,.24),"147e95")
+	part(body,Vector3(0,.29,.43),Vector3(.39,.22,.09),"37c8bb")
+	add_child(aim)
+	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
+	part(aim,Vector3.ZERO,Vector3(.25,.03,.42),"ffffff")
+	setup_flash()
+	add_child(hud)
+	hud.setup(self)
+	grow()
+	result = label(405,98,470,508,25)
+	result.hide()
+	add_child(panel)
+	if FileAccess.file_exists("user://walk.dat"):
+		scores = FileAccess.open("user://walk.dat",FileAccess.READ).get_var()
+	pose(0)
+
+func grow():
+	while next_row < distance+17:
+		var j = next_row
+		next_row += 1
+		var row = group(self,Vector3(0,0,-j))
+		rows.append(row)
+		part(row,Vector3(0,-.11,0),Vector3(cfg.width,.22,1),"efd39e" if j%4 else "ebce97")
+		for i in [-1,1]:
+			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),"83cb78")
+			part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"fff2ce")
+			var x = i*(edge+randf_range(1.1,3.5))
+			if (j+i)%5 == 0:
+				part(row,Vector3(i*(edge+2.85),.78,0),Vector3(.34,1.6,.34),"976042")
+				part(row,Vector3(i*(edge+2.85),2,0),Vector3(2.2,2.7,2.2),"269773" if i>0 else "46aa59",1)
+			else:
+				part(row,Vector3(x,.09,0),Vector3(.52,.48,.55),"59af57",1)
+				part(row,Vector3(x,.34,0),Vector3.ONE*.15,"fff2bd",1)
+		if j>=3 and (j-3)%int(cfg.gap)==0:
+			spawn_item(row,0 if j==3 else randf_range(-edge,edge),randi()%3)
+		elif j>=4 and (j-4)%int(cfg.gap*cfg.items)==0:
+			var index = int((j-4)/(cfg.gap*cfg.items))
+			spawn_item(row,randf_range(-edge,edge),3+index%3)
+	while rows.front().position.z > -distance+8:
+		rows.pop_front().queue_free()
+	objects = objects.filter(func(n): return n.global_position.z < -distance+6)
+
+func spawn_item(row,x,k):
+	var n = group(row,Vector3(x,0,0))
+	n.set_meta("kind",k)
+	objects.append(n)
+	if k<3:
+		n.scale = Vector3(1.20,1,1.20)
+	if k==2:
+		for i in range(5):
+			part(n,Vector3(cos(i*2.5)*.21,.045,sin(i*2.5)*.21),Vector3(.47,.12,.43),"fffefa",1)
+		part(n,Vector3(0,.09,0),Vector3(.35,.12,.33),"575746",1)
+	elif k<2:
+		for i in range(3):
+			var w = .83-i*.2
+			part(n,Vector3(.065*i,.14+i*.16,0),Vector3(w,.35,w),"81442c" if k==0 else "513128",1 if k==0 else 2)
+	elif k==3:
+		heart_pickup(n)
+	elif k==5:
+		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),PURPLE,3)
+		var alarm = Sprite3D.new()
+		n.add_child(alarm)
+		alarm.texture = hud.alarm
+		alarm.pixel_size = .0072
+		alarm.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		alarm.position.y = .53
+	else:
+		var c = GOLD
+		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
+		part(n,Vector3(0,.49,0),Vector3(.55,.55,.55),c).rotation_degrees = Vector3(0,45,45)
+		var symbol = Label3D.new()
+		n.add_child(symbol)
+		symbol.text = ">>"
+		symbol.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		symbol.no_depth_test = true
+		symbol.font_size = 66
+		symbol.pixel_size = .006
+		symbol.position.y = .53
+
+func pose(t):
+	body.position = (feet[0].position+feet[1].position)*.5
+	body.position.y = .89+.08*sin(t*PI)-maxf(charge,0)*.09
+	body.rotation.z = (.08 if side else -.08)*sin(t*PI)
+	for i in 2:
+		var a = feet[i].position+Vector3.UP*.14
+		var b = body.position+Vector3((i*2-1)*.18,.04,0)
+		var leg = legs[i]
+		leg.position = (a+b)*.5
+		leg.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.2,a.distance_to(b),.21))
+	cam.position = Vector3(0,10,body.position.z+5.65)
+
+func contact(p):
+	for n in objects:
+		if n.global_position.distance_to(p)<=.5:
+			return n
+	return null
+
+func reach():
+	return cfg.max_step+(cfg.bonus if boost_left>0 else 0.0)
+
+func preview():
+	var base = feet[1-side].position
+	var mouse = get_viewport().get_mouse_position()
+	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
+	var diff = point-base
+	var limit = deg_to_rad(cfg.angle)
+	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense,-limit,limit)
+	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
+	target = base+Vector3(sin(theta),0,-cos(theta))*stride
+	target.x = clampf(target.x,-edge,edge)
+	aim.position = target+Vector3.UP*.09
+	var hit = contact(target)
+	var tint = RED if hit and hit.get_meta("kind")<3 else MINT
+	if on_dog(target):
+		tint = GOLD
+	if not mats.has("ring"+tint):
+		var marker = paint(tint).duplicate()
+		marker.no_depth_test = true
+		marker.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		marker.render_priority = 10
+		mats["ring"+tint] = marker
+	ring.material_override = mats["ring"+tint]
+
+func wait_limit():
+	if distance<cfg.start_auto:
+		return -1.0
+	if distance<30:
+		return cfg.wait1
+	if distance<60:
+		return cfg.wait2
+	if distance<100:
+		return cfg.wait3
+	return cfg.wait4
+
+func _input(e):
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(1092,20,168,48).has_point(e.position) and not panel.visible:
+		panel.show()
+		return
+	if e is InputEventKey and not e.echo:
+		if e.keycode==KEY_F1 and e.pressed:
+			if panel.visible:
+				panel.cancel()
+			else:
+				panel.show()
+			get_viewport().set_input_as_handled()
+			return
+		if panel.visible:
+			return
+		if e.keycode==KEY_R and dead and e.pressed:
+			get_tree().reload_current_scene()
+		if dead or swing>=0 or e.keycode!=KEY_SPACE:
+			return
+		if e.pressed:
+			if charge<0:
+				auto_charge = false
+				elapsed = 0
+				charge = 0
+			else:
+				step()
+		elif charge>=0 and not auto_charge:
+			step()
+
+func step():
+	preview()
+	last_charge = charge
+	origin = feet[side].position
+	swing = 0
+	charge = -1
+	aim.hide()
+
+func reward(k):
+	if k==3:
+		change_lives(int(cfg.extra))
+	elif k==4:
+		boost_left = cfg.boost_seconds
+	else:
+		slow_left = cfg.duration
+		blink("a421ff")
+	feedback = ["红心 +%d"%int(cfg.extra),"大步道具","子弹时间"][k-3]
+	feedback_time = 1.3
+
+func on_dog(p):
+	return dog != null and dog.position.distance_to(p)<=cfg.precision
+
+func land():
+	swing = -1
+	side = 1-side
+	distance = -target.z
+	idle = 0.0
+	var hit = contact(target)
+	if on_dog(target):
+		reward(randi_range(3,5))
+		feedback = "精准踩中！  "+feedback
+		retire_dog()
+	elif hit:
+		var k = hit.get_meta("kind")
+		if k>=3:
+			reward(k)
+		else:
+			damage(["踩到了人粪","踩到了动物粪便","踩到了鸟粪"][k])
+		objects.erase(hit)
+		hit.queue_free()
+	grow()
+	aim.visible = not dead
+
+func damage(reason):
+	change_lives(-1)
+	if lives>0:
+		feedback = "红心 −1"
+		feedback_time = 1
+		return
+	dead = true
+	aim.hide()
+	hud.queue_redraw()
+	scores.append(snappedf(distance,.01))
+	scores.sort()
+	scores.reverse()
+	if scores.size()>5:
+		scores.resize(5)
+	var file = FileAccess.open("user://walk.dat",FileAccess.WRITE)
+	if file:
+		file.store_var(scores)
+	result.text = "%s\n本次  %.2f 米\n\n本地排行榜\n" % [reason,distance]
+	for i in scores.size():
+		result.text += "\n%02d      %.2f 米" % [i+1,scores[i]]
+	result.text += "\n\n按 R 再走一次"
+	result.show()
+
+func aerial(dt):
+	if not bird and distance>=next_attack:
+		clock = 0
+		bird = group(self,Vector3.ZERO)
+		warning = group(self,Vector3(body.position.x,0,body.position.z))
+		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
+		part(bird,Vector3.ZERO,Vector3(.85,.44,.48),"ffffff",1)
+		part(bird,Vector3(.46,0,0),Vector3(.32,.16,.21),GOLD)
+		for i in [-1,1]:
+			part(bird,Vector3(0,.09,i*.42),Vector3(.36,.09,.76),NAVY)
+		drop = part(self,Vector3.ZERO,Vector3(.25,.46,.25),"ffffff",1)
+		drop.hide()
+	if not bird:
+		return
+	clock += dt
+	bird.position = warning.position+Vector3((clock/cfg.flight-1)*6,3,0)
+	for i in [2,3]:
+		bird.get_child(i).rotation.x = sin(clock*16)*.59*(1 if i==2 else -1)
+	if clock>=cfg.flight:
+		drop.show()
+		drop.position = warning.position+Vector3.UP*(3-3*(clock-cfg.flight)/cfg.fall)
+	if clock>=cfg.flight+cfg.fall:
+		var p = warning.position
+		if Vector2(body.position.x-p.x,body.position.z-p.z).length()<cfg.radius:
+			damage("被鸟粪击中")
+		for row in rows:
+			if absf(row.position.z-p.z)<=.5:
+				spawn_item(row,p.x,2)
+				objects.back().global_position = p
+				break
+		var exit_flight = create_tween()
+		exit_flight.tween_property(bird,"position:x",11.0,.65)
+		exit_flight.tween_callback(bird.queue_free)
+		bird = null
+		warning.queue_free()
+		drop.queue_free()
+		next_attack = distance+cfg.period
+
+func retire_dog():
+	dog.queue_free()
+	dog = null
+	next_dog = distance+cfg.repeat
+
+func run_dog(dt):
+	if not dog and distance>=next_dog:
+		dog = group(self,Vector3(randf_range(-edge,edge),0,-distance-6))
+		trail_z = dog.position.z+1.4
+		part(dog,Vector3(0,.4,0),Vector3(.54,.43,.83),"ce7537")
+		part(dog,Vector3(0,.65,.37),Vector3(.59,.56,.5),"ee9847")
+		part(dog,Vector3(0,.55,.65),Vector3(.34,.22,.19),"fff2d8")
+		part(dog,Vector3(0,.6,.75),Vector3.ONE*.12,NAVY)
+		part(dog,Vector3(0,.69,-.46),Vector3(.13,.49,.13),"ffffff").rotation.x = -.5
+		for i in [-1,1]:
+			part(dog,Vector3(i*.24,.92,.33),Vector3(.22,.34,.24),"74412c",2)
+			part(dog,Vector3(i*.15,.73,.63),Vector3.ONE*.08,NAVY)
+			for j in [-1,1]:
+				part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
+		part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
+	if dog:
+		dog.position.z += dt*cfg.speed
+		for i in [7,8,11,12]:
+			dog.get_child(i).rotation.x = sin(dog.position.z*9)*(.6 if i in [7,12] else -.6)
+		if dog.position.z>=trail_z:
+			var p = Vector3(dog.position.x,0,trail_z-.86)
+			trail_z += cfg.trail
+			var allowed = true
+			for n in objects:
+				if n.global_position.distance_to(p)<1:
+					allowed = false
+			if allowed:
+				for row in rows:
+					if absf(row.position.z-p.z)<=.5:
+						spawn_item(row,p.x,1)
+						objects.back().global_position = p
+						break
+		if dog.position.z>body.position.z+4:
+			retire_dog()
+
+func _process(delta):
+	if panel.visible or dead:
+		return
+	feedback_time -= delta
+	boost_left = maxf(0,boost_left-delta)
+	var dt = delta-minf(delta,slow_left)*(1.0-cfg.slow)
+	slow_left = maxf(0,slow_left-delta)
+	run_dog(dt)
+	if swing>=0:
+		swing = minf(1,swing+dt/cfg.swing)
+		feet[side].position = origin.lerp(target,smoothstep(0,1,swing))+Vector3.UP*.43*sin(PI*swing)
+		pose(swing)
+		if swing>=1:
+			feet[side].position = target
+			land()
+	else:
+		var tick = dt
+		if charge<0 and wait_limit()>=0:
+			idle += dt
+			if idle>=wait_limit():
+				auto_charge = true
+				tick = idle-wait_limit()
+				charge = 0
+				elapsed = 0
+		if charge>=0:
+			elapsed += tick
+			charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
+		pose(0)
+		preview()
+		if charge>=1 and elapsed>=cfg.time+cfg.delay:
+			step()
+	if not dead:
+		aerial(dt)
+	hud.queue_redraw()
+
+

@@ -1,0 +1,143 @@
+extends PanelContainer
+
+const SPEC = {
+	"width":["道路宽度 · 格",4,3,6,1],
+	"zoom":["镜头视野高度",8,7,10,.1],
+	"sense":["鼠标角度倍率",1,.4,3,.05],
+	"angle":["转向上限 · 度",68,20,80,1],
+	"min_step":["最小步幅",.45,.2,.7,.05],
+	"max_step":["最大步幅",1.4,.8,2,.05],
+	"time":["蓄满秒数",.85,.25,3,.01],
+	"ease_in":["起步缓慢程度",2,1,5,.1],
+	"ease_out":["末段缓慢程度",2,1,5,.1],
+	"delay":["满蓄自动出脚延迟 · 秒",.12,0,.6,.01],
+	"swing":["迈步秒数",.28,.1,.6,.01],
+	"lives":["初始红心",1,1,9,1],
+	"extra":["每次拾取增加红心",1,1,5,1],
+	"flash":["闪屏强度",.65,0,1,.05],
+	"fade":["闪屏淡出秒数",.42,.15,1,.01],
+	"bonus":["步幅增量",.55,.1,1,.05],
+	"boost_seconds":["大步持续 · 现实秒",8,1,40,.5],
+	"start_auto":["强制连走起点 · 米",10,0,100,1],
+	"wait1":["30 米前停顿 · 秒",1.2,0,4,.05],
+	"wait2":["30 至 60 米停顿 · 秒",.8,0,4,.05],
+	"wait3":["60 至 100 米停顿 · 秒",.5,0,4,.05],
+	"wait4":["100 米后停顿 · 秒",.3,0,4,.05],
+	"slow":["子弹时间倍率",.4,.1,.9,.05],
+	"duration":["子弹时间 · 现实秒",6,1,30,.5],
+	"gap":["障碍间隔 · 米",2,2,8,1],
+	"items":["道具间隔 · 障碍排数",3,1,8,1],
+	"bird":["鸟首次出现 · 米",18,0,100,1],
+	"period":["鸟间隔 · 米",9,2,40,1],
+	"flight":["鸟投放前秒数",1.25,.5,4,.05],
+	"fall":["鸟粪下落秒数",.4,.2,2,.05],
+	"radius":["鸟袭半径",.92,.4,1.5,.02],
+	"dog":["狗首次出现 · 米",30,0,120,1],
+	"repeat":["狗间隔 · 米",12,2,40,1],
+	"speed":["狗速度 · 米/秒",1.65,.6,4,.05],
+	"precision":["踩狗奖励半径",.36,.12,.55,.02],
+	"trail":["狗排便间隔 · 米",3,2,8,.5]
+}
+const PATH = "user://tuning.cfg"
+var values = {}
+var inputs = {}
+var graph = Line2D.new()
+var note = Label.new()
+
+func curve(t,v):
+	var a = pow(t,v.ease_in)
+	return a/(a+pow(1-t,v.ease_out))
+
+func button(parent,title,callback):
+	var b = Button.new()
+	b.text = title
+	b.pressed.connect(callback)
+	parent.add_child(b)
+
+func setup(font):
+	theme = Theme.new()
+	theme.default_font = font
+	theme.default_font_size = 18
+	position = Vector2(310,20)
+	size = Vector2(950,636)
+	var bg = StyleBoxFlat.new()
+	bg.bg_color = Color("112a40fa")
+	bg.set_corner_radius_all(20)
+	bg.set_content_margin_all(24)
+	add_theme_stylebox_override("panel",bg)
+	var layout = HBoxContainer.new()
+	layout.add_theme_constant_override("separation",32)
+	add_child(layout)
+	var scroll = ScrollContainer.new()
+	scroll.custom_minimum_size.x = 470
+	layout.add_child(scroll)
+	var list = VBoxContainer.new()
+	scroll.add_child(list)
+	var cfg = ConfigFile.new()
+	cfg.load(PATH)
+	for key in SPEC:
+		var spec = SPEC[key]
+		var row = HBoxContainer.new()
+		list.add_child(row)
+		var title = Label.new()
+		title.text = spec[0]
+		title.custom_minimum_size.x = 278
+		row.add_child(title)
+		var input = SpinBox.new()
+		input.custom_minimum_size = Vector2(156,41)
+		input.min_value = spec[2]
+		input.max_value = spec[3]
+		input.step = spec[4]
+		input.value = cfg.get_value("game",key,spec[1])
+		row.add_child(input)
+		values[key] = input.value
+		inputs[key] = input
+		input.value_changed.connect(redraw)
+	var right = VBoxContainer.new()
+	right.add_theme_constant_override("separation",12)
+	layout.add_child(right)
+	var header = Label.new()
+	header.text = "开发者面板    /    已暂停\n\n蓄力曲线     时间 → 步幅占比"
+	right.add_child(header)
+	var plot = ColorRect.new()
+	plot.color = Color("234259")
+	plot.custom_minimum_size = Vector2(390,155)
+	right.add_child(plot)
+	plot.add_child(graph)
+	graph.width = 4
+	graph.default_color = Color("16e8bd")
+	right.add_child(note)
+	button(right,"保存并重新开始",save)
+	button(right,"恢复默认值（待保存）",defaults)
+	button(right,"取消并继续   F1",cancel)
+	redraw(0)
+	hide()
+
+func redraw(_v):
+	var v = {}
+	for key in inputs:
+		v[key] = inputs[key].value
+	graph.clear_points()
+	for i in 101:
+		graph.add_point(Vector2(5+i*3.8,150-145*curve(i*.01,v)))
+	note.text = "满蓄后 %.2f 秒自动迈步\n普通步幅 %.2f – %.2f 米\n\n左栏滚动查看更多参数\n1 格 = 1 米，方向倍率 1 为原角度" % [v.delay,v.min_step,v.max_step]
+
+func defaults():
+	for key in inputs:
+		inputs[key].value = SPEC[key][1]
+
+func cancel():
+	for key in inputs:
+		inputs[key].value = values[key]
+	hide()
+
+func save():
+	var cfg = ConfigFile.new()
+	for key in inputs:
+		cfg.set_value("game",key,inputs[key].value)
+	if cfg.save(PATH)==OK:
+		get_tree().reload_current_scene()
+	else:
+		note.text = "保存失败，请检查存档目录权限"
+
+
