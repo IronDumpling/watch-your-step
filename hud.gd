@@ -119,6 +119,32 @@ func icon(x,y,sz):
 	draw_colored_polygon(heart,Color("ff385a"))
 	draw_set_transform(Vector2.ZERO)
 
+func draw_sweeper():
+	var car = game.sweeper
+	var cfg = game.cfg
+	if not cfg.sweeper_on:
+		return
+	var active = car.vehicle!=null
+	var near = active and car.gap<=2
+	var color = Color("ff705e") if near else GOLD
+	box(1030,78,230,91,Color("5b2634f7") if near else INK)
+	# Miniature front view of the cab.
+	box(1050,100,36,23,Color("ff982d"),4)
+	box(1054,101,28,11,Color("245471"),2)
+	box(1063,95,10,5,color,2)
+	for x in [1053,1076]:
+		box(x,115,7,4,WHITE,1)
+		draw_circle(Vector2(x+3,126),7,MINT)
+	words("扫地车追近！" if near else "扫地车",1100,107,17,color)
+	if active:
+		words("相距 %.2f 米"%car.gap,1100,134,19,WHITE)
+		box(1049,146,192,7,Color("516276"),3)
+		box(1049,146,192*clampf(car.gap/cfg.sweeper_gap,0,1),7,color,3)
+	else:
+		var start = "%.0f 米处出发"%cfg.sweeper_start if cfg.sweeper_start>0 else "首步后出发"
+		words(start,1100,134,17,WHITE)
+		words("被追上即结束",1049,157,14,MUTED)
+
 func _draw():
 	if not game:
 		return
@@ -144,6 +170,7 @@ func _draw():
 	words("F1    开发者调参",1092,51,18,WHITE,168)
 	if game.dead:
 		return
+	draw_sweeper()
 	var shoe = game.shoes
 	box(194,582,142,120,INK)
 	if shoe.kind:

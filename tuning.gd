@@ -1,6 +1,9 @@
 extends PanelContainer
 
 const SPEC = {
+	"sweeper_speed":["扫地车速度 · 米/秒",.7,.05,4,.05],
+	"sweeper_start":["扫地车出现 · 米",10,0,200,1],
+	"sweeper_gap":["扫地车初始距离 · 米",5,.5,20,.5],
 	"width":["道路宽度 · 格",4,3,6,1],
 	"narrow_width":["窄路宽度 · 格",2,2,5,1],
 	"narrow_start":["首次收窄 · 米",12,3,100,1],
@@ -67,6 +70,7 @@ const SPEC = {
 const PATH = "user://tuning.cfg"
 var values = {}
 var inputs = {}
+var enabled = CheckBox.new()
 var graph = Line2D.new()
 var note = Label.new()
 
@@ -101,6 +105,11 @@ func setup(font):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	enabled.text = "开启扫地车追赶"
+	enabled.custom_minimum_size.y = 43
+	enabled.button_pressed = cfg.get_value("game","sweeper_on",true)
+	values.sweeper_on = enabled.button_pressed
+	list.add_child(enabled)
 	for key in SPEC:
 		var spec = SPEC[key]
 		var row = HBoxContainer.new()
@@ -149,16 +158,19 @@ func redraw(_v):
 	note.text = "满蓄后 %.2f 秒自动迈步\n普通步幅 %.2f – %.2f 米\n\n左栏滚动查看更多参数\n1 格 = 1 米，方向倍率 1 为原角度" % [v.delay,v.min_step,v.max_step]
 
 func defaults():
+	enabled.button_pressed = true
 	for key in inputs:
 		inputs[key].value = SPEC[key][1]
 
 func cancel():
+	enabled.button_pressed = values.sweeper_on
 	for key in inputs:
 		inputs[key].value = values[key]
 	hide()
 
 func save():
 	var cfg = ConfigFile.new()
+	cfg.set_value("game","sweeper_on",enabled.button_pressed)
 	for key in inputs:
 		cfg.set_value("game",key,inputs[key].value)
 	if cfg.save(PATH)==OK:

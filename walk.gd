@@ -22,6 +22,7 @@ var next_row = -5
 var distance = 0.0
 var panel = preload("res://tuning.gd").new()
 var cfg
+var sweeper = preload("res://sweeper.gd").new()
 var traffic = preload("res://traffic.gd").new()
 var lives
 const CLOCK = 5
@@ -190,6 +191,7 @@ func _ready():
 	cfg = panel.values
 	ground.setup(self)
 	traffic.setup(self)
+	sweeper.game = self
 	lives = int(cfg.lives)
 	next_attack = cfg.bird
 	next_dog = cfg.dog
@@ -336,7 +338,9 @@ func pose(t):
 		var leg = legs[i]
 		leg.position = (a+b)*.5
 		leg.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.2,a.distance_to(b),.21))
-	cam.position = Vector3(0,10,body.position.z+5.65)
+	var blend = smoothstep(0,1,sweeper.camera_blend)
+	cam.size = cfg.zoom+blend*1.25
+	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
 
 func contact(p):
 	for n in objects:
@@ -490,6 +494,11 @@ func damage(reason):
 	if lives>0:
 		feedback = "红心 −1"
 		feedback_time = 1
+		return
+	finish(reason)
+
+func finish(reason):
+	if dead:
 		return
 	dead = true
 	aim.hide()
@@ -650,6 +659,8 @@ func _process(delta):
 		if vacuum_left>0:
 			sweep()
 			vacuum_left = maxf(0,vacuum_left-delta)
+	if not dead:
+		sweeper.tick(dt)
 	hud.queue_redraw()
 
 
