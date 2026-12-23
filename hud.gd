@@ -275,7 +275,7 @@ func _draw():
 	words("控制落脚方向",112,53)
 	words("空格",39,81,18,MINT)
 	words("按住蓄力，松开起跳" if game.shoes.kind==9 else "按住蓄力，松开迈步",112,81)
-	var hint = "首步后自动蓄力，满蓄出发" if game.cfg.start_auto==0 else "%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto
+	var hint = "开局自动蓄力，满蓄出发" if game.cfg.start_auto==0 else "%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto
 	words(hint,39,109,16,MUTED)
 	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
 	icon(52,144,21)
@@ -283,7 +283,7 @@ func _draw():
 	for k in [4,5,6]:
 		draw_texture_rect(items[9 if k==4 else k],Rect2(37,158+(k-4)*30,29,29),false)
 	words("鞋子       弹簧鞋跳跃，雨靴防污",77,178,14,GOLD)
-	words("闹钟       子弹时间",77,208,16,VIOLET)
+	words("闹钟       减速免强制",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
 	draw_texture_rect(items[13],Rect2(37,247,29,29),false)
 	words("探测器   污物与来向预警",77,268,16,MINT)
@@ -355,16 +355,17 @@ func _draw():
 	var state = "按住空格起步" if game.distance==0 else "自由迈步"
 	if game.swing>=0:
 		state = "腾空中" if shoe.kind==9 else "迈步中"
+	elif game.slow_left>0:
+		state = "自由选时" if game.charge<0 else ("轻按出脚" if game.auto_charge else "松手出脚")
 	elif game.charge>=0:
 		state = "满蓄" if game.charge>=1 else ("自动蓄力中" if game.auto_charge else ("松开空格起跳" if shoe.kind==9 else "松开空格迈步"))
 	elif game.wait_limit()>=0:
 		var left = maxf(0,game.wait_limit()-game.idle)
-		var slow_part = minf(game.slow_left,left/cfg.slow)
-		state = "%.1f 秒后蓄力"%(left+slow_part*(1-cfg.slow))
+		state = "%.1f 秒后蓄力"%left
 	words(state,590,683,16,MUTED,130)
 	var effects = ""
 	if game.slow_left>0:
-		effects += "慢速 %.1fs"%game.slow_left
+		effects += "免强制 %.1fs"%game.slow_left
 	words(effects,721,683,16,VIOLET if game.slow_left>0 else GOLD,200)
 	var msg = game.feedback if game.feedback_time>0 else ""
 

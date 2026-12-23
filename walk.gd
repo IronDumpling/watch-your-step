@@ -37,6 +37,9 @@ var held = 0
 var vacuum_left = 0.0
 var stop_left = 0.0
 var slow_left = 0.0
+var buffered = false
+var buffer_up = false
+var buffer_time = 0.0
 var elapsed = 0.0
 var dog
 var dog_x = 0.0
@@ -325,15 +328,18 @@ func pose(t):
 	if shoes.kind==9:
 		body.position.y = .9+feet[0].position.y-.18*maxf(charge,0)-.13*sin(PI*t)
 		body.rotation.z = 0
+	align_legs()
+	var blend = smoothstep(0,1,sweeper.camera_blend)
+	cam.size = cfg.zoom+blend*1.25
+	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
+
+func align_legs():
 	for i in 2:
 		var a = feet[i].position+Vector3.UP*.14
 		var b = body.position+Vector3((i*2-1)*.18,.04,0)
 		var leg = legs[i]
 		leg.position = (a+b)*.5
 		leg.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.2,a.distance_to(b),.21))
-	var blend = smoothstep(0,1,sweeper.camera_blend)
-	cam.size = cfg.zoom+blend*1.25
-	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
 
 func contact(p):
 	for n in objects:
@@ -392,7 +398,7 @@ func update_marker():
 	ring.material_override = mats["ring"+tint]
 
 func wait_limit():
-	if distance<=0 or distance<cfg.start_auto:
+	if distance<cfg.start_auto:
 		return -1.0
 	if distance<30:
 		return cfg.wait1
@@ -403,6 +409,8 @@ func wait_limit():
 	return cfg.wait4
 
 func _input(e):
+	if menu.moving:
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		if panel.visible:
 			panel.cancel()
@@ -442,17 +450,40 @@ func _input(e):
 			return
 		if panel.visible:
 			return
-		if dead or swing>=0 or e.keycode!=KEY_SPACE:
-			return
-		if e.pressed:
-			if charge<0:
-				auto_charge = false
-				elapsed = 0
-				charge = 0
-			else:
-				step()
-		elif charge>=0 and not auto_charge:
+		if not dead and e.keycode==KEY_SPACE:
+			stride_input(e.pressed)
+			get_viewport().set_input_as_handled()
+
+func stride_input(down):
+	# Preserve a complete tap or a held press across the airborne part of a step.
+	if swing>=0:
+		if down:
+			buffered = true
+			buffer_up = false
+			buffer_time = 0.0
+		elif buffered:
+			buffer_up = true
+		return
+	if down:
+		if charge<0:
+			auto_charge = false
+			elapsed = 0
+			charge = 0
+		else:
 			step()
+	elif charge>=0 and not auto_charge:
+		step()
+
+func consume_buffer():
+	if not buffered or dead:
+		return
+	buffered = false
+	auto_charge = false
+	elapsed = buffer_time
+	charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
+	preview()
+	if buffer_up:
+		step()
 
 func step():
 	preview()
@@ -489,7 +520,7 @@ func activate():
 	if held==CLOCK:
 		slow_left = cfg.duration
 		blink("a421ff")
-		feedback = "子弹时间"
+		feedback = "时间缓行 · 自选出脚时机"
 	elif held==13:
 		scan_left = cfg.scan_time
 		feedback = "探测开启 · 留意右侧预警"
@@ -694,6 +725,9 @@ func _process(delta):
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
 	var dt = delta-slow_dt*(1.0-cfg.slow)
+	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
+	if buffered and not buffer_up:
+		buffer_time += charge_dt
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep()
@@ -702,7 +736,7 @@ func _process(delta):
 	run_dog(dt)
 	if swing>=0:
 		var jump = shoes.kind==9
-		swing = minf(1,swing+dt/(cfg.jump_time if jump else cfg.swing))
+		swing = minf(1,swing+delta/(cfg.jump_time if jump else cfg.swing))
 		if jump:
 			var height = 4.0*swing*(1.0-swing)*.93
 			for i in 2:
@@ -719,14 +753,15 @@ func _process(delta):
 			if not jump:
 				feet[side].position = target
 			land()
+			consume_buffer()
 	else:
 		if gathering>0:
 			for i in 2:
-				feet[i].position = feet[i].position.lerp(jump_foot(jump_center,i),minf(1,dt/gathering))
-			gathering = maxf(0,gathering-dt)
-		var tick = dt
-		if charge<0 and wait_limit()>=0:
-			idle += dt
+				feet[i].position = feet[i].position.lerp(jump_foot(jump_center,i),minf(1,delta/gathering))
+			gathering = maxf(0,gathering-delta)
+		var tick = charge_dt
+		if charge<0 and wait_limit()>=0 and slow_left<=0:
+			idle += delta-slow_dt
 			if idle>=wait_limit():
 				auto_charge = true
 				tick = idle-wait_limit()
@@ -739,7 +774,7 @@ func _process(delta):
 		if vacuum_left>0:
 			sweep()
 		preview()
-		if charge>=1 and elapsed>=cfg.time+cfg.delay:
+		if slow_left<=0 and charge>=1 and elapsed>=cfg.time+cfg.delay:
 			step()
 	if not dead:
 		aerial(dt)

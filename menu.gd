@@ -13,6 +13,7 @@ var reduced_flash = false
 var time = 0.0
 var showcase
 var title_bird
+var moving=false
 
 func setup(root):
 	game = root
@@ -60,7 +61,13 @@ func setup(root):
 		game.body.rotation.y=2.8
 		game.aim.hide()
 		game.hud.hide()
+		for foot in game.feet:
+			foot.rotation.y=2.8
 		open("home")
+		if get_tree().has_meta("slide_home"):
+			get_tree().remove_meta("slide_home")
+			card.position.x=-465
+			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(card,"position:x",86.0,.4)
 
 func save():
 	var file = ConfigFile.new()
@@ -69,7 +76,7 @@ func save():
 	file.save(FILE)
 
 func _process(dt):
-	if visible and is_instance_valid(showcase):
+	if visible and not moving and is_instance_valid(showcase):
 		time+=dt
 		game.body.position.y=.89+.024*sin(time*3)
 		game.body.rotation.y=2.8+.09*sin(time*1.3)
@@ -106,6 +113,8 @@ func button(s,y,action,primary=false,x=38,w=362):
 	for state in ["font_color","font_hover_color","font_pressed_color"]:
 		b.add_theme_color_override(state,INK if primary or state=="font_pressed_color" else CREAM)
 	b.pressed.connect(func():
+		if moving:
+			return
 		game.sound.play("tap")
 		action.call())
 	card.add_child(b)
@@ -215,19 +224,11 @@ func back():
 		home()
 
 func resume():
+	if moving:
+		return
 	if is_instance_valid(showcase):
-		showcase.hide()
-		showcase.queue_free()
-		showcase=null
-		for n in game.objects:
-			n.show()
-		for patch in game.ground.patches:
-			patch.node.show()
-		game.body.rotation=Vector3.ZERO
-		game.cam.rotation_degrees.x=-51
-		game.pose(0)
-		game.preview()
-		game.aim.show()
+		travel(false)
+		return
 	if game.charge>=0 and not Input.is_key_pressed(KEY_SPACE):
 		game.auto_charge=true
 	game.hud.show()
@@ -239,4 +240,93 @@ func restart():
 	get_tree().reload_current_scene()
 
 func home():
-	get_tree().reload_current_scene()
+	if not moving:
+		travel(true)
+
+func travel(returning):
+	moving=true
+	screen="transition"
+	var cam=game.cam
+	var actor=game.body
+	var anchor=Vector3(actor.position.x,0,actor.position.z)
+	var start_pos=cam.position
+	var start_size=cam.size
+	var start_pitch=cam.rotation_degrees.x
+	var start_yaw=actor.rotation.y
+	var start_roll=actor.rotation.z
+	var start_height=actor.position.y
+	var starts=[game.feet[0].position,game.feet[1].position]
+	var end_pos=anchor+Vector3(-1.19,4.14,5.52) if returning else Vector3(0,10,5.65)
+	var card_x=card.position.x
+	game.aim.hide()
+	game.hud.show()
+	var props=[]
+	var sizes={}
+	if not returning:
+		props=game.objects.duplicate()
+		for patch in game.ground.patches:
+			props.append(patch.node)
+		for n in props:
+			sizes[n]=n.scale
+			n.show()
+	var animate=func(t):
+		var f=smoothstep(0,1,t)
+		var play=1-f if returning else f
+		cam.position=start_pos.lerp(end_pos,f)
+		cam.rotation_degrees.x=lerpf(start_pitch,-28 if returning else -51,f)
+		cam.size=lerpf(start_size,3.8 if returning else game.cfg.zoom,f)
+		actor.rotation.y=lerpf(start_yaw,2.8 if returning else 0,smoothstep(.06,.91,t))
+		actor.rotation.z=start_roll*(1-f)
+		actor.position.y=lerpf(start_height,.89,f)+.045*absf(sin(TAU*f))
+		for i in 2:
+			var foot=game.feet[i]
+			foot.position=starts[i].lerp(anchor+Vector3((i*2-1)*.19,0,0),f)
+			foot.position.y+=.12*maxf(0,sin(TAU*f)*(1 if i else -1))
+			foot.rotation.y=actor.rotation.y
+		game.align_legs()
+		var slide=smoothstep(0,.59,t)
+		card.position.x=lerpf(card_x,-465,slide)
+		card.modulate.a=1-slide
+		var alpha=smoothstep(.38,.98,play)
+		game.hud.position.y=120*(1-alpha)
+		game.hud.modulate.a=alpha
+		if not returning:
+			showcase.position.y=-1.6*smoothstep(.08,.8,f)
+			title_bird.position=Vector3(.9+5*f,2.42+4*f-showcase.position.y,-.42-3*f)
+			for i in [2,3]:
+				title_bird.get_child(i).rotation.x=sin(time*11+t*18)*(.72 if i==2 else -.72)
+			for n in props:
+				n.scale=sizes[n]*maxf(.001,smoothstep(.25,.92,f))
+	animate.call(0.0)
+	await create_tween().tween_method(animate,0.0,1.0,.86).finished
+	if returning:
+		await restore_title()
+	else:
+		showcase.queue_free()
+		showcase=null
+		game.pose(0)
+		game.preview()
+		game.aim.show()
+		moving=false
+		resume()
+
+func restore_title():
+	var tree=get_tree()
+	# Keep the last camera frame over the level reset, including the scene swap.
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		var cover=CanvasLayer.new()
+		cover.layer=100
+		var still=TextureRect.new()
+		still.texture=ImageTexture.create_from_image(get_viewport().get_texture().get_image())
+		still.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		still.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		tree.root.add_child(cover)
+		cover.add_child(still)
+		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tree.scene_changed.connect(func():
+			var fade=cover.create_tween()
+			fade.tween_property(still,"modulate:a",0.0,.26)
+			fade.tween_callback(cover.queue_free),CONNECT_ONE_SHOT)
+	tree.set_meta("slide_home",true)
+	tree.reload_current_scene()
