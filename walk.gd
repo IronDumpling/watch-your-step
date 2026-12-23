@@ -387,7 +387,7 @@ func update_marker():
 	var until_land = duration*(1.0-maxf(swing,0))
 	if traffic.hit(target,until_land) or on_dog(target):
 		tint = GOLD
-	elif dirty_landing():
+	elif scan_left>0 and dirty_landing():
 		tint = RED
 	if not mats.has("ring"+tint):
 		var marker = paint(tint).duplicate()
@@ -787,5 +787,3 @@ func _process(delta):
 		var free_dt = delta-frozen
 		sweeper.tick(free_dt-maxf(0,slow_dt-frozen)*(1.0-cfg.slow))
 	hud.queue_redraw()
-
-

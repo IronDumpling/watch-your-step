@@ -2,8 +2,8 @@ extends PanelContainer
 
 const SPEC = {
 	"sweeper_speed":["扫地车初速 · 米/秒",.7,.05,4,.05],
-	"acceleration":["加速度 · 米/秒²",.005,0,.1,.001],
-	"speed_cap":["扫地车限速 · 米/秒",1.05,.1,5,.05],
+	"acceleration":["加速度 · 米/秒²",.004,0,.1,.001],
+	"speed_cap":["扫地车限速 · 米/秒",2.5,.1,5,.05],
 	"fold_seconds":["扫地杆伸缩时间 · 秒",1.25,.25,3,.05],
 	"sweeper_start":["扫地车出现 · 米",10,0,200,1],
 	"sweeper_gap":["扫地车初始距离 · 米",5,.5,20,.5],
@@ -134,6 +134,10 @@ func setup(font):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	# Migrate only the previous default pair. Preserve custom tuning and future saves.
+	if not cfg.has_section_key("game","speed_curve_version") and is_equal_approx(cfg.get_value("game","speed_cap",0.0),1.05) and is_equal_approx(cfg.get_value("game","acceleration",0.0),.005):
+		cfg.erase_section_key("game","speed_cap")
+		cfg.erase_section_key("game","acceleration")
 	enabled.text = "开启扫地车追赶"
 	enabled.custom_minimum_size.y = 43
 	enabled.button_pressed = cfg.get_value("game","sweeper_on",true)
@@ -199,6 +203,7 @@ func cancel():
 
 func save():
 	var cfg = ConfigFile.new()
+	cfg.set_value("game","speed_curve_version",1)
 	cfg.set_value("game","sweeper_on",enabled.button_pressed)
 	for key in inputs:
 		cfg.set_value("game",key,inputs[key].value)
@@ -207,5 +212,3 @@ func save():
 		get_tree().reload_current_scene()
 	else:
 		note.text = "保存失败，请检查存档目录权限"
-
-

@@ -234,14 +234,13 @@ func forecast():
 		words("%.1f 米"%item[1] if item[1]>.05 else "附近",1173,line,16,WHITE,74)
 
 func draw_scan():
-	var active = game.scan_left>0
+	if game.scan_left<=0:
+		return
 	var cam = game.cam
 	for patch in game.ground.patches:
 		if not is_instance_valid(patch.node):
 			continue
 		var p = patch.node.global_position
-		if not active and (game.course.environment(-p.z)!=3 or patch.tint.b<.65):
-			continue
 		var center = cam.unproject_position(p+Vector3.UP*.07)
 		if center.y< -50 or center.y>730:
 			continue
@@ -253,16 +252,14 @@ func draw_scan():
 		else:
 			for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
 				outline.append(center+v*radius)
-		if active:
-			draw_colored_polygon(outline,Color("ff492953"))
+		draw_colored_polygon(outline,Color("ff492953"))
 		outline.append(outline[0])
-		draw_polyline(outline,Color("4a2236") if active else Color("45647999"),5 if active else 2,true)
-		if active:
-			draw_polyline(outline,Color("ff693e"),2.5,true)
-			if patch.round:
-				var tip=center-Vector2(0,radius.y+17+3*sin(game.scan_left*6))
-				draw_circle(tip,12,Color("b22d29"))
-				words("!",tip.x-10,tip.y+7,19,WHITE,20)
+		draw_polyline(outline,Color("4a2236"),5,true)
+		draw_polyline(outline,Color("ff693e"),2.5,true)
+		if patch.round:
+			var tip=center-Vector2(0,radius.y+17+3*sin(game.scan_left*6))
+			draw_circle(tip,12,Color("b22d29"))
+			words("!",tip.x-10,tip.y+7,19,WHITE,20)
 
 func _draw():
 	if not game:
@@ -373,7 +370,7 @@ func _draw():
 		msg = "踩中狗脚下的金圈可获得道具"
 	if game.traffic.bike and msg=="" and not game.traffic.claimed:
 		msg = "落点变金时出脚，踩车拿道具"
-	elif game.traffic.bike and game.traffic.dirty and msg=="":
+	elif game.scan_left>0 and game.traffic.bike and game.traffic.dirty and msg=="":
 		msg = "跨过沾粪的车辙！"
 	elif msg=="" and game.width_at(game.distance+2)<cfg.width:
 		msg = "橙色路沿处收窄，注意落脚"
@@ -386,5 +383,3 @@ func _draw():
 	if msg!="":
 		box(20,324,277,45,INK)
 		words(msg,20,353,16,WHITE,277)
-
-
