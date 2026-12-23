@@ -170,6 +170,69 @@ func draw_sweeper():
 		words(start,1100,134,17,WHITE)
 		words("被追上即结束",1049,157,14,MUTED)
 
+func forecast_line(a,b,color):
+	var start = game.cam.unproject_position(a)
+	var end = game.cam.unproject_position(b)
+	if start.distance_to(end)<2 or maxf(start.y,end.y)<0:
+		return
+	var axis = (end-start).normalized()
+	var tip = start.lerp(end,.72)
+	draw_dashed_line(start,end,INK,5,11)
+	draw_dashed_line(start,end,color,3,11)
+	if tip.y>0:
+		for i in [-1,1]:
+			draw_line(tip,tip-axis.rotated(i*.55)*14,color,4,true)
+
+func forecast():
+	var range_m = game.cfg.scan_ahead
+	var w = game.walker
+	var notices = []
+	var d = game.distance
+	var gold = Color("ffad25")
+	var cyan = Color("00ced8")
+	var pink = Color("ee4679")
+	if w.actor or w.crossing-w.LEAD-d<=range_m:
+		var side = "左 → 右" if w.direction>0 else "右 → 左"
+		notices.append(["行人  "+side,w.crossing-d,gold])
+		var offset = game.width_at(w.crossing)*.5*w.direction
+		forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
+	if game.dog or game.next_dog-d<=range_m:
+		var p = game.dog.position if game.dog else Vector3(game.dog_x,0,-game.next_dog-6)
+		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
+		notices.append(["狗  "+where+"迎面",-p.z-d,cyan])
+		for i in 6:
+			var a = game.keep_inside(p+Vector3.BACK*i)
+			var b = game.keep_inside(a+Vector3.BACK)
+			if -a.z<d-.6:
+				break
+			forecast_line(a,b,cyan)
+	var flock = game.flock
+	if flock.active:
+		notices.append(["鸟群  投放中",0,pink])
+		for s in flock.strikes:
+			if not s.done:
+				draw_circle(game.cam.unproject_position(s.p),10,pink,false,3)
+	elif game.bird:
+		notices.append(["单鸟  已锁定",0,pink])
+		var p = game.warning.position
+		forecast_line(p+Vector3.LEFT*2.2,p,pink)
+	elif flock.next_at<=game.next_attack and flock.next_at-d<=range_m:
+		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),flock.next_at-d,pink])
+		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
+	elif game.next_attack-d<=range_m:
+		notices.append(["单鸟  左 → 右",game.next_attack-d,pink])
+		forecast_line(Vector3(-2,0,-game.next_attack),Vector3(2,0,-game.next_attack),pink)
+	var y = 298
+	box(994,y,266,55+maxi(1,notices.size())*33,INK)
+	words("动态探测   /   前方 %.0f 米"%range_m,1010,y+30,17,MINT)
+	if notices.is_empty():
+		words("暂未发现移动目标",1010,y+64,16,MUTED)
+	for i in notices.size():
+		var item=notices[i]
+		var line=y+64+i*33
+		words(item[0],1010,line,16,item[2])
+		words("%.1f 米"%item[1] if item[1]>.05 else "附近",1173,line,16,WHITE,74)
+
 func draw_scan():
 	var active = game.scan_left>0
 	var cam = game.cam
@@ -223,7 +286,7 @@ func _draw():
 	words("闹钟       子弹时间",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
 	draw_texture_rect(items[13],Rect2(37,247,29,29),false)
-	words("探测器   标记地面污物",77,268,16,MINT)
+	words("探测器   污物与来向预警",77,268,16,MINT)
 	words("左键使用主动道具，Esc 暂停",39,298,15,MUTED)
 	box(1030,20,52,48,INK)
 	box(1048,34,5,20,WHITE,2)
@@ -233,6 +296,8 @@ func _draw():
 	if game.dead:
 		return
 	draw_sweeper()
+	if game.scan_left>0:
+		forecast()
 	var area = game.course.environment(game.distance)
 	box(1030,178,230,46,INK)
 	words("%02d    %s"%[int(game.distance/30)+1,game.course.NAMES[area]],1030,208,18,WHITE,230)

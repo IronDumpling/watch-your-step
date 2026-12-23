@@ -39,6 +39,8 @@ var stop_left = 0.0
 var slow_left = 0.0
 var elapsed = 0.0
 var dog
+var dog_x = 0.0
+var walker = preload("res://pedestrian.gd").new()
 var next_dog
 var trail_z
 
@@ -194,6 +196,8 @@ func _ready():
 	lives = int(cfg.lives)
 	next_attack = cfg.bird
 	next_dog = cfg.dog
+	plan_dog()
+	walker.setup(self)
 	Input.use_accumulated_input = false
 	add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -488,7 +492,7 @@ func activate():
 		feedback = "子弹时间"
 	elif held==13:
 		scan_left = cfg.scan_time
-		feedback = "探测开启 · 避开橙红标记"
+		feedback = "探测开启 · 留意右侧预警"
 	elif held==12:
 		stop_left = cfg.stop_seconds
 		feedback = "扫地车暂停"
@@ -618,10 +622,15 @@ func aerial(dt):
 		drop.queue_free()
 		next_attack = distance+cfg.period
 
+func plan_dog():
+	var edge = road_limit(next_dog+6)
+	dog_x = randf_range(-edge,edge)
+
 func retire_dog():
 	dog.queue_free()
 	dog = null
 	next_dog = distance+cfg.repeat
+	plan_dog()
 
 func dog_contacts(old_pos):
 	var travel = dog.position.z-old_pos.z
@@ -636,8 +645,7 @@ func dog_contacts(old_pos):
 
 func run_dog(dt):
 	if not dog and distance>=next_dog:
-		var edge = road_limit(distance+6)
-		dog = group(self,Vector3(randf_range(-edge,edge),0,-distance-6))
+		dog = group(self,Vector3(dog_x,0,-next_dog-6))
 		trail_z = dog.position.z+1.4
 		paws.clear()
 		dog_stride = 0
@@ -690,6 +698,7 @@ func _process(delta):
 	if vacuum_left>0:
 		sweep()
 	traffic.tick(dt)
+	walker.tick(dt)
 	run_dog(dt)
 	if swing>=0:
 		var jump = shoes.kind==9
