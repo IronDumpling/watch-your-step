@@ -7,7 +7,7 @@ const MINT = Color("25e2bc")
 const GOLD = Color("ffc43d")
 const VIOLET = Color("d6aaff")
 var game
-var alarm
+var items = {}
 var heart
 
 func setup(root):
@@ -15,7 +15,48 @@ func setup(root):
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heart = game.heart_shape()
-	alarm = make_alarm()
+	items[5] = make_alarm()
+	items[4] = svg_icon("""
+<path fill="#fbb526" stroke="#6b291d" stroke-width="6" stroke-linejoin="round" d="M11 25 Q20 31 34 25 C53 45 59 82 76 81 L102 73 Q122 80 122 96 Q116 108 75 108 C57 106 47 62 29 61 L24 105 H15 L17 64 Q6 46 11 25Z"/>
+<path fill="none" stroke="#fff2ac" stroke-width="6" d="M18 36 Q21 44 32 44 M82 91 L102 84"/>
+<path fill="#cc3952" d="M37 58 Q49 65 63 90 Q69 101 78 101 H116 Q111 107 75 107 Q62 107 54 90Z"/>
+""")
+	items[6] = svg_icon("""
+<path d="M26 83 C-4 27 35 4 62 20 C80 31 80 58 93 82" stroke="#123753" stroke-width="15" fill="none"/>
+<path d="M26 83 C-4 27 35 4 62 20 C80 31 80 58 93 82" stroke="#77efff" stroke-width="6" fill="none"/>
+<path stroke="#123753" stroke-width="14" d="M65 26 L100 93"/>
+<path stroke="#e9ffff" stroke-width="6" d="M65 26 L100 93"/>
+<rect x="8" y="55" width="58" height="53" rx="19" fill="#07d6ec" stroke="#123753" stroke-width="6"/>
+<circle cx="28" cy="99" r="15" fill="#213853"/><circle cx="28" cy="99" r="7" fill="white"/>
+<rect x="24" y="65" width="23" height="9" rx="4" fill="white"/>
+<path fill="#16e0ed" stroke="#123753" stroke-width="6" stroke-linejoin="round" d="M79 92 L110 79 L124 93 L78 114Z"/>
+""")
+
+func svg_icon(content):
+	var image = Image.new()
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">'+content+'</svg>')
+	return ImageTexture.create_from_image(image)
+
+func fan_point(angle,r):
+	var p = game.body.position
+	p.y = .12
+	p += Vector3(sin(angle),0,-cos(angle))*r
+	return game.cam.unproject_position(p)
+
+func draw_fan():
+	var limit = deg_to_rad(game.cfg.vac_angle*.5)
+	var radius = game.cfg.vac_range
+	var points = PackedVector2Array([fan_point(0,0)])
+	for i in 41:
+		points.append(fan_point(lerpf(-limit,limit,i/40.0),radius))
+	draw_colored_polygon(points,Color("23eafa30"))
+	points.append(points[0])
+	draw_polyline(points,Color("04b7d4cc"),2,true)
+	for i in 21:
+		var angle = lerpf(-limit,limit,(i+.5)/21.0)
+		var r = radius*fposmod(game.vacuum_left*.85+i*.618,1)
+		draw_line(fan_point(angle,r),fan_point(angle,minf(r+.23,radius)),Color("ffffffcc"),3,true)
+
 
 func make_alarm():
 	var image = Image.create(128,128,false,Image.FORMAT_RGBA8)
@@ -62,7 +103,9 @@ func icon(x,y,sz):
 func _draw():
 	if not game:
 		return
-	box(20,20,277,202,INK)
+	if game.vacuum_left>0 and not game.dead:
+		draw_fan()
+	box(20,20,277,265,INK)
 	words("鼠标",39,53,18,MINT)
 	words("控制落脚方向",112,53)
 	words("空格",39,81,18,MINT)
@@ -72,14 +115,27 @@ func _draw():
 	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
 	icon(52,144,21)
 	words("红心回血",77,150,17)
-	words("»",41,181,29,GOLD)
-	words("临时加大步幅",77,178,17)
-	draw_texture_rect(alarm,Rect2(39,187,25,25),false)
-	words("子弹时间",77,207,17)
+	for k in [4,5,6]:
+		draw_texture_rect(items[k],Rect2(37,158+(k-4)*30,29,29),false)
+	words("高跟鞋   步幅加大，时长叠加",77,178,15,GOLD)
+	words("闹钟       子弹时间",77,208,16,VIOLET)
+	words("吸尘器   清理前方粪便",77,238,16,MINT)
+	words("右键使用主动道具，拾取会替换",39,269,15,MUTED)
 	box(1092,20,168,48,INK)
 	words("F1    开发者调参",1092,51,18,WHITE,168)
 	if game.dead:
 		return
+	box(944,582,142,120,INK)
+	if game.held:
+		draw_texture_rect(items[game.held],Rect2(987,589,56,56),false)
+		words("闹钟" if game.held==5 else "吸尘器",944,663,17,WHITE,142)
+		words("右键使用",944,688,16,MINT,142)
+	else:
+		words("主动道具",944,629,17,MUTED,142)
+		words("空槽",944,664,19,WHITE,142)
+	if game.vacuum_left>0:
+		box(944,532,142,42,INK)
+		words("吸尘 %.1f 秒"%game.vacuum_left,944,559,16,MINT,142)
 	var cfg = game.cfg
 	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+cfg.bonus))
 	var base = cfg.max_step*scale_px
@@ -116,7 +172,7 @@ func _draw():
 	words(state,590,683,16,MUTED,130)
 	var effects = ""
 	if game.boost_left>0:
-		effects += "大步 %.1fs  "%game.boost_left
+		effects += "鞋 %.1fs  "%game.boost_left
 	if game.slow_left>0:
 		effects += "慢速 %.1fs"%game.slow_left
 	words(effects,721,683,16,VIOLET if game.slow_left>0 else GOLD,200)
@@ -130,7 +186,7 @@ func _draw():
 	if game.bird:
 		msg = "鸟袭！快走出红圈"
 	if msg!="":
-		box(20,232,277,45,INK)
-		words(msg,20,261,16,WHITE,277)
+		box(20,295,277,45,INK)
+		words(msg,20,324,16,WHITE,277)
 
 

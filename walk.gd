@@ -19,6 +19,10 @@ var panel = preload("res://tuning.gd").new()
 var cfg
 var traffic = preload("res://traffic.gd").new()
 var lives
+const CLOCK = 5
+const VACUUM = 6
+var held = 0
+var vacuum_left = 0.0
 var slow_left = 0.0
 var elapsed = 0.0
 var dog
@@ -276,7 +280,7 @@ func grow():
 			spawn_item(row,x,randi()%3)
 		elif j>=4 and (j-4)%int(cfg.gap*cfg.items)==0:
 			var index = int((j-4)/(cfg.gap*cfg.items))
-			spawn_item(row,randf_range(-edge,edge),3+index%3)
+			spawn_item(row,randf_range(-edge,edge),[6,3,5,4][index%4])
 	while rows.front().position.z > -distance+8:
 		rows.pop_front().queue_free()
 	objects = objects.filter(func(n): return n.global_position.z < -distance+6)
@@ -297,26 +301,15 @@ func spawn_item(row,x,k):
 			part(n,Vector3(.065*i,.14+i*.16,0),Vector3(w,.35,w),"81442c" if k==0 else "513128",1 if k==0 else 2)
 	elif k==3:
 		heart_pickup(n)
-	elif k==5:
-		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),PURPLE,3)
-		var alarm = Sprite3D.new()
-		n.add_child(alarm)
-		alarm.texture = hud.alarm
-		alarm.pixel_size = .0072
-		alarm.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		alarm.position.y = .53
 	else:
-		var c = GOLD
+		var c = [GOLD,PURPLE,"0ed9ef"][k-4]
 		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
-		part(n,Vector3(0,.49,0),Vector3(.55,.55,.55),c).rotation_degrees = Vector3(0,45,45)
-		var symbol = Label3D.new()
-		n.add_child(symbol)
-		symbol.text = ">>"
-		symbol.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		symbol.no_depth_test = true
-		symbol.font_size = 66
-		symbol.pixel_size = .006
-		symbol.position.y = .53
+		var sprite = Sprite3D.new()
+		n.add_child(sprite)
+		sprite.texture = hud.items[k]
+		sprite.pixel_size = .0072
+		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sprite.position.y = .55
 
 func pose(t):
 	body.position = keep_inside((feet[0].position+feet[1].position)*.5)
@@ -383,6 +376,11 @@ func wait_limit():
 	return cfg.wait4
 
 func _input(e):
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+		if not panel.visible and not dead and held!=0:
+			activate()
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(1092,20,168,48).has_point(e.position) and not panel.visible:
 		panel.show()
 		return
@@ -422,12 +420,34 @@ func reward(k):
 	if k==3:
 		change_lives(int(cfg.extra))
 	elif k==4:
-		boost_left = cfg.boost_seconds
+		boost_left += cfg.boost_seconds
 	else:
+		held = k
+	feedback = ["红心 +%d"%int(cfg.extra),"高跟鞋 +%.1f 秒"%cfg.boost_seconds,"已装备闹钟","已装备吸尘器"][k-3]
+	feedback_time = 1.3
+
+func activate():
+	if held==CLOCK:
 		slow_left = cfg.duration
 		blink("a421ff")
-	feedback = ["红心 +%d"%int(cfg.extra),"大步道具","子弹时间"][k-3]
-	feedback_time = 1.3
+		feedback = "子弹时间"
+	elif held==VACUUM:
+		vacuum_left = cfg.vac_seconds
+		sweep()
+		feedback = "吸尘器启动"
+	held = 0
+	feedback_time = 1.0
+
+func in_fan(p):
+	var delta = Vector2(p.x-body.position.x,body.position.z-p.z)
+	return delta.length()<=cfg.vac_range and delta.y>=delta.length()*cos(deg_to_rad(cfg.vac_angle*.5))
+
+func sweep():
+	for n in objects.duplicate():
+		if n.get_meta("kind")<3 and in_fan(n.global_position):
+			objects.erase(n)
+			n.queue_free()
+	traffic.clean()
 
 func on_dog(p):
 	return dog != null and dog.position.distance_to(p)<=cfg.precision
@@ -441,7 +461,7 @@ func land():
 	if traffic.on_track(target):
 		damage("踩到了自行车留下的粪便")
 	elif on_dog(target):
-		reward(randi_range(3,5))
+		reward(randi_range(3,6))
 		feedback = "精准踩中！  "+feedback
 		retire_dog()
 	elif hit:
@@ -568,12 +588,16 @@ func _process(delta):
 	boost_left = maxf(0,boost_left-delta)
 	var dt = delta-minf(delta,slow_left)*(1.0-cfg.slow)
 	slow_left = maxf(0,slow_left-delta)
+	if vacuum_left>0:
+		sweep()
 	traffic.tick(dt)
 	run_dog(dt)
 	if swing>=0:
 		swing = minf(1,swing+dt/cfg.swing)
 		feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*.43*sin(PI*swing)
 		pose(swing)
+		if vacuum_left>0:
+			sweep()
 		if swing>=1:
 			feet[side].position = target
 			land()
@@ -590,11 +614,16 @@ func _process(delta):
 			elapsed += tick
 			charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
 		pose(0)
+		if vacuum_left>0:
+			sweep()
 		preview()
 		if charge>=1 and elapsed>=cfg.time+cfg.delay:
 			step()
 	if not dead:
 		aerial(dt)
+		if vacuum_left>0:
+			sweep()
+			vacuum_left = maxf(0,vacuum_left-delta)
 	hud.queue_redraw()
 
 

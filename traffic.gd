@@ -6,7 +6,8 @@ var bike
 var direction = 1
 var wheels = []
 var dirty = false
-var current
+var cursor_x
+var wheel_offset
 var tracks = []
 var lane
 var half_width
@@ -28,7 +29,6 @@ func build(row):
 	lane = row
 	half_width = game.width_at(-row.position.z)*.5
 	dirty = false
-	current = null
 	direction = -direction
 	wheels.clear()
 	rider_legs.clear()
@@ -87,23 +87,48 @@ func animate(dt):
 		move_leg(leg[2],a,knee)
 		move_leg(leg[3],knee,b)
 
-func spread(front):
-	var end = clampf(front,-half_width,half_width)
-	var start = -direction*half_width
-	var length = absf(end-start)
-	if length<.001:
-		return
-	if not current:
-		current = game.group(lane,Vector3.ZERO)
-		tracks.append(current)
-		game.part(current,Vector3(0,.038,0),Vector3(1,.075,game.cfg.smear),"673424")
+func find_contact(old):
+	# Measure along the travel direction, so the first contact wins even on long frames.
+	var first = INF
+	for n in game.objects:
+		if n.get_meta("kind")>=3:
+			continue
+		var p = n.global_position
+		var dz = absf(p.z-bike.position.z)
+		if dz>.5:
+			continue
+		var span = sqrt(.25-dz*dz)
+		for offset in [.55,-.55]:
+			var center = (p.x-old)*direction-offset
+			var travel = maxf(0,center-span)
+			if center+span>=0 and travel<=absf(bike.position.x-old) and travel<first:
+				first = travel
+				wheel_offset = offset
+	if first<INF:
+		dirty = true
+		cursor_x = clampf(old+direction*(first+wheel_offset),-half_width,half_width)
+
+func spread():
+	# Emit short independent pieces so cleaning never redraws the old trail.
+	var end = clampf(bike.position.x+direction*wheel_offset,-half_width,half_width)
+	while (end-cursor_x)*direction>.0001:
+		var length = minf(.125,absf(end-cursor_x))
+		if length<.1249 and absf(end)<half_width:
+			break
+		var middle = cursor_x+direction*length*.5
+		cursor_x += direction*length
+		var piece = game.group(lane,Vector3(middle,0,0))
+		tracks.append(piece)
+		game.part(piece,Vector3(0,.038,0),Vector3(1,.075,game.cfg.smear),"673424")
 		for i in [-1,1]:
-			game.part(current,Vector3(0,.081,i*game.cfg.smear*.29),Vector3(1,.018,.045),"9e6041")
-		for i in 14:
-			var x = (i+.5)/14-.5
-			game.part(current,Vector3(x,.088,randf_range(-.15,.15)),Vector3(.05,.046,.11),"804128",1)
-	current.position.x = (start+end)*.5
-	current.scale.x = length
+			game.part(piece,Vector3(0,.081,i*game.cfg.smear*.29),Vector3(1,.018,.045),"9e6041")
+		piece.scale.x = length
+
+func clean():
+	for n in tracks.duplicate():
+		if is_instance_valid(n) and game.in_fan(n.global_position):
+			tracks.erase(n)
+			n.queue_free()
 
 func on_track(p):
 	for n in tracks:
@@ -130,24 +155,10 @@ func tick(dt):
 	var old = bike.position.x
 	bike.position.x += direction*game.cfg.bike_speed*dt
 	animate(dt)
-	var front = bike.position.x+direction*.55
 	if not dirty:
-		for n in game.objects:
-			if n.get_meta("kind")>=3:
-				continue
-			var p = n.global_position
-			var dz = absf(p.z-bike.position.z)
-			if dz>.5:
-				continue
-			for offset in [-.55,.55]:
-				var x = clampf(p.x,minf(old,bike.position.x)+offset,maxf(old,bike.position.x)+offset)
-				if Vector2(p.x-x,dz).length()<=.5:
-					dirty = true
-					break
-			if dirty:
-				break
+		find_contact(old)
 	if dirty:
-		spread(front)
+		spread()
 	if bike.position.x*direction>half_width+1.7:
 		mark.queue_free()
 		bike.queue_free()
