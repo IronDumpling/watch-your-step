@@ -327,16 +327,17 @@ func _draw():
 	var state = "按住迈步起步" if game.distance==0 else "自由迈步"
 	if game.swing>=0:
 		state = "腾空中" if shoe.kind==9 else "迈步中"
+	elif game.slow_left>0:
+		state = "自由选时" if game.charge<0 else ("轻按出脚" if game.auto_charge else "松手出脚")
 	elif game.charge>=0:
 		state = "满蓄" if game.charge>=1 else ("自动蓄力中" if game.auto_charge else ("松手起跳" if shoe.kind==9 else "松手迈步"))
 	elif game.wait_limit()>=0:
 		var left = maxf(0,game.wait_limit()-game.idle)
-		var slow_part = minf(game.slow_left,left/cfg.slow)
-		state = "%.1f 秒后蓄力"%(left+slow_part*(1-cfg.slow))
+		state = "%.1f 秒后蓄力"%left
 	words(state,552,654,16,MUTED,130)
 	var effects = ""
 	if game.slow_left>0:
-		effects += "慢速 %.1fs"%game.slow_left
+		effects += "免强制 %.1fs"%game.slow_left
 	words(effects,691,654,16,VIOLET if game.slow_left>0 else GOLD,200)
 	var msg = game.feedback if game.feedback_time>0 else ""
 

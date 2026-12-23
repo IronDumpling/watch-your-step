@@ -15,6 +15,7 @@ func steer(x):
 		axis=0
 
 func reset(g):
+	g.buffered=false
 	if pressing>=0 and g.charge>=0:
 		g.auto_charge=true
 	pressing=-1
@@ -30,6 +31,7 @@ func handle(g,e):
 		down=e.pressed
 		if e.canceled:
 			if finger==pressing:
+				g.buffered=false
 				pressing=-1
 				if g.charge>=0:
 					g.auto_charge=true
@@ -69,7 +71,7 @@ func handle(g,e):
 	elif AIM.has_point(e.position) and steering<0:
 		steering=finger
 		steer(e.position.x)
-	elif e.position.distance_to(ACTION)<=96 and pressing<0 and g.swing<0:
+	elif e.position.distance_to(ACTION)<=96 and pressing<0:
 		pressing=finger
 		g.stride_input(true)
 	elif ITEM.has_point(e.position) and g.held:
