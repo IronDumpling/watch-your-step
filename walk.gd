@@ -390,13 +390,16 @@ func wait_limit():
 	return cfg.wait4
 
 func _input(e):
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
-		if not panel.visible and not dead and held!=0:
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		if panel.visible:
+			return
+		if Rect2(1092,20,168,48).has_point(e.position):
+			panel.show()
+		elif not dead and held!=0:
 			activate()
-			get_viewport().set_input_as_handled()
-		return
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(1092,20,168,48).has_point(e.position) and not panel.visible:
-		panel.show()
+		else:
+			return
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and not e.echo:
 		if e.keycode==KEY_F1 and e.pressed:

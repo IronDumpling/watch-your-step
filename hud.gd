@@ -139,7 +139,7 @@ func _draw():
 	words("鞋子       每步磨损，踩脏脱鞋",77,178,15,GOLD)
 	words("闹钟       子弹时间",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
-	words("右键使用主动道具，拾取会替换",39,269,15,MUTED)
+	words("左键使用主动道具，拾取会替换",39,269,15,MUTED)
 	box(1092,20,168,48,INK)
 	words("F1    开发者调参",1092,51,18,WHITE,168)
 	if game.dead:
@@ -160,7 +160,7 @@ func _draw():
 	if game.held:
 		draw_texture_rect(items[game.held],Rect2(987,589,56,56),false)
 		words("闹钟" if game.held==5 else "吸尘器",944,663,17,WHITE,142)
-		words("右键使用",944,688,16,MINT,142)
+		words("左键使用",944,688,16,MINT,142)
 	else:
 		words("主动道具",944,629,17,MUTED,142)
 		words("空槽",944,664,19,WHITE,142)
