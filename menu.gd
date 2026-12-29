@@ -14,6 +14,11 @@ var time = 0.0
 var showcase
 var title_bird
 var moving=false
+const POPUPS = ["settings","guide","scores"]
+var switching = false
+var pending_back = false
+var arrival = ""
+var stage = preload("res://transition.gd").new()
 
 func setup(root):
 	game = root
@@ -28,14 +33,14 @@ func setup(root):
 	game.sound.muted = file.get_value("options","muted",false)
 	sensitivity = file.get_value("options","aim",1.0)
 	reduced_flash = file.get_value("options","reduce",false)
-	if get_tree().get_meta("play_now",false):
+	stage.setup(game)
+	if arrival=="restart":
+		stage.enter(true)
+	elif get_tree().get_meta("play_now",false):
 		get_tree().remove_meta("play_now")
 		resume()
 	else:
-		for n in game.objects:
-			n.hide()
-		for patch in game.ground.patches:
-			patch.node.hide()
+		stage.title_floor()
 		showcase = game.group(game,Vector3.ZERO)
 		for i in [-1,1]:
 			for j in 6:
@@ -45,6 +50,8 @@ func setup(root):
 		for i in 3:
 			var tuft=game.part(showcase,Vector3(-1.38+i*.11,.13,-1.38),Vector3(.065,.33,.055),"56a45f")
 			tuft.rotation.z=(1-i)*.46
+		for j in 4:
+			game.part(showcase,Vector3(-3.65+.16*sin(j*2),.3,-j*1.45),Vector3(2.7,1.9,2.6),"47b463" if j%2 else "218568",1)
 		var pile = game.group(showcase,Vector3(.58,0,.51))
 		for i in 3:
 			var w = .59-i*.14
@@ -64,10 +71,8 @@ func setup(root):
 		for foot in game.feet:
 			foot.rotation.y=2.8
 		open("home")
-		if get_tree().has_meta("slide_home"):
-			get_tree().remove_meta("slide_home")
-			card.position.x=-465
-			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(card,"position:x",86.0,.4)
+		if arrival=="home":
+			stage.reveal_home()
 
 func save():
 	var file = ConfigFile.new()
@@ -113,11 +118,12 @@ func button(s,y,action,primary=false,x=38,w=362):
 	for state in ["font_color","font_hover_color","font_pressed_color"]:
 		b.add_theme_color_override(state,INK if primary or state=="font_pressed_color" else CREAM)
 	b.pressed.connect(func():
-		if moving:
+		if moving or switching:
 			return
 		game.sound.play("tap")
 		action.call())
 	card.add_child(b)
+	return b
 
 func slider(title,y,initial,low,high,key):
 	word(title,38,y,250,31,18)
@@ -160,10 +166,102 @@ func toggle(title,y,initial,key):
 		game.sound.play("tap"))
 	card.add_child(b)
 
+func title():
+	card.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	card.position = Vector2(86,69)
+	var logo = Control.new()
+	logo.position = Vector2(221,176)
+	logo.rotation = -.055
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(logo)
+	logo.draw.connect(func():
+		for y in [8,0]:
+			logo.draw_string_outline(game.font,Vector2(-260,y),"小心脚下",HORIZONTAL_ALIGNMENT_CENTER,520,108,19,INK)
+		logo.draw_string(game.font,Vector2(-260,0),"小心脚下",HORIZONTAL_ALIGNMENT_CENTER,520,108,CREAM)
+		logo.draw_style_box(style(INK,19),Rect2(-148,22,296,38))
+		logo.draw_string(game.font,Vector2(-148,48),"W A T C H   Y O U R   S T E P",HORIZONTAL_ALIGNMENT_CENTER,296,16,TEAL))
+	var best = game.scores.front() if game.scores else 0.0
+	var record_label = word("最佳   %.1f 米"%best,111,280,220,40,20,Color("ffc43d"))
+	record_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	record_label.add_theme_stylebox_override("normal",style(INK,20))
+	var start = button("开始游戏",346,resume,true,55,332)
+	start.size.y = 76
+	start.pivot_offset = start.size*.5
+	start.add_theme_font_size_override("font_size",32)
+	for state in ["normal","hover","pressed"]:
+		var bg = style(Color("ffdc65") if state=="hover" else Color("ffc43d"),29)
+		bg.set_border_width_all(4)
+		bg.border_width_bottom = 5 if state=="pressed" else 9
+		bg.border_color = INK
+		start.add_theme_stylebox_override(state,bg)
+	start.draw.connect(func():
+		start.draw_colored_polygon(PackedVector2Array([Vector2(58,23),Vector2(58,47),Vector2(77,35)]),INK))
+	start.button_down.connect(func(): start.scale=Vector2.ONE*.96)
+	start.button_up.connect(func(): start.scale=Vector2.ONE)
+	var actions = [open.bind("scores"),guide,settings]
+	for i in 3:
+		var b = button(["排行","图鉴","设置"][i],459,actions[i],false,50+i*118,106)
+		b.size.y = 46
+		b.add_theme_stylebox_override("normal",style(INK,23))
+		b.add_theme_font_size_override("font_size",19)
+
+func guide():
+	back_to=screen
+	open("guide")
+
+func reference():
+	word("随身图鉴",38,22,362,58,34)
+	word("鼠标瞄准，按住空格蓄力，松开迈步。",38,85,374,28,18)
+	word("满蓄会自动出脚。左键使用主动道具。",38,114,374,28,18)
+	var lines = [[11,"红心回血，金色容器只增加上限"],[8,"雨靴防污，步数耗尽后脱鞋"],[9,"弹簧鞋双脚跳跃，每跳消耗一次耐久"],[5,"闹钟减慢时间，满蓄后可等待"],[6,"吸尘器清理前方扇形区域"],[13,"探测器显示污迹并预测移动路线"],[12,"暂停器让扫地车短暂停下"]]
+	for i in lines.size():
+		var y = 160+i*45
+		var icon = TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.position = Vector2(38,y)
+		icon.size = Vector2(34,34)
+		icon.texture = game.hud.items[lines[i][0]]
+		card.add_child(icon)
+		word(lines[i][1],87,y,325,34,17)
+	button("返回",494,back,true)
+
+func swap_cards(previous,closing):
+	switching = true
+	previous.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	card.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	previous.pivot_offset = previous.size*.5
+	card.pivot_offset = card.size*.5
+	var rest = card.position
+	var duration = .12 if closing else .09
+	var tween = create_tween().set_parallel()
+	tween.tween_property(previous,"modulate:a",0.0,duration)
+	tween.tween_property(previous,"scale",Vector2.ONE*(.9 if closing else .96),duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(previous,"position:y",previous.position.y+(16 if closing else -8),duration)
+	tween.tween_callback(previous.queue_free).set_delay(duration)
+	card.modulate.a = 0
+	card.scale = Vector2.ONE*(.97 if closing else .88)
+	card.position.y += -8 if closing else 20
+	var delay = duration-.025
+	var settle = .14 if closing else .22
+	tween.tween_property(card,"modulate:a",1.0,.115).set_delay(delay)
+	tween.tween_property(card,"position",rest,settle).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(card,"scale",Vector2.ONE,settle).set_delay(delay).set_trans(Tween.TRANS_CUBIC if closing else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await tween.finished
+	card.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	switching = false
+	if pending_back:
+		pending_back = false
+		back()
+
 func open(page):
-	if is_instance_valid(card):
-		card.hide()
-		card.queue_free()
+	if moving or switching:
+		return
+	var previous = card
+	var closing = screen in POPUPS
+	var animate = is_instance_valid(previous) and (closing or page in POPUPS)
+	if is_instance_valid(previous) and not animate:
+		previous.hide()
+		previous.queue_free()
 	screen=page
 	show()
 	card=Panel.new()
@@ -172,19 +270,15 @@ func open(page):
 	card.add_theme_stylebox_override("panel",style(INK,29))
 	add_child(card)
 	if page=="home":
-		word("W A T C H   Y O U R   S T E P",38,35,370,32,17,TEAL)
-		word("小心脚下",32,63,385,113,79)
-		word("本地最佳   %.2f 米"%(game.scores.front() if game.scores else 0.0),40,176,360,36,21,Color("ffcd64"))
-		button("开始游戏",247,resume,true)
-		button("排行榜",317,open.bind("scores"))
-		button("设  置",387,settings)
-		button("退出游戏",457,get_tree().quit)
-		word("空格迈步    ·    鼠标瞄准    ·    左键使用道具",38,529,385,28,16,Color("b8d5df"))
+		title()
+	elif page=="guide":
+		reference()
 	elif page=="pause":
 		word("游戏暂停",38,36,362,65,42)
 		word("已走 %.2f 米"%game.distance,38,110,362,48,23,TEAL)
 		button("继续游戏",196,resume,true)
-		button("设  置",267,settings)
+		button("图鉴",267,guide,false,38,174)
+		button("设置",267,settings,false,226,174)
 		button("重新开始",338,restart)
 		button("返回主菜单",409,home)
 		word("Esc 继续游戏     ·     F1 开发者调参",38,506,380,36,17)
@@ -196,25 +290,43 @@ func open(page):
 		toggle("静音",348,game.sound.muted,"mute")
 		toggle("减弱闪屏",398,reduced_flash,"reduce")
 		word("自动保存到本机",38,451,362,30,16,TEAL)
-		button("返回",494,back,true)
+		button("返回",494,back,true,38,174)
+		button("退出游戏",494,get_tree().quit,false,226,174)
+	elif page=="over":
+		card.size.y = 412
+		card.position.y = 154
+		var best = game.scores.front() if game.scores else game.distance
+		word(game.end_reason,22,24,394,42,23).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		word("%.2f 米"%game.distance,12,72,414,80,52,Color("ffcd64")).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		word("最佳   %.2f 米"%best,20,152,398,42,20,TEAL).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		button("再走一次    R",233,restart,true)
+		button("返回主菜单",309,home)
+		card.pivot_offset=card.size*.5
+		card.scale=Vector2.ONE*.92
+		create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(card,"scale",Vector2.ONE,.22)
 	else:
-		var over=page=="over"
-		word(game.end_reason if over else "本地排行榜",38,25,378,64,31)
-		word("本次 %.2f 米"%game.distance if over else "最远距离   /   前五名",38,91,365,45,21,TEAL)
+		word("本地排行榜",38,25,378,64,31)
+		word("最远距离   /   前五名",38,91,365,45,21,TEAL)
 		for i in 5:
 			word("%02d"%(i+1),39,157+49*i,70,39,21,Color("ffcb4d") if i==0 else TEAL)
 			word("%.2f 米"%game.scores[i] if game.scores.size()>i else "—",145,157+49*i,240,39,22)
-		if over:
-			button("再走一次   R",420,restart,true)
-		button("返回主菜单",491,home if over else open.bind("home"),not over)
+		button("返回主菜单",491,open.bind("home"),true)
+
+	if animate:
+		swap_cards(previous,closing)
 
 func settings():
 	back_to=screen
 	open("settings")
 
 func back():
+	if switching:
+		pending_back = screen in POPUPS
+		return
 	if screen=="settings":
 		save()
+		open(back_to)
+	elif screen=="guide":
 		open(back_to)
 	elif screen=="scores":
 		open("home")
@@ -224,10 +336,10 @@ func back():
 		home()
 
 func resume():
-	if moving:
+	if moving or switching:
 		return
 	if is_instance_valid(showcase):
-		travel(false)
+		stage.enter(false)
 		return
 	game.journal.begin()
 	game.reconcile_input()
@@ -236,99 +348,11 @@ func resume():
 	hide()
 
 func restart():
-	game.journal.close_run(game,"restart")
-	get_tree().set_meta("play_now",true)
-	get_tree().reload_current_scene()
+	if not moving:
+		game.journal.close_run(game,"restart")
+		stage.leave(true)
 
 func home():
 	if not moving:
 		game.journal.close_run(game,"home")
-		travel(true)
-
-func travel(returning):
-	moving=true
-	screen="transition"
-	var cam=game.cam
-	var actor=game.body
-	var anchor=Vector3(actor.position.x,0,actor.position.z)
-	var start_pos=cam.position
-	var start_size=cam.size
-	var start_pitch=cam.rotation_degrees.x
-	var start_yaw=actor.rotation.y
-	var start_roll=actor.rotation.z
-	var start_height=actor.position.y
-	var starts=[game.feet[0].position,game.feet[1].position]
-	var end_pos=anchor+Vector3(-1.19,4.14,5.52) if returning else Vector3(0,10,5.65)
-	var card_x=card.position.x
-	game.aim.hide()
-	game.hud.show()
-	var props=[]
-	var sizes={}
-	if not returning:
-		props=game.objects.duplicate()
-		for patch in game.ground.patches:
-			props.append(patch.node)
-		for n in props:
-			sizes[n]=n.scale
-			n.show()
-	var animate=func(t):
-		var f=smoothstep(0,1,t)
-		var play=1-f if returning else f
-		cam.position=start_pos.lerp(end_pos,f)
-		cam.rotation_degrees.x=lerpf(start_pitch,-28 if returning else -51,f)
-		cam.size=lerpf(start_size,3.8 if returning else game.cfg.zoom,f)
-		actor.rotation.y=lerpf(start_yaw,2.8 if returning else 0,smoothstep(.06,.91,t))
-		actor.rotation.z=start_roll*(1-f)
-		actor.position.y=lerpf(start_height,.89,f)+.045*absf(sin(TAU*f))
-		for i in 2:
-			var foot=game.feet[i]
-			foot.position=starts[i].lerp(anchor+Vector3((i*2-1)*.19,0,0),f)
-			foot.position.y+=.12*maxf(0,sin(TAU*f)*(1 if i else -1))
-			foot.rotation.y=actor.rotation.y
-		game.align_legs()
-		var slide=smoothstep(0,.59,t)
-		card.position.x=lerpf(card_x,-465,slide)
-		card.modulate.a=1-slide
-		var alpha=smoothstep(.38,.98,play)
-		game.hud.position.y=120*(1-alpha)
-		game.hud.modulate.a=alpha
-		if not returning:
-			showcase.position.y=-1.6*smoothstep(.08,.8,f)
-			title_bird.position=Vector3(.9+5*f,2.42+4*f-showcase.position.y,-.42-3*f)
-			for i in [2,3]:
-				title_bird.get_child(i).rotation.x=sin(time*11+t*18)*(.72 if i==2 else -.72)
-			for n in props:
-				n.scale=sizes[n]*maxf(.001,smoothstep(.25,.92,f))
-	animate.call(0.0)
-	await create_tween().tween_method(animate,0.0,1.0,.86).finished
-	if returning:
-		await restore_title()
-	else:
-		showcase.queue_free()
-		showcase=null
-		game.pose(0)
-		game.preview()
-		game.aim.show()
-		moving=false
-		resume()
-
-func restore_title():
-	var tree=get_tree()
-	# Keep the last camera frame over the level reset, including the scene swap.
-	if DisplayServer.get_name()!="headless":
-		await RenderingServer.frame_post_draw
-		var cover=CanvasLayer.new()
-		cover.layer=100
-		var still=TextureRect.new()
-		still.texture=ImageTexture.create_from_image(get_viewport().get_texture().get_image())
-		still.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		still.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		tree.root.add_child(cover)
-		cover.add_child(still)
-		still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		tree.scene_changed.connect(func():
-			var fade=cover.create_tween()
-			fade.tween_property(still,"modulate:a",0.0,.26)
-			fade.tween_callback(cover.queue_free),CONNECT_ONE_SHOT)
-	tree.set_meta("slide_home",true)
-	tree.reload_current_scene()
+		stage.leave(false)

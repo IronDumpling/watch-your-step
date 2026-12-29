@@ -142,36 +142,22 @@ func icon(x,y,sz,full=true):
 
 func draw_sweeper():
 	var car = game.sweeper
-	var cfg = game.cfg
-	if not cfg.sweeper_on:
+	if not game.cfg.sweeper_on or not car.vehicle:
 		return
-	var active = car.vehicle!=null
-	var near = active and car.gap<=2
+	var near = car.gap<=2
 	var color = Color("ff705e") if near else GOLD
-	box(1030,78,230,91,Color("5b2634f7") if near else INK)
-	# Miniature front view of the cab.
-	box(1050,100,36,23,Color("ff982d"),4)
-	box(1054,101,28,11,Color("245471"),2)
-	box(1063,95,10,5,color,2)
-	for x in [1053,1076]:
-		box(x,115,7,4,WHITE,1)
-		draw_circle(Vector2(x+3,126),7,MINT)
-	words("追近！" if near else "扫地车",1094,107,15,color)
-	if active:
-		words("暂停 %.1fs"%game.stop_left if game.stop_left>0 else "%.2f 米/秒"%car.speed,1149,107,14,WHITE)
-		var half_road = game.width_at(car.front)*.5
-		var a = game.cam.unproject_position(Vector3(-half_road,.04,-car.front))
-		var b = game.cam.unproject_position(Vector3(half_road,.04,-car.front))
-		if a.y<584:
-			draw_line(a,b,Color("6b281ebb"),6,true)
-			draw_dashed_line(a,b,Color("ff6937") if near else GOLD,4,11,true,true)
-		words("相距 %.2f 米"%car.gap,1100,134,19,WHITE)
-		box(1049,146,192,7,Color("516276"),3)
-		box(1049,146,192*clampf(car.gap/cfg.sweeper_gap,0,1),7,color,3)
-	else:
-		var start = "%.0f 米处出发"%cfg.sweeper_start if cfg.sweeper_start>0 else "首步后出发"
-		words(start,1100,134,17,WHITE)
-		words("被追上即结束",1049,157,14,MUTED)
+	box(26,88,156,48,Color("9f313a").lerp(INK,.3+.3*sin(Time.get_ticks_msec()*.009)) if near else INK,23)
+	box(45,101,32,19,Color("ff982d"),4)
+	box(49,103,24,9,Color("245471"),2)
+	for x in [50,72]:
+		draw_circle(Vector2(x,122),5,MINT)
+	words("暂停" if game.stop_left>0 else "%.1f 米"%car.gap,82,119,18,WHITE,86)
+	var half_road = game.width_at(car.front)*.5
+	var a = game.cam.unproject_position(Vector3(-half_road,.04,-car.front))
+	var b = game.cam.unproject_position(Vector3(half_road,.04,-car.front))
+	if a.y<606:
+		draw_line(a,b,Color("6b281ebb"),6,true)
+		draw_dashed_line(a,b,color,4,11,true,true)
 
 func forecast_line(a,b,color):
 	var start = game.cam.unproject_position(a)
@@ -300,124 +286,128 @@ func draw_scan():
 			draw_circle(tip,12,Color("b22d29"))
 			words("!",tip.x-10,tip.y+7,19,WHITE,20)
 
-func _draw():
-	if not game:
-		return
-	draw_scan()
-	if game.vacuum_left>0 and not game.dead:
-		draw_fan()
-	box(20,20,277,294,INK)
-	words("鼠标",39,53,18,MINT)
-	words("控制落脚方向",112,53)
-	words("空格",39,81,18,MINT)
-	words("按住蓄力，松开起跳" if game.shoes.kind==9 else "按住蓄力，松开迈步",112,81)
-	var hint = "手动蓄力，满蓄后自动出脚"
-	words(hint,39,109,16,MUTED)
-	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
-	icon(52,144,21)
-	words("回血",77,150,16)
-	draw_texture_rect(items[11],Rect2(136,129,28,28),false)
-	words("扩容不回血",173,150,15,GOLD)
-	for k in [4,5,6]:
-		draw_texture_rect(items[9 if k==4 else k],Rect2(37,158+(k-4)*30,29,29),false)
-	words("鞋子       弹簧鞋跳跃，雨靴防污",77,178,14,GOLD)
-	words("闹钟       减速免强制",77,208,16,VIOLET)
-	words("吸尘器   清理前方粪便",77,238,16,MINT)
-	draw_texture_rect(items[13],Rect2(37,247,29,29),false)
-	words("探测器   显影污迹，预判落点",77,268,16,MINT)
-	words("左键使用主动道具，Esc 暂停",39,298,15,MUTED)
-	box(1030,20,52,48,INK)
-	box(1048,34,5,20,WHITE,2)
-	box(1059,34,5,20,WHITE,2)
-	box(1092,20,168,48,INK)
-	words("F1    开发者调参",1092,51,18,WHITE,168)
-	if game.dead:
-		return
-	draw_sweeper()
-	if game.scan_left>0:
-		forecast()
-	var area = game.course.environment(game.distance)
-	box(1030,178,230,46,INK)
-	words("%02d    %s"%[int(game.distance/30)+1,game.course.NAMES[area]],1030,208,18,WHITE,230)
+const PAUSE = Rect2(1200,24,54,54)
+var equip_time = 0.0
+var old_shoe = 0
+var broken = false
+var zone = 0
+var zone_left = 0.0
+
+func change_shoe(previous,breaking):
+	old_shoe = previous
+	broken = breaking
+	equip_time = .36
+
+func advance_ui(dt):
+	equip_time = maxf(0,equip_time-dt)
+	zone_left = maxf(0,zone_left-dt)
+	var current = int(game.distance/30)
+	if current!=zone:
+		zone = current
+		zone_left = 1.7
+
+func sprite(id,center,r):
+	draw_texture_rect(items[id],Rect2(center-Vector2.ONE*r,Vector2.ONE*r*2),false)
+
+func equipment():
 	var shoe = game.shoes
-	box(194,582,142,120,INK)
+	var center = Vector2(390,650)
+	var t = 1-equip_time/.36
+	if old_shoe and equip_time>0:
+		if broken:
+			for i in 4:
+				var dir = Vector2(i%2,i/2)
+				var p = center+((dir-Vector2.ONE*.5)*(22+42*t))+Vector2.DOWN*32*t*t
+				draw_texture_rect_region(items[old_shoe],Rect2(p-Vector2.ONE*11,Vector2.ONE*22),Rect2(dir*64,Vector2.ONE*64),Color(1,1,1,1-t))
+		elif t<.45:
+			sprite(old_shoe,center,22*(1-t/.45))
 	if shoe.kind:
-		draw_texture_rect(items[shoe.kind],Rect2(199,588,44,44),false)
-		words(shoe.NAMES[shoe.kind],249,618,18,GOLD)
-		words(shoe.effect(),194,651,16,WHITE,142)
-		box(210,660,110,6,Color("415d70"),3)
-		box(210,660,110.0*shoe.remaining/shoe.capacity(),6,MINT,3)
-		words(("剩余 %d 跳" if shoe.kind==9 else "剩余 %d 步")%shoe.remaining,194,689,15,MUTED,142)
-	else:
-		words("光脚",194,632,21,WHITE,142)
-		words("踩污物扣心",194,668,16,MUTED,142)
-	box(944,582,142,120,INK)
+		var enter = smoothstep(.39 if old_shoe else 0.0,1.0,t)
+		if enter>.001:
+			var ratio = float(shoe.remaining)/shoe.capacity()
+			var color = Color("ff972f") if ratio<.25 else MINT
+			if shoe.remaining<=3:
+				color = Color("ff4054").lerp(Color("ffb3a0"),.45+.45*sin(Time.get_ticks_msec()*.009))
+			draw_set_transform(center,0,Vector2.ONE*enter)
+			box(-39,-37,78,78,INK,26)
+			draw_arc(Vector2.ZERO,30,0,TAU,64,Color("415d70"),5,true)
+			draw_arc(Vector2.ZERO,30,-PI/2,TAU*ratio-PI/2,64,color,5,true)
+			sprite(shoe.kind,Vector2.ZERO,21)
+			box(-28,24,56,23,INK,11)
+			words(("%d 跳" if shoe.kind==9 else "%d 步")%shoe.remaining,-28,41,15,color,56)
+			draw_set_transform(Vector2.ZERO)
 	if game.held:
-		draw_texture_rect(items[game.held],Rect2(987,589,56,56),false)
-		words(ACTIVES[game.held],944,663,17,WHITE,142)
-		words("左键使用",944,688,16,MINT,142)
-	else:
-		words("主动道具",944,629,17,MUTED,142)
-		words("空槽",944,664,19,WHITE,142)
-	if game.vacuum_left>0:
-		box(944,532,142,42,INK)
-		words("吸尘 %.1f 秒"%game.vacuum_left,944,559,16,MINT,142)
-	if game.scan_left>0:
-		var y = 482 if game.vacuum_left>0 else 532
-		box(944,y,142,42,INK)
-		words("探测 %.1f 秒"%game.scan_left,944,y+27,16,MINT,142)
+		box(851,613,78,78,INK,27)
+		sprite(game.held,Vector2(890,649),26)
+		box(886,665,52,25,MINT,12)
+		words("左键",886,683,14,INK,52)
+	var x = 962 if game.held else 890
+	for effect in [[5,game.slow_left,game.cfg.duration],[6,game.vacuum_left,game.cfg.vac_seconds],[13,game.scan_left,game.cfg.scan_time],[12,game.stop_left,game.cfg.stop_seconds]]:
+		if effect[1]<=0:
+			continue
+		var p = Vector2(x,651)
+		draw_circle(p,28,INK)
+		draw_arc(p,23,-PI/2,TAU*effect[1]/effect[2]-PI/2,48,VIOLET if effect[0]==5 else MINT,4,true)
+		sprite(effect[0],p,17)
+		x += 62
+
+func status():
+	var shoe = game.shoes
 	var cfg = game.cfg
-	var scale_px = minf(340.0/cfg.max_step,536.0/(cfg.max_step+cfg.jump_bonus))
+	var f = maxf(0,game.charge) if game.swing<0 else game.last_charge
+	var stride = lerpf(cfg.min_step,game.reach(),f)
+	var scale_px = (356.0 if shoe.bonus()>0 else 336.0)/game.reach()
 	var base = cfg.max_step*scale_px
 	var length = game.reach()*scale_px
 	var x = 640-length*.5
-	box(350,582,580,120,INK,20)
+	box(443,613,394,78,INK,28)
 	for i in game.health.capacity:
-		icon(378+i*22,609,20,i<game.health.hp)
-	words("%.2f 米"%game.distance,578,619,24,WHITE,166)
-	words("双脚弹跳" if shoe.kind==9 else "下一步  %s脚"%("右" if game.side else "左"),786,616,18,MUTED)
-	var f = maxf(0,game.charge) if game.swing<0 else game.last_charge
-	var stride = lerpf(cfg.min_step,game.reach(),f)
-	box(x,634,length,14,Color("415d70"),7)
+		icon(470+i*22,642,21,i<game.health.hp)
+	var label = "弹跳" if shoe.kind==9 else ("右脚" if game.side else "左脚")
+	if game.charge>=1 and game.slow_left<=0:
+		label = "即将起跳" if shoe.kind==9 else "即将迈步"
+	words(label,583,649,17,GOLD if game.charge>=1 else MUTED,110)
+	words("%.2f 米"%stride,706,649,19,WHITE,105)
+	box(x,662,length,10,Color("415d70"),5)
 	if shoe.bonus()>0:
-		box(x+base,634,length-base,14,Color("98712d"),5)
-	box(x,634,minf(stride*scale_px,base),14,MINT,7)
+		box(x+base,662,length-base,10,Color("98712d"),5)
+	box(x,662,minf(stride*scale_px,base),10,GOLD if f>.94 and game.slow_left<=0 else MINT,5)
 	if stride>cfg.max_step:
-		box(x+base,634,(stride-cfg.max_step)*scale_px,14,GOLD,5)
+		box(x+base,662,(stride-cfg.max_step)*scale_px,10,GOLD,5)
 	if shoe.bonus()>0:
-		draw_line(Vector2(x+base,631),Vector2(x+base,651),WHITE,2)
-	words(("跳距 %.2f / %.2f 米" if shoe.kind==9 else "步幅 %.2f / %.2f 米")%[stride,game.reach()],371,683,16)
-	var state = "按住空格蓄力"
-	if game.swing>=0:
-		state = "腾空中" if shoe.kind==9 else "迈步中"
-	elif game.charge>=0:
-		state = "松手起跳" if shoe.kind==9 else "松手迈步"
-		if game.charge>=1 and game.slow_left<=0:
-			state = "满蓄即将出脚"
-	words(state,590,683,16,MUTED,130)
-	var effects = ""
-	if game.slow_left>0:
-		effects += "满蓄可停 %.1fs"%game.slow_left
-	words(effects,721,683,16,VIOLET if game.slow_left>0 else GOLD,200)
-	var msg = game.feedback if game.feedback_time>0 else ""
+		draw_line(Vector2(x+base,660),Vector2(x+base,674),WHITE,2)
 
-	if game.dog and msg=="":
-		msg = "踩中狗脚下的金圈可获得道具"
-	if game.scan_left>0 and game.traffic.bike and game.traffic.dirty and msg=="":
-		msg = "跨过沾粪的车辙！"
-	elif game.traffic.bike and game.traffic.travel_x<game.traffic.half_width and msg=="" and not game.traffic.claimed:
-		msg = "落点变金时出脚，踩车拿道具"
-	elif msg=="" and game.width_at(game.distance+2)<cfg.width:
-		msg = "橙色路沿处收窄，注意落脚"
-	if game.flock.active and game.flock.wave<3:
-		msg = "迁徙鸟群   %d / 3   躲开红圈！"%(game.flock.wave+1)
-		box(1030,233,230,47,Color("9f313af7"))
-		words("精英来袭   ·   迁徙鸟群",1030,264,18,WHITE,230)
+func _draw():
+	if not game or game.dead:
+		return
+	if not game.menu.moving:
+		draw_scan()
+		if game.vacuum_left>0:
+			draw_fan()
+		if game.scan_left>0:
+			forecast()
+		draw_sweeper()
+	var dist = "%.1f 米"%game.distance
+	var width = maxf(156,game.font.get_string_size(dist,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+40)
+	box(26,24,width,56,INK,28)
+	words(dist,26,62,30,WHITE,width)
+	box(PAUSE.position.x,PAUSE.position.y,54,54,INK,27)
+	for x in [1218,1230]:
+		box(x,41,6,20,WHITE,3)
+	status()
+	equipment()
+	var msg = game.feedback if game.feedback_time>0 else ""
+	var alert = game.flock.active and game.flock.wave<3
+	if alert:
+		msg = "迁徙鸟群   %d / 3"%(game.flock.wave+1)
 	elif game.bird:
-		msg = "鸟袭！快走出红圈"
+		msg = "鸟袭！"
+	elif msg=="" and zone_left>0:
+		msg = "%02d   %s"%[zone+1,game.course.NAMES[game.course.environment(game.distance)]]
 	if msg!="":
-		box(20,324,277,45,INK)
-		words(msg,20,353,16,WHITE,277)
+		var w = game.font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+38
+		box(26,146,w,39,Color("9f313af7") if alert or game.bird else INK,19)
+		words(msg,26,172,17,WHITE,w)
 	if game.show_input:
 		box(20,379,308,190,INK,14)
 		words("F2   输入记录    排队 %d"%game.stride.queue.size(),34,405,16,MINT)

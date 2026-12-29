@@ -37,7 +37,8 @@ func equip(k):
 		return ""
 	var same = kind==k
 	if not same:
-		discard(false)
+		game.hud.change_shoe(kind,false)
+		discard(false,true)
 		kind = k
 		for i in 2:
 			bare[i].stain.get_parent().hide()
@@ -70,7 +71,9 @@ func equip(k):
 	saved_hits = int(game.cfg.boot_hits) if k==8 else 0
 	return NAMES[k]+(" · 耐久已补满" if same else " · "+effect())
 
-func discard(toss):
+func discard(toss,replacing=false):
+	if kind and not replacing:
+		game.hud.change_shoe(kind,true)
 	for i in models.size():
 		var model = models[i]
 		if toss:

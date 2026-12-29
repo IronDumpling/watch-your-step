@@ -296,16 +296,21 @@ func grow():
 		var narrow = width<cfg.width
 		var zone = course.environment(j)
 		var path = Color(course.PATHS[zone])
-		part(row,Vector3(0,-.11,0),Vector3(width,.22,1),path.to_html(false) if j%4 else path.darkened(.025).to_html(false))
+		part(row,Vector3(0,-.11,0),Vector3(width,.22,1),path.to_html(false) if j%4 else path.darkened(.025).to_html(false)).set_meta("terrain",true)
 		for i in [-1,1]:
-			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),course.BANKS[zone])
+			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),course.BANKS[zone]).set_meta("terrain",true)
 			part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"ff862f" if narrow else "fff2ce")
 			if narrow:
 				part(row,Vector3(i*(edge+.62),.112,0),Vector3(.23,.025,.39),"fff2ce").rotation.y = i*.26
 			if width_at(j+1)<width:
 				var span = (width-width_at(j+1))*.5
 				part(row,Vector3(i*(width-span)*.5,.05,-.4),Vector3(span,.1,.2),"ff862f")
-			course.scenery(self,row,j,i,edge)
+			var scenery = group(row,Vector3.ZERO)
+			course.scenery(self,scenery,j,i,edge)
+			if scenery.get_child_count():
+				scenery.position.x = scenery.get_child(0).position.x
+				for piece in scenery.get_children():
+					piece.position.x -= scenery.position.x
 		course.populate(self,row,j)
 	while rows.front().position.z > -distance+8:
 		rows.pop_front().queue_free()
@@ -446,10 +451,8 @@ func _input(e):
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 		if panel.visible:
 			return
-		if Rect2(1030,20,52,48).has_point(e.position):
+		if hud.PAUSE.has_point(e.position):
 			menu.open("pause")
-		elif Rect2(1092,20,168,48).has_point(e.position):
-			panel.show()
 		elif not dead and held!=0:
 			activate()
 		else:
@@ -869,4 +872,5 @@ func advance(delta):
 	if scan_left>0 and not dead:
 		radar.update(self,delta)
 	sound.track_sources()
+	hud.advance_ui(delta)
 	hud.queue_redraw()
