@@ -10,7 +10,11 @@ var arms = []
 var half
 var progress = 0.0
 var step_index = 0
-const LEAD = 3.5
+const RUN_IN = 4.4
+var edge
+
+func lead():
+	return 3.5+RUN_IN*.8/game.cfg.walker_speed
 
 func setup(root):
 	game = root
@@ -18,9 +22,10 @@ func setup(root):
 
 func build():
 	half = game.width_at(crossing)*.5
-	progress = 0.0
-	step_index = 0
-	actor = game.group(game,Vector3(-direction*(half+1),0,-crossing))
+	progress = -RUN_IN
+	edge = game.side_edge()
+	step_index = -10
+	actor = game.group(game,Vector3(-direction*maxf(half+1+RUN_IN,edge),0,-crossing))
 	actor.rotation.y = -direction*PI*.5
 	legs.clear()
 	arms.clear()
@@ -43,22 +48,25 @@ func build():
 
 func tick(dt):
 	if not actor:
-		if game.distance<crossing-LEAD:
+		if game.distance<crossing-lead():
 			return
 		build()
 	progress+=dt*game.cfg.walker_speed
-	actor.position.x=direction*(progress-half-1)
+	if progress>half+1:
+		edge = maxf(edge,game.side_edge())
+	actor.position.x=direction*game.crossing_x(progress-half-1,half+1,RUN_IN,edge)
 	for i in 2:
 		legs[i].rotation.x=cos(progress*PI/.44+i*PI)*.42
 		arms[i].rotation.x=-legs[i].rotation.x
 	while step_index*.44<=progress:
-		var i=step_index%2
+		var i=posmod(step_index,2)
 		var x=direction*(step_index*.44-half-.72)
-		game.sound.cue("shoe",x/half)
+		if (step_index+1)*.44>progress:
+			game.sound.cue("shoe",x/half,actor)
 		if absf(x)<=half-.12:
 			game.ground.touch(shoes[i],Vector3(x,0,-crossing+direction*(i*2-1)*.13))
 		step_index+=1
-	if progress>half*2+2 or game.distance>crossing+5:
+	if progress>=half*2+2+RUN_IN and actor.position.x*direction>=game.side_edge():
 		actor.queue_free()
 		actor=null
 		direction*=-1

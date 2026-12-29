@@ -48,6 +48,13 @@ var dog
 var dog_x = 0.0
 var walker = preload("res://pedestrian.gd").new()
 var next_dog
+var dog_entry = 0.0
+var bird_start_x
+var dog_start_z
+var dog_ring
+var dog_called = false
+var departing = []
+const DOG_ENTRY = 1.6
 var trail_z
 
 var last_charge = 0.0
@@ -638,14 +645,47 @@ func bird_pile(p):
 			spawn_item(row,p.x,2).global_position = p
 			break
 
+# Orthographic camera. Only scenery-side travel is stretched on wide displays.
+func side_edge():
+	var size = get_viewport().get_visible_rect().size
+	return cam.size*.5*size.x/maxf(1,size.y)+1.15
+
+func crossing_x(x,inner,span,edge):
+	var t = clampf((absf(x)-inner)/span,0,1)
+	return x+signf(x)*maxf(0,edge-inner-span)*t*t
+
+func depart(node,velocity,phase,legs=[]):
+	departing.append({"node":node,"v":velocity,"legs":legs,"phase":phase})
+
+func exits(dt):
+	for i in range(departing.size()-1,-1,-1):
+		var entry = departing[i]
+		var n = entry.node
+		n.position += entry.v*dt
+		entry.phase += dt*(15 if entry.legs.is_empty() else -TAU*entry.v.z/.7)
+		if entry.legs.is_empty():
+			flap(n,entry.phase)
+		else:
+			for j in 4:
+				entry.legs[j].stain.rotation.x = sin(entry.phase)*(.6 if j in [0,3] else -.6)
+		var below = cam.unproject_position(n.position+Vector3.UP*1.4).y>get_viewport().get_visible_rect().size.y
+		if absf(n.position.x)>side_edge() or below:
+			n.queue_free()
+			departing.remove_at(i)
+
+func flap(node,phase):
+	for i in [2,3]:
+		node.get_child(i).rotation.x = sin(phase)*.59*(1 if i==2 else -1)
+
 func aerial(dt):
 	flock.tick(dt)
 	if flock.active:
 		return
 	if not bird and distance>=next_attack:
-		sound.cue("bird",-1)
 		clock = 0
-		bird = group(self,Vector3.ZERO)
+		bird_start_x = -side_edge()
+		bird = group(self,Vector3(bird_start_x,3,body.position.z))
+		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
 		part(bird,Vector3.ZERO,Vector3(.85,.44,.48),"ffffff",1)
@@ -657,9 +697,9 @@ func aerial(dt):
 	if not bird:
 		return
 	clock += dt
-	bird.position = warning.position+Vector3((clock/cfg.flight-1)*6,3,0)
-	for i in [2,3]:
-		bird.get_child(i).rotation.x = sin(clock*16)*.59*(1 if i==2 else -1)
+	var speed = (warning.position.x-bird_start_x)/cfg.flight
+	bird.position.x = bird_start_x+clock*speed
+	flap(bird,clock*16)
 	if clock>=cfg.flight:
 		drop.show()
 		drop.position = warning.position+Vector3.UP*(3-3*(clock-cfg.flight)/cfg.fall)
@@ -670,9 +710,7 @@ func aerial(dt):
 		if Vector2(body.position.x-p.x,body.position.z-p.z).length()<cfg.radius:
 			damage("被鸟粪击中")
 		bird_pile(p)
-		var exit_flight = create_tween()
-		exit_flight.tween_property(bird,"position:x",11.0,.65)
-		exit_flight.tween_callback(bird.queue_free)
+		depart(bird,Vector3.RIGHT*speed,clock*16)
 		bird = null
 		warning.queue_free()
 		drop.queue_free()
@@ -683,7 +721,8 @@ func plan_dog():
 	dog_x = dogs.randf_range(-edge,edge)
 
 func retire_dog():
-	dog.queue_free()
+	dog_ring.hide()
+	depart(dog,Vector3.BACK*maxf(cfg.speed,2.6),TAU*(dog_stride/.7)+PI*dog_pair,paws.duplicate())
 	dog = null
 	next_dog = distance+cfg.repeat
 	plan_dog()
@@ -701,9 +740,13 @@ func dog_contacts(old_pos):
 
 func run_dog(dt):
 	if not dog and distance>=next_dog:
-		dog = group(self,Vector3(dog_x,0,-next_dog-6))
-		sound.cue("dog",dog_x/maxf(.5,road_limit(next_dog+6)))
-		trail_z = dog.position.z+1.4
+		dog_entry = DOG_ENTRY
+		dog_called = false
+		var top = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(Vector2.ZERO),cam.project_ray_normal(Vector2.ZERO))
+		dog_start_z = minf(top.z-1.2,-next_dog-6-DOG_ENTRY*cfg.speed)
+		dog = group(self,Vector3(dog_x,0,dog_start_z))
+		sound.cue("dog",dog_x/maxf(.5,road_limit(next_dog+6)),dog)
+		trail_z = -next_dog-6+1.4
 		paws.clear()
 		dog_stride = 0
 		dog_pair = 0
@@ -718,8 +761,22 @@ func run_dog(dt):
 			for j in [-1,1]:
 				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
 				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
-		part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
+		dog_ring = part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
 	if dog:
+		if dog_entry>0:
+			var elapsed = minf(dt,dog_entry)
+			dog_entry -= elapsed
+			dt -= elapsed
+			var remaining = dog_entry/DOG_ENTRY
+			var extra = -next_dog-6-DOG_ENTRY*cfg.speed-dog_start_z
+			dog.position.z = -next_dog-6-dog_entry*cfg.speed-extra*remaining*remaining
+			if dog_entry>0:
+				for i in 4:
+					paws[i].stain.rotation.x = sin((dog.position.z+next_dog+6)*-TAU/.7)*(.6 if i in [0,3] else -.6)
+				return
+		if not dog_called and dog.position.z>=body.position.z-3:
+			dog_called = true
+			sound.cue("dog",dog.position.x/maxf(.5,road_limit(-dog.position.z)),dog)
 		var old_pos = dog.position
 		dog.position.z += dt*cfg.speed
 		var lane_limit = road_limit(-dog.position.z)
@@ -763,6 +820,7 @@ func advance(delta):
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep()
+	exits(dt)
 	traffic.tick(dt)
 	walker.tick(dt)
 	run_dog(dt)
@@ -810,4 +868,5 @@ func advance(delta):
 		sweeper.tick(free_dt-maxf(0,slow_dt-frozen)*(1.0-cfg.slow))
 	if scan_left>0 and not dead:
 		radar.update(self,delta)
+	sound.track_sources()
 	hud.queue_redraw()

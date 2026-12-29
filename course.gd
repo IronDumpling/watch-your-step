@@ -169,6 +169,11 @@ func populate(game,row,d):
 		game.spawn_item(row,entry[0],entry[1])
 
 func scenery(g,row,d,side,edge):
+	# Keep the crossing clear of trees, buildings and street furniture.
+	if d>=g.cfg.crossing and (d-int(g.cfg.crossing))%int(g.cfg.cross_gap)==0:
+		return
+	if d>=g.cfg.walker_start and (d-int(g.cfg.walker_start))%int(g.cfg.walker_gap)==0:
+		return
 	var zone = environment(d)
 	var x = side*(edge+2.85)
 	var color = LEAVES[zone][0 if side<0 else 1]

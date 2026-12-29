@@ -10,10 +10,13 @@ var claimed = false
 var marker
 var tires = []
 var next_sample
-var lane
 var half_width
 var pedals
 var rider_legs = []
+var travel_x
+var edge
+var rang_near
+const RUN_IN = 5.8
 var phase = 0.0
 
 func setup(root):
@@ -25,8 +28,10 @@ func bar(parent,a,b,r,c):
 	n.quaternion = Quaternion(Vector3.UP,(b-a).normalized())
 	return n
 
+func lead():
+	return game.cfg.bike_lead+RUN_IN*.8/game.cfg.bike_speed
+
 func build(row):
-	lane = row
 	half_width = game.width_at(-row.position.z)*.5
 	dirty = false
 	claimed = false
@@ -35,8 +40,11 @@ func build(row):
 	tires.clear()
 	next_sample = 0.0
 	rider_legs.clear()
-	bike = game.group(game,Vector3(-direction*(half_width+1.7),0,row.position.z))
-	game.sound.cue("bell",-direction)
+	travel_x = -half_width-1.7-RUN_IN
+	edge = game.side_edge()
+	rang_near = false
+	bike = game.group(game,Vector3(direction*minf(travel_x,-edge),0,row.position.z))
+	game.sound.cue("bell",-direction,bike)
 	if direction<0:
 		bike.rotation.y = PI
 	marker = game.part(bike,Vector3.UP*.09,Vector3(game.cfg.bike_radius*2,.26,game.cfg.bike_radius*2),game.GOLD,3)
@@ -93,7 +101,7 @@ func roll():
 	# Sample both wheel paths in travel order, independent of frame time.
 	var step = game.ground.WHEEL_STEP
 	var start = -half_width-1.7
-	var traveled = bike.position.x*direction-start
+	var traveled = travel_x-start
 	while next_sample+step<=traveled+.00001:
 		var center = start+next_sample+step*.5
 		for i in [1,0]:
@@ -107,7 +115,8 @@ func roll():
 func hit(p,after=0.0):
 	if not bike or claimed:
 		return false
-	var center = bike.position+Vector3.RIGHT*direction*game.cfg.bike_speed*after
+	var center = bike.position
+	center.x = direction*(travel_x+game.cfg.bike_speed*after)
 	return center.distance_to(p)<=game.cfg.bike_radius
 
 func claim():
@@ -116,7 +125,7 @@ func claim():
 
 func tick(dt):
 	if not bike:
-		if next_crossing-game.distance>game.cfg.bike_lead:
+		if next_crossing-game.distance>lead():
 			return
 		for row in game.rows:
 			if -row.position.z==next_crossing:
@@ -125,13 +134,17 @@ func tick(dt):
 		next_crossing += int(game.cfg.cross_gap)
 		if not bike:
 			return
-	if not is_instance_valid(lane):
-		bike.queue_free()
-		bike = null
-		return
-	bike.position.x += direction*game.cfg.bike_speed*dt
-	animate(dt)
+	if travel_x>0:
+		edge = maxf(edge,game.side_edge())
+	var previous = bike.position.x
+	travel_x += dt*game.cfg.bike_speed
+	bike.position.x = direction*game.crossing_x(travel_x,half_width+1.7,RUN_IN,edge)
+	animate(absf(bike.position.x-previous)/game.cfg.bike_speed)
+	if not rang_near and travel_x>=-half_width:
+		rang_near = true
+		if (RUN_IN+1.7)/game.cfg.bike_speed>1.25:
+			game.sound.cue("bell",-direction,bike)
 	roll()
-	if bike.position.x*direction>half_width+1.7:
+	if travel_x>=half_width+1.7+RUN_IN and bike.position.x*direction>=game.side_edge():
 		bike.queue_free()
 		bike = null

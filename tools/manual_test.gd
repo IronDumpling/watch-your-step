@@ -54,6 +54,8 @@ func run():
 	g.walker.crossing=2
 	g.spawn_item(g.rows[8],.55,1)
 	g._process(.02)
+	# Advance the bike from the screen edge to the original wheel-contact fixture.
+	g.traffic.tick(g.traffic.RUN_IN/g.cfg.bike_speed)
 	await capture("manual")
 	g.reward(13)
 	g.activate()

@@ -34,7 +34,7 @@ func crossing(g):
 	var b = g.traffic
 	if b.bike:
 		var start = -b.half_width-1.7
-		var traveled = b.bike.position.x*b.direction-start
+		var traveled = b.travel_x-start
 		var step = g.ground.WHEEL_STEP
 		var u = b.next_sample
 		while u<=-2*start and u-traveled<=HORIZON*g.cfg.bike_speed:
@@ -48,6 +48,8 @@ func paws(g):
 	if not g.dog:
 		return
 	var pos = g.dog.position
+	if g.dog_entry>0:
+		pos.z = -g.next_dog-6
 	var trail = g.trail_z
 	var pair = g.dog_pair
 	var stride = g.dog_stride
@@ -56,7 +58,7 @@ func paws(g):
 		var step = stride<=trail-pos.z
 		var travel = stride if step else trail-pos.z
 		var z = pos.z+travel
-		var t = travel/g.cfg.speed
+		var t = g.dog_entry+travel/g.cfg.speed
 		var limit = g.road_limit(-z)
 		x = clampf(x,-limit,limit)
 		if step:

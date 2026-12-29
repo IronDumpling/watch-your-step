@@ -56,9 +56,9 @@ func stereo_clip(source,pan):
 	wav.data = data
 	return wav
 
-func cue(id,pan):
+func cue(id,pan,source=null):
 	var side = roundi(clampf(pan,-1,1)*4)
-	play(id+str(side),id=="shoe")
+	play(id+str(side),id=="shoe",source)
 
 func synth(id,notes):
 	var mix = PackedFloat32Array()
@@ -86,12 +86,28 @@ func synth(id,notes):
 	wav.data = bytes
 	clips[id] = wav
 
+func mix_voice(voice):
+	var gain = master*(steps if voice.get_meta("foot",false) else 1.0)
+	if voice.has_meta("source"):
+		var source = voice.get_meta("source")
+		if not is_instance_valid(source):
+			voice.stop()
+			voice.remove_meta("source")
+			return
+		var distance = source.position.distance_to(get_parent().body.position)
+		gain *= 1.0/sqrt(1.0+pow(distance/4.0,2))
+	voice.volume_db = -80 if muted or gain<=0 else linear_to_db(gain)
+
+func track_sources():
+	for voice in voices:
+		if voice.playing and voice.has_meta("source"):
+			mix_voice(voice)
+
 func update_volume():
 	for voice in voices:
-		var gain = master*(steps if voice.has_meta("foot") and voice.get_meta("foot") else 1.0)
-		voice.volume_db = -80 if muted or gain<=0 else linear_to_db(gain)
+		mix_voice(voice)
 
-func play(id,foot=false):
+func play(id,foot=false,source=null):
 	if muted or master<=0:
 		return
 	var voice = voices[cursor]
@@ -100,5 +116,6 @@ func play(id,foot=false):
 	voice.set_meta("foot",foot)
 	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" else 1.0
 	voice.stream = clips[id]
-	update_volume()
+	voice.set_meta("source",source)
+	mix_voice(voice)
 	voice.play()

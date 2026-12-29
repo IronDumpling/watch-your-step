@@ -203,18 +203,18 @@ func forecast():
 	var gold = Color("ffad25")
 	var cyan = Color("00ced8")
 	var pink = Color("ee4679")
-	if w.actor or w.crossing-w.LEAD-d<=range_m:
+	if w.actor or w.crossing-w.lead()-d<=range_m:
 		var side = "左 → 右" if w.direction>0 else "右 → 左"
-		notices.append(["行人  "+side,"横穿中" if w.actor else "%.1f 米"%maxf(0,w.crossing-w.LEAD-d),gold])
+		notices.append(["行人  "+side,"横穿中" if w.actor else "%.1f 米"%maxf(0,w.crossing-w.lead()-d),gold])
 		var offset = game.width_at(w.crossing)*.5*w.direction
 		forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
 	var b = game.traffic
 	var road = -b.bike.position.z if b.bike else b.next_crossing
-	if b.bike or road-game.cfg.bike_lead-d<=range_m:
+	if b.bike or road-b.lead()-d<=range_m:
 		var dir = b.direction if b.bike else -b.direction
 		var edge = game.width_at(road)*.5*dir
 		forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
-		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-game.cfg.bike_lead-d)
+		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-b.lead()-d)
 		notices.append(["车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
 	if game.dog or game.next_dog-d<=range_m:
 		var p = game.dog.position if game.dog else Vector3(game.dog_x,0,-game.next_dog-6)
@@ -405,7 +405,7 @@ func _draw():
 		msg = "踩中狗脚下的金圈可获得道具"
 	if game.scan_left>0 and game.traffic.bike and game.traffic.dirty and msg=="":
 		msg = "跨过沾粪的车辙！"
-	elif game.traffic.bike and msg=="" and not game.traffic.claimed:
+	elif game.traffic.bike and game.traffic.travel_x<game.traffic.half_width and msg=="" and not game.traffic.claimed:
 		msg = "落点变金时出脚，踩车拿道具"
 	elif msg=="" and game.width_at(game.distance+2)<cfg.width:
 		msg = "橙色路沿处收窄，注意落脚"

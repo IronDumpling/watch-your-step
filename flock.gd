@@ -21,7 +21,6 @@ func start():
 	wave = 0
 	last_hit = -1
 	direction *= -1
-	game.sound.cue("bird",-direction)
 	var side = 1 if game.body.position.x>=0 else -1
 	var center = game.distance+1.9
 	# Favor the side that is already less passable, especially in bottlenecks.
@@ -53,7 +52,12 @@ func start():
 			var drop = game.part(game,Vector3.ZERO,Vector3(.29,.46,.29),"ffffff",1)
 			drop.hide()
 			strikes.append({"p":p,"ring":ring,"drop":drop,"time":delay,"wave":lane,"done":false})
-		birds.append({"node":bird,"offset":x-direction*SPEED*delay,"z":-d,"index":j})
+		var offset = x-direction*SPEED*delay
+		var extra = maxf(0,game.side_edge()+direction*offset)
+		bird.position = Vector3(offset-direction*extra,2.45,-d)
+		if j==0:
+			game.sound.cue("bird",-direction,bird)
+		birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
 
 func tick(dt):
 	if not active:
@@ -62,7 +66,8 @@ func tick(dt):
 		start()
 	age += dt
 	for b in birds:
-		b.node.position = Vector3(b.offset+direction*SPEED*age,2.45,b.z)
+		var remaining = maxf(0,1-age/b.delay)
+		b.node.position.x = b.offset+direction*(SPEED*age-b.extra*remaining*remaining)
 		for i in [2,3]:
 			b.node.get_child(i).rotation.x = sin(age*14+b.index*.7)*(.65 if i==2 else -.65)
 	for s in strikes:
@@ -87,7 +92,7 @@ func tick(dt):
 		game.bird_pile(s.p)
 	if age>game.cfg.flock_warning+4.75:
 		for b in birds:
-			b.node.queue_free()
+			game.depart(b.node,Vector3.RIGHT*direction*SPEED,age*14+b.index*.7)
 		birds.clear()
 		strikes.clear()
 		active=false
