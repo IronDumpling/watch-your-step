@@ -36,7 +36,7 @@ func run():
 	carrier.amount=200
 	g.ground.touch(carrier,p)
 	var print_node=g.ground.at(p).node
-	assert(not print_node.visible and carrier.stain.material_override==carrier.clean_material)
+	assert(print_node.is_visible_in_tree() and carrier.stain.material_override==carrier.clean_material)
 	g.target=p
 	g.update_marker()
 	assert(g.ring.material_override==g.mats["ring"+g.MINT])
@@ -44,7 +44,7 @@ func run():
 	assert(print_node.visible and carrier.stain.material_override!=carrier.clean_material)
 	assert(g.ring.material_override==g.mats["ring"+g.RED])
 	g._process(2.1)
-	assert(not print_node.visible and g.ground.at(p)!=null)
+	assert(print_node.is_visible_in_tree() and g.ground.at(p)!=null)
 	assert(carrier.stain.material_override==carrier.clean_material)
 	g.next_attack=0
 	g.next_dog=0
@@ -82,7 +82,7 @@ func run():
 		if patch and not patch.round:
 			matches+=1
 	assert(matches>0)
-	print("PASS manual, clock, hidden contact, reveal, expiry, predicted wheel hits ",matches)
+	print("PASS manual, clock, visible contact, highlight, expiry, predicted wheel hits ",matches)
 	g.bird.queue_free()
 	g.bird=null
 	g.warning.queue_free()
@@ -93,8 +93,8 @@ func run():
 	g.scan_left=0
 	assert(g.radar.marks.is_empty())
 	for patch in g.ground.patches:
-		assert(patch.node.visible==patch.round)
+		assert(patch.node.is_visible_in_tree())
 	g.shoes.land(0,p)
 	assert(g.dead)
-	print("PASS invisible prints still cause damage")
+	print("PASS visible prints still cause damage")
 	quit()

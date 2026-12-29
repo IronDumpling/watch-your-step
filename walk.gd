@@ -81,7 +81,7 @@ var scan_left = 0.0:
 		var toggle = (scan_left>0)!=(value>0)
 		scan_left = value
 		if toggle:
-			ground.reveal(value>0)
+			ground.set_carrier_highlight(value>0)
 			radar.reset()
 			if aim.visible and ring:
 				update_marker()

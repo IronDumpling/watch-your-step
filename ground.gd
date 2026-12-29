@@ -14,7 +14,7 @@ class Carrier:
 var game
 var patches = []
 var carriers = []
-var revealed = false
+var highlight_carriers = false
 const COLORS = [Color("81442c"),Color("513128"),Color("fffefa")]
 const WHEEL_STEP = .1
 
@@ -35,8 +35,7 @@ func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
 func register(node, amount, size, reason, tint, round_shape = false):
 	var patch = {"node":node, "amount":amount, "initial":amount, "size":size, "reason":reason,
 		"tint":tint, "round":round_shape, "height":node.scale.y}
-	if not round_shape:
-		node.visible = revealed
+	# Real deposits are always visible. Scanner overlays are drawn separately by the HUD.
 	patches.append(patch)
 	return patch
 
@@ -67,11 +66,8 @@ func at(pos):
 			return patch
 	return null
 
-func reveal(active):
-	revealed = active
-	for patch in patches:
-		if not patch.round and is_instance_valid(patch.node):
-			patch.node.visible = active
+func set_carrier_highlight(active):
+	highlight_carriers = active
 	for ref in carriers:
 		var c = ref.get_ref()
 		if c:
@@ -79,7 +75,7 @@ func reveal(active):
 
 func refresh(c):
 	if is_instance_valid(c.stain):
-		c.stain.material_override = game.paint(c.tint.to_html(false)) if revealed and c.amount>0 else c.clean_material
+		c.stain.material_override = game.paint(c.tint.to_html(false)) if highlight_carriers and c.amount>0 else c.clean_material
 
 func touch(c, pos):
 	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.
