@@ -42,16 +42,7 @@ func setup(root):
 	else:
 		stage.title_floor()
 		showcase = game.group(game,Vector3.ZERO)
-		for i in [-1,1]:
-			for j in 6:
-				var point = Vector3(i*(2.12+.32*sin(j*2)),.2,-j*1.09)
-				game.part(showcase,point,Vector3(1.28,.92,1.5),"53b363" if j%2 else "288b70",1)
-				game.part(showcase,point+Vector3(-i*.31,.4,.15),Vector3.ONE*.17,"fff6ce",1)
-		for i in 3:
-			var tuft=game.part(showcase,Vector3(-1.38+i*.11,.13,-1.38),Vector3(.065,.33,.055),"56a45f")
-			tuft.rotation.z=(1-i)*.46
-		for j in 4:
-			game.part(showcase,Vector3(-3.65+.16*sin(j*2),.3,-j*1.45),Vector3(2.7,1.9,2.6),"47b463" if j%2 else "218568",1)
+		game.park.title_garden(showcase)
 		var pile = game.group(showcase,Vector3(.58,0,.51))
 		for i in 3:
 			var w = .59-i*.14

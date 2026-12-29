@@ -31,7 +31,7 @@ func begin():
 func collect():
 	tracks.clear()
 	for n in g.get_children():
-		if not n is Node3D or n==g.body or n in g.feet or n in g.legs:
+		if not n is Node3D or n==g.body or n in g.feet or n in g.legs or n in g.park.feet:
 			continue
 		if n is Camera3D or n is Light3D or n==floor_node or n==menu.showcase or n==g.aim:
 			continue

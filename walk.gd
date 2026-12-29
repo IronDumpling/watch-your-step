@@ -1,5 +1,6 @@
 extends Node3D
 
+var park = preload("res://park.gd").new()
 var cam = Camera3D.new()
 var body = Node3D.new()
 var flock = preload("res://flock.gd").new()
@@ -258,6 +259,7 @@ func _ready():
 		part(body,Vector3(i*.225,.835,-.304),Vector3(.102,.05,.03),"e98666",1)
 	part(body,Vector3(0,.808,-.301),Vector3(.096,.029,.018),"723d31")
 	shoes.setup(self)
+	park.setup(self,sun)
 	add_child(aim)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
 	for i in 2:
@@ -295,16 +297,24 @@ func grow():
 		var edge = (width-1)*.5
 		var narrow = width<cfg.width
 		var zone = course.environment(j)
-		var path = Color(course.PATHS[zone])
-		part(row,Vector3(0,-.11,0),Vector3(width,.22,1),path.to_html(false) if j%4 else path.darkened(.025).to_html(false)).set_meta("terrain",true)
+		if zone==0:
+			park.tile(row,j,0,width)
+		else:
+			var path = Color(course.PATHS[zone])
+			part(row,Vector3(0,-.11,0),Vector3(width,.22,1),path.to_html(false) if j%4 else path.darkened(.025).to_html(false)).set_meta("terrain",true)
 		for i in [-1,1]:
-			part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),course.BANKS[zone]).set_meta("terrain",true)
-			part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"ff862f" if narrow else "fff2ce")
+			if zone==0:
+				park.verge(row,j,i,width,narrow)
+			else:
+				part(row,Vector3(i*(edge+5),-.18,0),Vector3(9,.32,1),course.BANKS[zone]).set_meta("terrain",true)
+				part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"ff862f" if narrow else "fff2ce")
 			if narrow:
 				part(row,Vector3(i*(edge+.62),.112,0),Vector3(.23,.025,.39),"fff2ce").rotation.y = i*.26
 			if width_at(j+1)<width:
 				var span = (width-width_at(j+1))*.5
 				part(row,Vector3(i*(width-span)*.5,.05,-.4),Vector3(span,.1,.2),"ff862f")
+			if zone==0:
+				continue
 			var scenery = group(row,Vector3.ZERO)
 			course.scenery(self,scenery,j,i,edge)
 			if scenery.get_child_count():
@@ -346,6 +356,8 @@ func spawn_item(row,x,k):
 		sprite.pixel_size = .0072
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sprite.position.y = .55
+	if course.environment(-row.position.z)==0:
+		park.shade(n,1.1,1.0)
 	return n
 
 func pose(t):
@@ -361,6 +373,7 @@ func pose(t):
 	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
 
 func align_legs():
+	park.follow()
 	for i in 2:
 		var a = feet[i].position+Vector3.UP*.14
 		var b = body.position+Vector3((i*2-1)*.18,.04,0)
