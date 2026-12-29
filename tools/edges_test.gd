@@ -50,7 +50,7 @@ func run():
 			g.run_dog(.02)
 		assert(not outside(g,dog))
 		g.retire_dog()
-		assert(not g.on_dog(dog.position))
+		assert(not g.movers.landing(dog.position))
 		g.next_attack = 0
 		g.aerial(0)
 		var bird = g.bird

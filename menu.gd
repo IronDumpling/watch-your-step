@@ -172,7 +172,10 @@ func title():
 		logo.draw_style_box(style(INK,19),Rect2(-148,22,296,38))
 		logo.draw_string(game.font,Vector2(-148,48),"W A T C H   Y O U R   S T E P",HORIZONTAL_ALIGNMENT_CENTER,296,16,TEAL))
 	var best = game.scores.front() if game.scores else 0.0
-	var record_label = word("最佳   %.1f 米"%best,111,280,220,40,20,Color("ffc43d"))
+	var record_text = "最佳   %.1f 米"%best
+	if game.movers.balance>0:
+		record_text += "     代币  %d"%game.movers.balance
+	var record_label = word(record_text,55,280,332,40,20,Color("ffc43d"))
 	record_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	record_label.add_theme_stylebox_override("normal",style(INK,20))
 	var start = button("开始游戏",346,resume,true,55,332)
@@ -204,7 +207,7 @@ func reference():
 	word("随身图鉴",38,22,362,58,34)
 	word("鼠标瞄准，按住空格蓄力，松开迈步。",38,85,374,28,18)
 	word("满蓄会自动出脚。左键使用主动道具。",38,114,374,28,18)
-	var lines = [[11,"红心回血，金色容器只增加上限"],[8,"雨靴防污，步数耗尽后脱鞋"],[9,"弹簧鞋双脚跳跃，每跳消耗一次耐久"],[5,"闹钟减慢时间，满蓄后可等待"],[6,"吸尘器清理前方扇形区域"],[13,"探测器显示污迹并预测移动路线"],[12,"暂停器让扫地车短暂停下"]]
+	var lines = [[11,"红心回血，金色容器只增加上限"],[8,"雨靴防污，步数耗尽后脱鞋"],[9,"弹簧鞋双脚跳跃，每跳消耗一次耐久"],[5,"闹钟减慢时间，满蓄后可等待"],[6,"吸尘器清理前方扇形区域"],[13,"探测器显示污迹并预测移动路线"],[12,"EMP 让汽车和扫地车短路"]]
 	for i in lines.size():
 		var y = 160+i*45
 		var icon = TextureRect.new()
@@ -290,6 +293,8 @@ func open(page):
 		word(game.end_reason,22,24,394,42,23).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		word("%.2f 米"%game.distance,12,72,414,80,52,Color("ffcd64")).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		word("最佳   %.2f 米"%best,20,152,398,42,20,TEAL).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var tokens = "装扮代币   +%d    共 %d"%[game.movers.earned,game.movers.balance] if game.journal.mode=="human" else "测试局代币   +%d（不保存）"%game.movers.earned
+		word(tokens,20,191,398,32,18,Color("ffcd64")).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		button("再走一次    R",233,restart,true)
 		button("返回主菜单",309,home)
 		card.pivot_offset=card.size*.5

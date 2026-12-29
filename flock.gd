@@ -58,6 +58,13 @@ func start():
 		if j==0:
 			game.sound.cue("bird",-direction,bird)
 		birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
+		game.movers.register(bird,"迁徙鸟",.5,-.175,.175,future.bind(birds.back()),{"automatic":false,"air":true})
+
+func future(t,b):
+	var remaining = maxf(0,1-(age+t)/b.delay)
+	var p = b.node.position
+	p.x = b.offset+direction*(SPEED*(age+t)-b.extra*remaining*remaining)
+	return p
 
 func tick(dt):
 	if not active:
@@ -66,8 +73,7 @@ func tick(dt):
 		start()
 	age += dt
 	for b in birds:
-		var remaining = maxf(0,1-age/b.delay)
-		b.node.position.x = b.offset+direction*(SPEED*age-b.extra*remaining*remaining)
+		b.node.position = future(0,b)
 		for i in [2,3]:
 			b.node.get_child(i).rotation.x = sin(age*14+b.index*.7)*(.65 if i==2 else -.65)
 	for s in strikes:

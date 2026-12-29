@@ -7,7 +7,7 @@ const MINT = Color("25e2bc")
 const GOLD = Color("ffc43d")
 const VIOLET = Color("d6aaff")
 var game
-const ACTIVES = {5:"闹钟",6:"吸尘器",12:"扫地车暂停器",13:"粪便探测器"}
+const ACTIVES = {5:"闹钟",6:"吸尘器",12:"EMP",13:"粪便探测器"}
 var items = {}
 var heart
 
@@ -31,8 +31,9 @@ func setup(root):
 <path stroke="#fff4ad" stroke-width="10" d="M44 59H84M64 39V79"/>
 """)
 	items[12] = svg_icon("""
-<path fill="#fa4924" stroke="#75233b" stroke-width="5" d="M39 5H89L123 39V89L89 123H39L5 89V39Z"/>
-<path fill="white" d="M38 34H55V94H38ZM73 34H90V94H73Z"/>
+<circle cx="64" cy="64" r="59" fill="#194577" stroke="#61ecff" stroke-width="7"/>
+<path d="M36 30Q4 64 36 98M92 30Q124 64 92 98" stroke="#77fdff" stroke-width="8" fill="none"/>
+<path fill="#ffdf51" d="M67 12L34 72H60L50 116L94 52H69L83 12Z"/>
 """)
 	items[7] = svg_icon("""
 <path fill="#ff4d36" stroke="#632d30" stroke-width="6" d="M10 47L27 54L51 40L83 67Q117 69 120 91L109 102H11Z"/>
@@ -177,6 +178,8 @@ func forecast():
 		var center = game.cam.unproject_position(mark[0]+Vector3.UP*.08)
 		if mark[2]:
 			var half = Vector2(0,game.cfg.smear*.777*360/game.cam.size)
+			if mark[3]:
+				half = Vector2(half.y/.777,0)
 			draw_line(center-half,center+half,Color("ac52f690"),6)
 			continue
 		var r = 13 if mark[1] else 4
@@ -189,24 +192,40 @@ func forecast():
 	var gold = Color("ffad25")
 	var cyan = Color("00ced8")
 	var pink = Color("ee4679")
+	for a in game.movers.actors:
+		var lift = Vector3.UP*(.08 if not a.air else 0.0)
+		var p = a.node.position+lift
+		var tint = pink if a.air else MINT
+		for i in 3:
+			var q = game.movers.future(a,i+1)+lift
+			forecast_line(p,q,tint)
+			p = q
+	var car = game.car
+	if car.node:
+		notices.append(["汽车  迎面","短路中" if game.stop_left>0 else "行驶中",MINT])
+	elif car.next_at-d<=range_m:
+		notices.append(["汽车  迎面","%.1f 米"%maxf(0,car.next_at-d),MINT])
+		forecast_line(Vector3(0,.1,-car.next_at-5),Vector3(0,.1,-car.next_at),MINT)
 	if w.actor or w.crossing-w.lead()-d<=range_m:
 		var side = "左 → 右" if w.direction>0 else "右 → 左"
 		notices.append(["行人  "+side,"横穿中" if w.actor else "%.1f 米"%maxf(0,w.crossing-w.lead()-d),gold])
 		var offset = game.width_at(w.crossing)*.5*w.direction
-		forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
+		if not w.actor:
+			forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
 	var b = game.traffic
 	var road = -b.bike.position.z if b.bike else b.next_crossing
 	if b.bike or road-b.lead()-d<=range_m:
 		var dir = b.direction if b.bike else -b.direction
 		var edge = game.width_at(road)*.5*dir
-		forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
+		if not b.bike:
+			forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
 		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-b.lead()-d)
-		notices.append(["车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
+		notices.append(["自行车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
 	if game.dog or game.next_dog-d<=range_m:
 		var p = game.dog.position if game.dog else Vector3(game.dog_x,0,-game.next_dog-6)
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
 		notices.append(["狗  "+where+"迎面","已出现" if game.dog else "%.1f 米"%maxf(0,game.next_dog-d),cyan])
-		for i in 6:
+		for i in range(0 if game.dog else 6):
 			var a = game.keep_inside(p+Vector3.BACK*i)
 			var end_point = game.keep_inside(a+Vector3.BACK)
 			if -a.z<d-.6:
@@ -228,8 +247,6 @@ func forecast():
 		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.clock)
 		notices.append(["单鸟  已锁定","%.1f 秒"%eta,pink])
 		time_label(game.cam.unproject_position(game.warning.position),eta)
-		var p = game.warning.position
-		forecast_line(p+Vector3.LEFT*2.2,p,pink)
 	elif flock.next_at<=game.next_attack and flock.next_at-d<=range_m:
 		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),"%.1f 米"%maxf(0,flock.next_at-d),pink])
 		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
@@ -264,11 +281,13 @@ func draw_scan():
 		if center.y< -50 or center.y>730:
 			continue
 		var radius = patch.size*Vector2(1,.777)*360.0/cam.size
-		if not patch.round and is_equal_approx(patch.size.x,game.ground.WHEEL_STEP):
-			var half = Vector2(0,radius.y)
-			draw_line(center-half,center+half,Color("ff573e75"),radius.x*2+1)
+		if not patch.round and is_equal_approx(minf(patch.size.x,patch.size.y),game.ground.WHEEL_STEP):
+			var vertical = patch.size.x>patch.size.y
+			var half = Vector2(radius.x,0) if vertical else Vector2(0,radius.y)
+			var along = Vector2(0,radius.y) if vertical else Vector2(radius.x,0)
+			draw_line(center-half,center+half,Color("ff573e75"),along.length()*2)
 			for edge in [half,-half]:
-				draw_line(center+edge-Vector2(radius.x,0),center+edge+Vector2(radius.x,0),Color("ff592e"),3)
+				draw_line(center+edge-along,center+edge+along,Color("ff592e"),3)
 			continue
 		var outline = PackedVector2Array()
 		if patch.round:
@@ -398,6 +417,9 @@ func _draw():
 	equipment()
 	var msg = game.feedback if game.feedback_time>0 else ""
 	var alert = game.flock.active and game.flock.wave<3
+	if game.movers.earned>0:
+		box(26,192,122,32,INK,16)
+		words("本局  %d 币"%game.movers.earned,26,214,16,Color("ffcd64"),122)
 	if alert:
 		msg = "迁徙鸟群   %d / 3"%(game.flock.wave+1)
 	elif game.bird:

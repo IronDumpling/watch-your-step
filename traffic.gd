@@ -6,7 +6,6 @@ var bike
 var direction = 1
 var wheels = []
 var dirty = false
-var claimed = false
 var marker
 var tires = []
 var next_sample
@@ -34,7 +33,6 @@ func lead():
 func build(row):
 	half_width = game.width_at(-row.position.z)*.5
 	dirty = false
-	claimed = false
 	direction = -direction
 	wheels.clear()
 	tires.clear()
@@ -48,6 +46,7 @@ func build(row):
 	if direction<0:
 		bike.rotation.y = PI
 	marker = game.part(bike,Vector3.UP*.09,Vector3(game.cfg.bike_radius*2,.26,game.cfg.bike_radius*2),game.GOLD,3)
+	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,1.82,future,{"automatic":false,"marker":marker,"custom_contacts":true})
 	var rear = Vector3(-.55,.33,0)
 	var front = Vector3(.55,.33,0)
 	var seat = Vector3(-.22,.9,0)
@@ -107,21 +106,15 @@ func roll():
 		for i in [1,0]:
 			var x = (center+wheels[i].position.x)*direction
 			if absf(x)<=half_width:
-				game.ground.touch(tires[i],Vector3(x,0,bike.position.z))
+				game.movers.touch(tires[i],Vector3(x,0,bike.position.z))
 				if tires[i].amount>0:
 					dirty = true
 		next_sample += step
 
-func hit(p,after=0.0):
-	if not bike or claimed:
-		return false
-	var center = bike.position
-	center.x = direction*(travel_x+game.cfg.bike_speed*after)
-	return center.distance_to(p)<=game.cfg.bike_radius
-
-func claim():
-	claimed = true
-	marker.hide()
+func future(t):
+	var p = bike.position
+	p.x = direction*game.crossing_x(travel_x+t*game.cfg.bike_speed,half_width+1.7,RUN_IN,edge)
+	return p
 
 func tick(dt):
 	if not bike:
@@ -138,7 +131,7 @@ func tick(dt):
 		edge = maxf(edge,game.side_edge())
 	var previous = bike.position.x
 	travel_x += dt*game.cfg.bike_speed
-	bike.position.x = direction*game.crossing_x(travel_x,half_width+1.7,RUN_IN,edge)
+	bike.position = future(0)
 	animate(absf(bike.position.x-previous)/game.cfg.bike_speed)
 	if not rang_near and travel_x>=-half_width:
 		rang_near = true
@@ -146,5 +139,6 @@ func tick(dt):
 			game.sound.cue("bell",-direction,bike)
 	roll()
 	if travel_x>=half_width+1.7+RUN_IN and bike.position.x*direction>=game.side_edge():
+		game.movers.remove(bike)
 		bike.queue_free()
 		bike = null

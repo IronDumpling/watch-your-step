@@ -23,6 +23,8 @@ func sample(t,p,carrier=null):
 		contacts.append([t,Vector3(p.x,0,p.z),carrier])
 
 func crossing(g):
+	if g.car.node:
+		g.car.roll(self)
 	var w = g.walker
 	if w.actor:
 		var i = w.step_index
@@ -107,6 +109,6 @@ func update(g,delta):
 				continue
 		state[1]=-1
 		if state[0]>0 and absf(p.x)<=g.width_at(-p.z)*.5:
-			marks.append([p,false,is_equal_approx(c.size.x,g.ground.WHEEL_STEP)])
+			marks.append([p,false,is_equal_approx(c.size.x,g.ground.WHEEL_STEP) or is_equal_approx(c.size.y,g.ground.WHEEL_STEP),c.size.y<c.size.x])
 			state[0]=maxi(0,state[0]-c.loss)
 	contacts.clear()

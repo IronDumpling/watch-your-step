@@ -39,7 +39,7 @@ func pool(cfg,d):
 		kinds.append(5)
 	if d>=cfg.scan_unlock:
 		kinds.append(13)
-	if cfg.sweeper_on and d>=maxf(cfg.stop_unlock,cfg.sweeper_start):
+	if d>=cfg.stop_unlock and (d>=cfg.car_start or (cfg.sweeper_on and d>=cfg.sweeper_start)):
 		kinds.append(12)
 	return kinds
 

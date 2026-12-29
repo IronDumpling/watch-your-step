@@ -30,6 +30,8 @@ var distance = 0.0
 var panel = preload("res://tuning.gd").new()
 var cfg
 var sweeper = preload("res://sweeper.gd").new()
+var movers = preload("res://movers.gd").new()
+var car = preload("res://car.gd").new()
 var traffic = preload("res://traffic.gd").new()
 var health = preload("res://health.gd").new()
 var stride = preload("res://stride.gd").new()
@@ -217,6 +219,11 @@ func _ready():
 	dogs.seed = journal.run_seed+2
 	bonus_pool.rng.seed = journal.run_seed+3
 	ground.setup(self)
+	movers.setup(self)
+	car.setup(self)
+	movers.add_controller(car,true)
+	movers.add_controller(traffic)
+	movers.add_controller(walker)
 	traffic.setup(self)
 	flock.setup(self)
 	sweeper.game = self
@@ -348,7 +355,7 @@ func spawn_item(row,x,k):
 	elif k==3:
 		heart_pickup(n)
 	else:
-		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:GOLD,12:"ff6539",13:"00c887"}.get(k,GOLD))
+		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:GOLD,12:"38cfff",13:"00c887"}.get(k,GOLD))
 		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
 		var sprite = Sprite3D.new()
 		n.add_child(sprite)
@@ -430,7 +437,8 @@ func update_marker():
 	var tint = MINT
 	var duration = cfg.jump_time if shoes.kind==9 else cfg.swing
 	var until_land = duration*(1.0-maxf(swing,0))
-	if traffic.hit(target,until_land) or on_dog(target):
+	until_land -= minf(until_land,slow_left)*(1-cfg.slow)
+	if movers.landing(target,until_land):
 		tint = GOLD
 	elif scan_left>0 and dirty_landing():
 		tint = RED
@@ -540,7 +548,7 @@ func reward(k):
 	elif k in shoes.TYPES:
 		feedback = shoes.equip(k)
 		if k==9:
-			jump_center = target
+			jump_center = Vector3(body.position.x,0,body.position.z)
 			gathering = .19
 	else:
 		held = k
@@ -562,7 +570,9 @@ func activate():
 		feedback = "橙红是现有污物，紫色是预测"
 	elif held==12:
 		stop_left = cfg.stop_seconds
-		feedback = "扫地车暂停"
+		feedback = "EMP · 电子设备短路"
+		radar.reset()
+		blink("42bfff")
 	elif held==VACUUM:
 		vacuum_left = cfg.vac_seconds
 		sweep()
@@ -577,16 +587,12 @@ func in_fan(p):
 func sweep():
 	ground.clean(in_fan)
 
-func on_dog(p):
-	return dog != null and dog.position.distance_to(p)<=cfg.precision
-
 func land():
-	var bike_hit = traffic.hit(target)
-	var dog_hit = on_dog(target)
+	var raised = movers.landing(target,0,true)
 	var dirty = dirty_landing()
 	if shoes.kind==9:
 		jump_center = target
-	if dirty and not bike_hit and not dog_hit:
+	if dirty and not raised:
 		sound.play("splat")
 	else:
 		sound.play("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step"))
@@ -595,28 +601,17 @@ func land():
 	journal.total_stride += traveled
 	distance = -target.z
 	record("land","%.5f %.5f"%[target.x,traveled])
-	shoes.land(side,target,bike_hit or dog_hit)
+	shoes.land(side,target,raised)
 	swing = -1
 	side = 1-side
 	if dead:
 		return
 	var hit = contact(target)
-	if bike_hit or dog_hit:
-		var prize = health.resolve(bonus_pool.reward(cfg,distance),distance,cfg)
-		if prize>=0:
-			reward(prize)
-		else:
-			feedback = "尚未解锁道具"
-		if bike_hit:
-			traffic.claim()
-			feedback = "踩中自行车！ "+feedback
-		else:
-			retire_dog()
-			feedback = "踩中狗狗！ "+feedback
-	elif not dirty and hit:
+	if not raised and not dirty and hit:
 		reward(hit.get_meta("kind"))
 		objects.erase(hit)
 		hit.queue_free()
+	movers.payout()
 	grow()
 	aim.visible = not dead
 
@@ -671,6 +666,10 @@ func crossing_x(x,inner,span,edge):
 	return x+signf(x)*maxf(0,edge-inner-span)*t*t
 
 func depart(node,velocity,phase,legs=[]):
+	if legs.is_empty():
+		movers.depart(node,velocity)
+	else:
+		movers.remove(node)
 	departing.append({"node":node,"v":velocity,"legs":legs,"phase":phase})
 
 func exits(dt):
@@ -686,12 +685,18 @@ func exits(dt):
 				entry.legs[j].stain.rotation.x = sin(entry.phase)*(.6 if j in [0,3] else -.6)
 		var below = cam.unproject_position(n.position+Vector3.UP*1.4).y>get_viewport().get_visible_rect().size.y
 		if absf(n.position.x)>side_edge() or below:
+			movers.remove(n)
 			n.queue_free()
 			departing.remove_at(i)
 
 func flap(node,phase):
 	for i in [2,3]:
 		node.get_child(i).rotation.x = sin(phase)*.59*(1 if i==2 else -1)
+
+func bird_future(t):
+	var p = bird.position
+	p.x = bird_start_x+(clock+t)*(warning.position.x-bird_start_x)/cfg.flight
+	return p
 
 func aerial(dt):
 	flock.tick(dt)
@@ -701,6 +706,7 @@ func aerial(dt):
 		clock = 0
 		bird_start_x = -side_edge()
 		bird = group(self,Vector3(bird_start_x,3,body.position.z))
+		movers.register(bird,"飞鸟",.53,-.22,.22,bird_future,{"automatic":false,"air":true})
 		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
@@ -714,7 +720,7 @@ func aerial(dt):
 		return
 	clock += dt
 	var speed = (warning.position.x-bird_start_x)/cfg.flight
-	bird.position.x = bird_start_x+clock*speed
+	bird.position = bird_future(0)
 	flap(bird,clock*16)
 	if clock>=cfg.flight:
 		drop.show()
@@ -749,10 +755,22 @@ func dog_contacts(old_pos):
 		var center = old_pos.lerp(dog.position,dog_stride/maxf(.00001,travel))
 		for i in [[0,3],[1,2]][dog_pair]:
 			var foot = paws[i]
-			ground.touch(foot,center+foot.stain.position)
+			movers.touch(foot,center+foot.stain.position)
 		dog_pair = 1-dog_pair
 		dog_stride += .35
 	dog_stride -= travel
+
+func dog_future(t):
+	var p = dog.position
+	if dog_entry>0:
+		var left = maxf(0,dog_entry-t)
+		var extra = -next_dog-6-DOG_ENTRY*cfg.speed-dog_start_z
+		p.z = -next_dog-6-left*cfg.speed-extra*pow(left/DOG_ENTRY,2)
+		t = maxf(0,t-dog_entry)
+	p.z += t*cfg.speed
+	var limit = road_limit(-p.z)
+	p.x = clampf(p.x,-limit,limit)
+	return p
 
 func run_dog(dt):
 	if not dog and distance>=next_dog:
@@ -778,6 +796,7 @@ func run_dog(dt):
 				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
 				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
 		dog_ring = part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
+		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"automatic":false,"marker":dog_ring,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)
@@ -794,9 +813,7 @@ func run_dog(dt):
 			dog_called = true
 			sound.cue("dog",dog.position.x/maxf(.5,road_limit(-dog.position.z)),dog)
 		var old_pos = dog.position
-		dog.position.z += dt*cfg.speed
-		var lane_limit = road_limit(-dog.position.z)
-		dog.position.x = clampf(dog.position.x,-lane_limit,lane_limit)
+		dog.position = dog_future(dt)
 		dog_contacts(old_pos)
 		for i in 4:
 			var phase = TAU*(dog_stride/.7)+PI*(dog_pair+(1 if i in [1,2] else 0))
@@ -826,6 +843,15 @@ func _process(delta):
 	if dead:
 		journal.close_run(self,end_reason)
 
+func jump_height(t):
+	return 4.0*t*(1.0-t)*.93
+
+func resolve_movers(dt):
+	aerial(dt)
+	if not dead:
+		movers.collide()
+		movers.payout()
+
 func advance(delta):
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
@@ -833,18 +859,18 @@ func advance(delta):
 	var dt = delta-slow_dt*(1.0-cfg.slow)
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
 	stride.advance(charge_dt)
+	movers.begin_frame()
+	movers.advance_clock(delta,dt)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep()
 	exits(dt)
-	traffic.tick(dt)
-	walker.tick(dt)
 	run_dog(dt)
 	if swing>=0:
 		var jump = shoes.kind==9
 		swing = minf(1,swing+delta/(cfg.jump_time if jump else cfg.swing))
 		if jump:
-			var height = 4.0*swing*(1.0-swing)*.93
+			var height = jump_height(swing)
 			for i in 2:
 				var center = jump_starts[i].lerp(jump_foot(target,i),swing)
 				feet[i].position = center+Vector3.UP*height
@@ -855,6 +881,9 @@ func advance(delta):
 			sweep()
 		if jump:
 			update_marker()
+		resolve_movers(dt)
+		if dead:
+			return
 		if swing>=1:
 			if not jump:
 				feet[side].position = target
@@ -867,21 +896,19 @@ func advance(delta):
 			gathering = maxf(0,gathering-delta)
 		var force_step = stride.tick(self,charge_dt)
 		pose(0)
+		resolve_movers(dt)
+		if dead:
+			return
 		if vacuum_left>0:
 			sweep()
 		preview()
 		if force_step:
 			step()
+	if vacuum_left>0:
+		sweep()
+		vacuum_left = maxf(0,vacuum_left-delta)
 	if not dead:
-		aerial(dt)
-		if vacuum_left>0:
-			sweep()
-			vacuum_left = maxf(0,vacuum_left-delta)
-	if not dead:
-		var frozen = minf(delta,stop_left)
-		stop_left -= frozen
-		var free_dt = delta-frozen
-		sweeper.tick(free_dt-maxf(0,slow_dt-frozen)*(1.0-cfg.slow))
+		sweeper.tick(movers.electric_dt)
 	if scan_left>0 and not dead:
 		radar.update(self,delta)
 	sound.track_sources()

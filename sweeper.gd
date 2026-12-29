@@ -7,6 +7,7 @@ var tires = []
 var warning
 var arms = []
 var tips = []
+var barrier
 var stripe
 var speed = 0.0
 var span = 0.0
@@ -54,6 +55,14 @@ func build():
 	block(warning,0,0,0,.39,.14,.22,"eb4515")
 	block(warning,0,.032,0,.13,.13,.24,"fff580")
 	block(vehicle,0,.25,.34,1.65,.18,.23,INK)
+	barrier = game.group(vehicle,Vector3(0,1.64,.58))
+	for side in [-1,1]:
+		block(barrier,side*.46,.82,0,.035,1.64,.1,INK)
+	for i in 4:
+		var y = .19+i*.42
+		block(barrier,0,y,0,1,.2,.11,CAB)
+		for j in 8:
+			block(barrier,(j-3.5)*.118,y,.06,.046,.19,.024,INK).rotation.z = -.32
 	stripe = block(vehicle,0,.034,0,1,.034,.065,"ff5028")
 	for side in [-1,1]:
 		var arm = game.group(vehicle,Vector3.ZERO)
@@ -97,6 +106,7 @@ func animate(dt):
 	if front<cfg.narrow_start-.5:
 		extension = smoothstep(0,maxf(.001,travel(cfg.fold_seconds)),cfg.narrow_start-.5-front)
 	span = lerpf(narrow,cfg.width,extension)
+	barrier.scale = Vector3(span,lerpf(.035,1.0,1-smoothstep(.45,3.2,gap)),1)
 	stripe.scale.x = game.width_at(front)
 	for i in 2:
 		var side = i*2-1
