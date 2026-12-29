@@ -187,6 +187,15 @@ func forecast_line(a,b,color):
 			draw_line(tip,tip-axis.rotated(i*.55)*14,color,4,true)
 
 func forecast():
+	for mark in game.radar.marks:
+		var center = game.cam.unproject_position(mark[0]+Vector3.UP*.08)
+		if mark[2]:
+			var half = Vector2(0,game.cfg.smear*.777*360/game.cam.size)
+			draw_line(center-half,center+half,Color("ac52f690"),6)
+			continue
+		var r = 13 if mark[1] else 4
+		draw_circle(center,r+1.5,Color("37135a"),false,3,true)
+		draw_circle(center,r,Color("e7a4ff"),false,2,true)
 	var range_m = game.cfg.scan_ahead
 	var w = game.walker
 	var notices = []
@@ -196,45 +205,66 @@ func forecast():
 	var pink = Color("ee4679")
 	if w.actor or w.crossing-w.LEAD-d<=range_m:
 		var side = "左 → 右" if w.direction>0 else "右 → 左"
-		notices.append(["行人  "+side,w.crossing-d,gold])
+		notices.append(["行人  "+side,"横穿中" if w.actor else "%.1f 米"%maxf(0,w.crossing-w.LEAD-d),gold])
 		var offset = game.width_at(w.crossing)*.5*w.direction
 		forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
+	var b = game.traffic
+	var road = -b.bike.position.z if b.bike else b.next_crossing
+	if b.bike or road-game.cfg.bike_lead-d<=range_m:
+		var dir = b.direction if b.bike else -b.direction
+		var edge = game.width_at(road)*.5*dir
+		forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
+		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-game.cfg.bike_lead-d)
+		notices.append(["车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
 	if game.dog or game.next_dog-d<=range_m:
 		var p = game.dog.position if game.dog else Vector3(game.dog_x,0,-game.next_dog-6)
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
-		notices.append(["狗  "+where+"迎面",-p.z-d,cyan])
+		notices.append(["狗  "+where+"迎面","已出现" if game.dog else "%.1f 米"%maxf(0,game.next_dog-d),cyan])
 		for i in 6:
 			var a = game.keep_inside(p+Vector3.BACK*i)
-			var b = game.keep_inside(a+Vector3.BACK)
+			var end_point = game.keep_inside(a+Vector3.BACK)
 			if -a.z<d-.6:
 				break
-			forecast_line(a,b,cyan)
+			forecast_line(a,end_point,cyan)
 	var flock = game.flock
 	if flock.active:
-		notices.append(["鸟群  投放中",0,pink])
+		var soon = INF
 		for s in flock.strikes:
 			if not s.done:
-				draw_circle(game.cam.unproject_position(s.p),10,pink,false,3)
+				var eta = game.radar.seconds(game,s.time+game.cfg.fall-flock.age)
+				soon = minf(soon,eta)
+				var point = game.cam.unproject_position(s.p)
+				draw_circle(point,10,pink,false,3)
+				time_label(point,eta)
+		if soon<INF:
+			notices.append(["鸟群  下次落地","%.1f 秒"%soon,pink])
 	elif game.bird:
-		notices.append(["单鸟  已锁定",0,pink])
+		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.clock)
+		notices.append(["单鸟  已锁定","%.1f 秒"%eta,pink])
+		time_label(game.cam.unproject_position(game.warning.position),eta)
 		var p = game.warning.position
 		forecast_line(p+Vector3.LEFT*2.2,p,pink)
 	elif flock.next_at<=game.next_attack and flock.next_at-d<=range_m:
-		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),flock.next_at-d,pink])
+		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),"%.1f 米"%maxf(0,flock.next_at-d),pink])
 		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
 	elif game.next_attack-d<=range_m:
-		notices.append(["单鸟  左 → 右",game.next_attack-d,pink])
+		notices.append(["单鸟  左 → 右","%.1f 米"%maxf(0,game.next_attack-d),pink])
 		forecast_line(Vector3(-2,0,-game.next_attack),Vector3(2,0,-game.next_attack),pink)
-	var y = 298
-	box(994,y,266,55+maxi(1,notices.size())*33,INK)
-	words("动态探测   /   前方 %.0f 米"%range_m,1010,y+30,17,MINT)
+	var y = 286
+	box(994,y,266,75+maxi(1,notices.size())*28,INK)
+	words("距触发点   /   前方 %.0f 米"%range_m,1010,y+30,17,MINT)
+	words("橙红 现有污物    紫色 预计污染",1010,y+53,15,VIOLET)
 	if notices.is_empty():
-		words("暂未发现移动目标",1010,y+64,16,MUTED)
+		words("暂未发现移动目标",1010,y+80,16,MUTED)
 	for i in notices.size():
 		var item=notices[i]
-		var line=y+64+i*33
+		var line=y+80+i*28
 		words(item[0],1010,line,16,item[2])
-		words("%.1f 米"%item[1] if item[1]>.05 else "附近",1173,line,16,WHITE,74)
+		words(item[1],1173,line,16,WHITE,74)
+
+func time_label(point,eta):
+	box(point.x-28,point.y-43,56,23,INK,8)
+	words("%.1fs"%maxf(0,eta),point.x-28,point.y-26,14,WHITE,56)
 
 func draw_scan():
 	if game.scan_left<=0:
@@ -248,6 +278,12 @@ func draw_scan():
 		if center.y< -50 or center.y>730:
 			continue
 		var radius = patch.size*Vector2(1,.777)*360.0/cam.size
+		if not patch.round and is_equal_approx(patch.size.x,game.ground.WHEEL_STEP):
+			var half = Vector2(0,radius.y)
+			draw_line(center-half,center+half,Color("ff573e75"),radius.x*2+1)
+			for edge in [half,-half]:
+				draw_line(center+edge-Vector2(radius.x,0),center+edge+Vector2(radius.x,0),Color("ff592e"),3)
+			continue
 		var outline = PackedVector2Array()
 		if patch.round:
 			for i in 32:
@@ -275,7 +311,7 @@ func _draw():
 	words("控制落脚方向",112,53)
 	words("空格",39,81,18,MINT)
 	words("按住蓄力，松开起跳" if game.shoes.kind==9 else "按住蓄力，松开迈步",112,81)
-	var hint = "开局自动蓄力，满蓄出发" if game.cfg.start_auto==0 else "%d 米后自动蓄力，满蓄出脚"%game.cfg.start_auto
+	var hint = "手动蓄力，满蓄后自动出脚"
 	words(hint,39,109,16,MUTED)
 	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
 	icon(52,144,21)
@@ -288,7 +324,7 @@ func _draw():
 	words("闹钟       减速免强制",77,208,16,VIOLET)
 	words("吸尘器   清理前方粪便",77,238,16,MINT)
 	draw_texture_rect(items[13],Rect2(37,247,29,29),false)
-	words("探测器   污物与来向预警",77,268,16,MINT)
+	words("探测器   显影污迹，预判落点",77,268,16,MINT)
 	words("左键使用主动道具，Esc 暂停",39,298,15,MUTED)
 	box(1030,20,52,48,INK)
 	box(1048,34,5,20,WHITE,2)
@@ -351,29 +387,26 @@ func _draw():
 	if shoe.bonus()>0:
 		draw_line(Vector2(x+base,631),Vector2(x+base,651),WHITE,2)
 	words(("跳距 %.2f / %.2f 米" if shoe.kind==9 else "步幅 %.2f / %.2f 米")%[stride,game.reach()],371,683,16)
-	var state = "按住空格起步" if game.distance==0 else "自由迈步"
+	var state = "按住空格蓄力"
 	if game.swing>=0:
 		state = "腾空中" if shoe.kind==9 else "迈步中"
-	elif game.slow_left>0:
-		state = "自由选时" if game.charge<0 else ("轻按出脚" if game.auto_charge else "松手出脚")
 	elif game.charge>=0:
-		state = "满蓄" if game.charge>=1 else ("自动蓄力中" if game.auto_charge else ("松开空格起跳" if shoe.kind==9 else "松开空格迈步"))
-	elif game.wait_limit()>=0:
-		var left = maxf(0,game.wait_limit()-game.idle)
-		state = "%.1f 秒后蓄力"%left
+		state = "松手起跳" if shoe.kind==9 else "松手迈步"
+		if game.charge>=1 and game.slow_left<=0:
+			state = "满蓄即将出脚"
 	words(state,590,683,16,MUTED,130)
 	var effects = ""
 	if game.slow_left>0:
-		effects += "免强制 %.1fs"%game.slow_left
+		effects += "满蓄可停 %.1fs"%game.slow_left
 	words(effects,721,683,16,VIOLET if game.slow_left>0 else GOLD,200)
 	var msg = game.feedback if game.feedback_time>0 else ""
 
 	if game.dog and msg=="":
 		msg = "踩中狗脚下的金圈可获得道具"
-	if game.traffic.bike and msg=="" and not game.traffic.claimed:
-		msg = "落点变金时出脚，踩车拿道具"
-	elif game.scan_left>0 and game.traffic.bike and game.traffic.dirty and msg=="":
+	if game.scan_left>0 and game.traffic.bike and game.traffic.dirty and msg=="":
 		msg = "跨过沾粪的车辙！"
+	elif game.traffic.bike and msg=="" and not game.traffic.claimed:
+		msg = "落点变金时出脚，踩车拿道具"
 	elif msg=="" and game.width_at(game.distance+2)<cfg.width:
 		msg = "橙色路沿处收窄，注意落脚"
 	if game.flock.active and game.flock.wave<3:

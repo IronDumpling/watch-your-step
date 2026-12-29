@@ -13,6 +13,8 @@ class Carrier:
 
 var game
 var patches = []
+var carriers = []
+var revealed = false
 const COLORS = [Color("81442c"),Color("513128"),Color("fffefa")]
 const WHEEL_STEP = .1
 
@@ -27,11 +29,14 @@ func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
 	c.stain = stain
 	if stain:
 		c.clean_material = stain.material_override
+		carriers.append(weakref(c))
 	return c
 
 func register(node, amount, size, reason, tint, round_shape = false):
 	var patch = {"node":node, "amount":amount, "initial":amount, "size":size, "reason":reason,
 		"tint":tint, "round":round_shape, "height":node.scale.y}
+	if not round_shape:
+		node.visible = revealed
 	patches.append(patch)
 	return patch
 
@@ -40,6 +45,7 @@ func pile(node, kind):
 	return register(node,int(game.cfg.pile_mass),Vector2.ONE,reasons[kind],COLORS[kind],true)
 
 func prune():
+	carriers = carriers.filter(func(ref):return ref.get_ref()!=null)
 	patches = patches.filter(func(p): return is_instance_valid(p.node) and not p.node.get_parent().is_queued_for_deletion())
 
 func remove(patch):
@@ -61,9 +67,19 @@ func at(pos):
 			return patch
 	return null
 
+func reveal(active):
+	revealed = active
+	for patch in patches:
+		if not patch.round and is_instance_valid(patch.node):
+			patch.node.visible = active
+	for ref in carriers:
+		var c = ref.get_ref()
+		if c:
+			refresh(c)
+
 func refresh(c):
 	if is_instance_valid(c.stain):
-		c.stain.material_override = game.paint(c.tint.to_html(false)) if c.amount>0 else c.clean_material
+		c.stain.material_override = game.paint(c.tint.to_html(false)) if revealed and c.amount>0 else c.clean_material
 
 func touch(c, pos):
 	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.

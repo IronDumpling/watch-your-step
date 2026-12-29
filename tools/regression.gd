@@ -82,13 +82,19 @@ func run():
 	g._process(.6)
 	assert(g.charge<0)
 	g.slow_left=0
-	g._process(.51)
-	assert(g.auto_charge and g.charge>=0)
+	for wait in [.499,.5,.501,3.0]:
+		g._process(wait)
+		assert(g.charge<0 and g.swing<0)
+		key(g,true)
+		assert(g.charge==0 and g.swing<0)
+		key(g,false)
+		g._process(.51)
+	assert(g.charge<0 and g.swing<0)
 	key(g,true)
 	key(g,false)
 	assert(g.swing==0)
 	g.free()
-	print("PASS hp, boots, fatal, restart, double tap, jump, pause, clock, auto")
+	print("PASS hp, boots, fatal, restart, double tap, jump, pause, clock, manual")
 	g = game(103)
 	g.sound.muted = true
 	# Synthetic fixtures do not enter the normal replay set.
@@ -99,11 +105,10 @@ func run():
 			g.swing = -1
 			g.charge = 1
 			g.elapsed = g.cfg.time+g.cfg.delay-0.0001
-			g.auto_charge = true
+			g.stride.held = true
 			g.slow_left = 0
 			item(g,k)
-			assert(g.stride.tick(g,1.0/fps,1.0/fps)==(k!=5))
-			key(g,true)
+			assert(g.stride.tick(g,1.0/fps)==(k!=5))
 			key(g,false)
 			assert(g.swing==0 and g.stride.queue.is_empty())
 			key(g,true)
@@ -121,7 +126,6 @@ func run():
 				g.stride = Stride.new()
 				g.swing = 0
 				g.charge = -1
-				g.auto_charge = false
 				g.slow_left = 0
 				g.journal.pending.clear()
 				g.journal.angles.clear()
@@ -155,9 +159,16 @@ func run():
 	# A complete game without fixture mutations, suitable for external replay.
 	g = game(407)
 	g.sound.muted = true
+	var rest = 0
 	for i in 12000:
 		if i<100 and i%48 in [1,36]:
 			key(g,i%48==1)
+		elif i>=100 and g.swing<0 and g.charge<0 and not g.held:
+			# Repeated new presses after forced launches without an intervening release.
+			rest += 1
+			if rest==31:
+				key(g,true)
+				rest = 0
 		if g.held:
 			g.activate()
 			key(g,true)

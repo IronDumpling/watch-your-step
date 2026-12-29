@@ -50,9 +50,7 @@ var walker = preload("res://pedestrian.gd").new()
 var next_dog
 var trail_z
 
-var idle = 0.0
 var last_charge = 0.0
-var auto_charge = false
 var feedback = ""
 var feedback_time = 0.0
 const PURPLE = "a460ff"
@@ -69,7 +67,17 @@ var next_attack = 18.0
 var menu = preload("res://menu.gd").new()
 var sound = preload("res://sound.gd").new()
 var end_reason = ""
-var scan_left = 0.0
+var radar = preload("res://radar.gd").new()
+var scan_left = 0.0:
+	set(value):
+		var toggle = (scan_left>0)!=(value>0)
+		scan_left = value
+		if toggle:
+			ground.reveal(value>0)
+			radar.reset()
+			if aim.visible and ring:
+				update_marker()
+			hud.queue_redraw()
 
 var font = SystemFont.new()
 var mats = {}
@@ -409,17 +417,6 @@ func update_marker():
 		mats["ring"+tint] = marker
 	ring.material_override = mats["ring"+tint]
 
-func wait_limit():
-	if distance<cfg.start_auto:
-		return -1.0
-	if distance<30:
-		return cfg.wait1
-	if distance<60:
-		return cfg.wait2
-	if distance<100:
-		return cfg.wait3
-	return cfg.wait4
-
 func _input(e):
 	if journal.replay or menu.moving:
 		return
@@ -539,7 +536,7 @@ func activate():
 		feedback = "时间缓行 · 自选出脚时机"
 	elif held==13:
 		scan_left = cfg.scan_time
-		feedback = "探测开启 · 留意右侧预警"
+		feedback = "橙红是现有污物，紫色是预测"
 	elif held==12:
 		stop_left = cfg.stop_seconds
 		feedback = "扫地车暂停"
@@ -580,7 +577,6 @@ func land():
 	side = 1-side
 	if dead:
 		return
-	idle = 0.0
 	var hit = contact(target)
 	if bike_hit or dog_hit:
 		var prize = health.resolve(bonus_pool.reward(cfg,distance),distance,cfg)
@@ -794,7 +790,7 @@ func advance(delta):
 			for i in 2:
 				feet[i].position = feet[i].position.lerp(jump_foot(jump_center,i),minf(1,delta/gathering))
 			gathering = maxf(0,gathering-delta)
-		var force_step = stride.tick(self,charge_dt,delta-slow_dt)
+		var force_step = stride.tick(self,charge_dt)
 		pose(0)
 		if vacuum_left>0:
 			sweep()
@@ -811,4 +807,6 @@ func advance(delta):
 		stop_left -= frozen
 		var free_dt = delta-frozen
 		sweeper.tick(free_dt-maxf(0,slow_dt-frozen)*(1.0-cfg.slow))
+	if scan_left>0 and not dead:
+		radar.update(self,delta)
 	hud.queue_redraw()

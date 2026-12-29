@@ -1,6 +1,6 @@
 extends RefCounted
 
-const VERSION = "phase1.1"
+const VERSION = "manual.1"
 const ROOT = "user://runs/"
 var run_seed = randi()
 var id = ""
@@ -66,7 +66,7 @@ func event(g,kind,value):
 	if stats.has(kind):
 		stats[kind]+=1
 	var row = [frame,kind,str(value),snappedf(g.distance,.0001),g.health.hp,g.health.capacity]
-	if kind in ["press","release","input","step","land","consume","auto","use"]:
+	if kind in ["press","release","input","step","land","consume","use"]:
 		recent.append("%6.3f  %s %s"%[time,kind,str(value)])
 		if recent.size()>6:
 			recent.pop_front()
@@ -82,6 +82,8 @@ func command(action):
 		pending.append(action)
 
 func tick(delta):
+	if done:
+		return
 	if tape:
 		tape.store_var(["frame",delta,pending,angles])
 		if frame%120==0:
