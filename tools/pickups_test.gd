@@ -1,0 +1,74 @@
+extends SceneTree
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	if "--simulation" not in OS.get_cmdline_user_args():
+		quit(1)
+		return
+	set_meta("play_now",true)
+	var g = load("res://Main.tscn").instantiate()
+	g.journal.run_seed = 407
+	root.add_child(g)
+	g.set_process(false)
+	g.journal.close_run(g,"fixture")
+	g.sound.muted = true
+	g.pose(0)
+	var h = g.hud
+	var m = g.movers
+	m.balance = 28
+	g.cfg.heart_chance = 0
+	g.ground.clean(func(_p):return true)
+	for item in g.objects:
+		item.hide()
+	g.traffic.next_crossing = 1
+	g.traffic.tick(0)
+	g.traffic.travel_x = 0
+	g.traffic.tick(0)
+	g.target = g.traffic.bike.position
+	g.feet[g.side].position = g.target
+	g.aim.hide()
+	g.land()
+	g.aim.hide()
+	assert(g.held==6 and m.wallet_total()==29 and h.visible_balance()==28)
+	assert(h.pickups.size()==2 and h.pickups[0].origin==h.pickups[1].origin)
+	assert(h.pickups[0].dest==h.wallet_center() and h.pickups[1].dest==h.ACTIVE_SLOT)
+	var render = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
+	for i in 26:
+		if i>0:
+			m.fx.fly(.04)
+			h.advance_ui(.04)
+		assert(h.visible_balance()==(28 if i<14 else 29))
+		if render:
+			h.queue_redraw()
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("user://pickup%02d.png"%i)
+	assert(h.pickups.is_empty() and h.in_transit==0)
+	var origin = Vector2(640,420)
+	var row = g.rows.filter(func(r):return r.position.z==-2).front()
+	g.target = Vector3(0,0,-2)
+	var item = g.spawn_item(row,0,5)
+	g.land()
+	assert(item.is_queued_for_deletion() and h.pickups.back().kind==5)
+	assert(h.pickups.back().origin.is_equal_approx(g.cam.unproject_position(g.target)))
+	g.activate()
+	assert(g.held==0 and g.slow_left>0)
+	g.reward(8,origin)
+	assert(h.pickups.back().dest==h.SHOE_SLOT)
+	g.reward(11,origin)
+	assert(h.pickups.back().dest==Vector2(492,642))
+	g.reward(3,origin)
+	assert(h.pickups.back().kind==3 and h.pickups.back().dest==Vector2(492,642))
+	for i in 3:
+		m.earned+=1
+		h.fly_coin(origin)
+	assert(h.visible_balance()==29)
+	h.advance_ui(.57)
+	assert(h.visible_balance()==30)
+	h.advance_ui(.09)
+	assert(h.visible_balance()==31)
+	h.advance_ui(.1)
+	assert(h.visible_balance()==32 and h.pickups.is_empty() and g.held==0)
+	print("PASS pickup origins, delayed balance, immediate use, shoe, health and staggered coins")
+	quit()

@@ -134,6 +134,8 @@ func enter(quick):
 
 func leave(quick):
 	begin()
+	for part in [g.body]+g.legs+g.feet:
+		part.show()
 	var actor = g.body
 	var anchor = Vector3(actor.position.x,0,actor.position.z)
 	floor_at(anchor)

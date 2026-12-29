@@ -54,7 +54,6 @@ var next_dog
 var dog_entry = 0.0
 var bird_start_x
 var dog_start_z
-var dog_ring
 var dog_called = false
 var departing = []
 const DOG_ENTRY = 1.6
@@ -252,8 +251,10 @@ func _ready():
 		var f = group(self,Vector3(i*.19,0,0))
 		feet.append(f)
 		legs.append(part(self,Vector3.ZERO,Vector3.ONE,NAVY))
-		part(body,Vector3(i*.41,.31,0),Vector3(.2,.46,.26),GOLD).rotation.z = i*.22
-		part(body,Vector3(i*.46,.06,0),Vector3.ONE*.22,"ed995e",1)
+		var arm = part(body,Vector3(i*.41,.31,0),Vector3(.2,.46,.26),GOLD)
+		arm.rotation.z = i*.22
+		arm.name = "Arm"+str(i+1)
+		part(body,Vector3(i*.46,.06,0),Vector3.ONE*.22,"ed995e",1).name = "Hand"+str(i+1)
 	part(body,Vector3(0,.32,0),Vector3(.68,.7,.49),GOLD)
 	part(body,Vector3(0,.92,0),Vector3(.65,.59,.59),"ffbc85")
 	part(body,Vector3(0,1,.18),Vector3(.68,.4,.3),"55312c")
@@ -264,7 +265,7 @@ func _ready():
 	for i in [-1,1]:
 		part(body,Vector3(i*.14,.94,-.306),Vector3(.065,.105,.048),NAVY,1)
 		part(body,Vector3(i*.225,.835,-.304),Vector3(.102,.05,.03),"e98666",1)
-	part(body,Vector3(0,.808,-.301),Vector3(.096,.029,.018),"723d31")
+	part(body,Vector3(0,.808,-.301),Vector3(.096,.029,.018),"723d31").name = "Mouth"
 	shoes.setup(self)
 	park.setup(self,sun)
 	add_child(aim)
@@ -435,12 +436,7 @@ func update_marker():
 	sole_marks[0].position.x = -.17 if shoes.kind==9 else 0.0
 	sole_marks[1].position.x = .17
 	var tint = MINT
-	var duration = cfg.jump_time if shoes.kind==9 else cfg.swing
-	var until_land = duration*(1.0-maxf(swing,0))
-	until_land -= minf(until_land,slow_left)*(1-cfg.slow)
-	if movers.landing(target,until_land):
-		tint = GOLD
-	elif scan_left>0 and dirty_landing():
+	if scan_left>0 and dirty_landing():
 		tint = RED
 	if not mats.has("ring"+tint):
 		var marker = paint(tint).duplicate()
@@ -451,7 +447,7 @@ func update_marker():
 	ring.material_override = mats["ring"+tint]
 
 func _input(e):
-	if journal.replay or menu.moving:
+	if journal.replay or menu.moving or (dead and not menu.visible):
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		if panel.visible:
@@ -531,8 +527,9 @@ func step():
 	charge = -1
 	aim.visible = shoes.kind==9
 
-func reward(k):
+func reward(k,screen_origin=null):
 	record("pickup",k)
+	var animate = screen_origin!=null
 	if k==11:
 		if health.expand():
 			feedback = "生命上限 +1"
@@ -541,9 +538,11 @@ func reward(k):
 			record("expand",health.capacity)
 		else:
 			feedback = "容量已满"
+			animate = false
 	elif k==3:
 		var before = health.hp
 		change_lives(int(cfg.extra))
+		animate = animate and health.hp>before
 		feedback = "红心 +%d"%(health.hp-before) if health.hp>before else "红心已满"
 	elif k in shoes.TYPES:
 		feedback = shoes.equip(k)
@@ -553,6 +552,8 @@ func reward(k):
 	else:
 		held = k
 		feedback = "已装备"+hud.ACTIVES[k]
+	if animate:
+		hud.fly_item(k,screen_origin)
 	if k not in [3,11]:
 		sound.play("get")
 	feedback_time = 1.3
@@ -608,7 +609,7 @@ func land():
 		return
 	var hit = contact(target)
 	if not raised and not dirty and hit:
-		reward(hit.get_meta("kind"))
+		reward(hit.get_meta("kind"),cam.unproject_position(target))
 		objects.erase(hit)
 		hit.queue_free()
 	movers.payout()
@@ -626,7 +627,7 @@ func damage(reason):
 		return
 	finish(reason)
 
-func finish(reason):
+func finish(reason,chased=false):
 	if dead:
 		return
 	dead = true
@@ -644,9 +645,14 @@ func finish(reason):
 	var file = FileAccess.open("user://walk.dat",FileAccess.WRITE)
 	if file:
 		file.store_var(scores)
-	end_reason = reason
-	sound.play("end")
 	hud.hide()
+	if chased:
+		movers.fx.launch_player()
+	else:
+		show_results()
+
+func show_results():
+	sound.play("end")
 	menu.open("over")
 
 func bird_pile(p):
@@ -657,6 +663,10 @@ func bird_pile(p):
 			break
 
 # Orthographic camera. Only scenery-side travel is stretched on wide displays.
+func below_screen(node,depth,height):
+	var last = node.position+Vector3(0,height,-depth)
+	return cam.unproject_position(last).y>get_viewport().get_visible_rect().size.y+4
+
 func side_edge():
 	var size = get_viewport().get_visible_rect().size
 	return cam.size*.5*size.x/maxf(1,size.y)+1.15
@@ -665,24 +675,17 @@ func crossing_x(x,inner,span,edge):
 	var t = clampf((absf(x)-inner)/span,0,1)
 	return x+signf(x)*maxf(0,edge-inner-span)*t*t
 
-func depart(node,velocity,phase,legs=[]):
-	if legs.is_empty():
-		movers.depart(node,velocity)
-	else:
-		movers.remove(node)
-	departing.append({"node":node,"v":velocity,"legs":legs,"phase":phase})
+func depart(node,velocity,phase):
+	movers.depart(node,velocity)
+	departing.append({"node":node,"v":velocity,"phase":phase})
 
 func exits(dt):
 	for i in range(departing.size()-1,-1,-1):
 		var entry = departing[i]
 		var n = entry.node
 		n.position += entry.v*dt
-		entry.phase += dt*(15 if entry.legs.is_empty() else -TAU*entry.v.z/.7)
-		if entry.legs.is_empty():
-			flap(n,entry.phase)
-		else:
-			for j in 4:
-				entry.legs[j].stain.rotation.x = sin(entry.phase)*(.6 if j in [0,3] else -.6)
+		entry.phase += dt*15
+		flap(n,entry.phase)
 		var below = cam.unproject_position(n.position+Vector3.UP*1.4).y>get_viewport().get_visible_rect().size.y
 		if absf(n.position.x)>side_edge() or below:
 			movers.remove(n)
@@ -698,15 +701,29 @@ func bird_future(t):
 	p.x = bird_start_x+(clock+t)*(warning.position.x-bird_start_x)/cfg.flight
 	return p
 
+func interrupt_bird(source):
+	if bird!=source:
+		return
+	bird = null
+	if clock<cfg.flight:
+		clear_attack()
+
+func clear_attack():
+	warning.queue_free()
+	drop.queue_free()
+	warning = null
+	drop = null
+	next_attack = distance+cfg.period
+
 func aerial(dt):
 	flock.tick(dt)
 	if flock.active:
 		return
-	if not bird and distance>=next_attack:
+	if not warning and distance>=next_attack:
 		clock = 0
 		bird_start_x = -side_edge()
 		bird = group(self,Vector3(bird_start_x,3,body.position.z))
-		movers.register(bird,"飞鸟",.53,-.22,.22,bird_future,{"automatic":false,"air":true})
+		movers.register(bird,"飞鸟",.53,-.22,.22,bird_future,{"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
 		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
@@ -716,12 +733,13 @@ func aerial(dt):
 			part(bird,Vector3(0,.09,i*.42),Vector3(.36,.09,.76),NAVY)
 		drop = part(self,Vector3.ZERO,Vector3(.25,.46,.25),"ffffff",1)
 		drop.hide()
-	if not bird:
+	if not warning:
 		return
 	clock += dt
 	var speed = (warning.position.x-bird_start_x)/cfg.flight
-	bird.position = bird_future(0)
-	flap(bird,clock*16)
+	if bird:
+		bird.position = bird_future(0)
+		flap(bird,clock*16)
 	if clock>=cfg.flight:
 		drop.show()
 		drop.position = warning.position+Vector3.UP*(3-3*(clock-cfg.flight)/cfg.fall)
@@ -732,19 +750,16 @@ func aerial(dt):
 		if Vector2(body.position.x-p.x,body.position.z-p.z).length()<cfg.radius:
 			damage("被鸟粪击中")
 		bird_pile(p)
-		depart(bird,Vector3.RIGHT*speed,clock*16)
-		bird = null
-		warning.queue_free()
-		drop.queue_free()
-		next_attack = distance+cfg.period
+		if bird:
+			depart(bird,Vector3.RIGHT*speed,clock*16)
+			bird = null
+		clear_attack()
 
 func plan_dog():
 	var edge = road_limit(next_dog+6)
 	dog_x = dogs.randf_range(-edge,edge)
 
-func retire_dog():
-	dog_ring.hide()
-	depart(dog,Vector3.BACK*maxf(cfg.speed,2.6),TAU*(dog_stride/.7)+PI*dog_pair,paws.duplicate())
+func interrupt_dog():
 	dog = null
 	next_dog = distance+cfg.repeat
 	plan_dog()
@@ -795,8 +810,7 @@ func run_dog(dt):
 			for j in [-1,1]:
 				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
 				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
-		dog_ring = part(dog,Vector3.UP*.07,Vector3(cfg.precision*2,.2,cfg.precision*2),GOLD,3)
-		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"automatic":false,"marker":dog_ring,"custom_contacts":true})
+		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)
@@ -831,11 +845,16 @@ func run_dog(dt):
 					if absf(row.position.z-p.z)<=.5:
 						spawn_item(row,p.x,1).global_position = p
 						break
-		if dog.position.z>body.position.z+4:
-			retire_dog()
+		if below_screen(dog,.62,1.14):
+			movers.remove(dog)
+			dog.queue_free()
+			interrupt_dog()
 
 func _process(delta):
-	if menu.visible or panel.visible or dead:
+	if menu.visible or panel.visible:
+		return
+	movers.fx.fly(delta)
+	if dead:
 		return
 	journal.begin()
 	advance(delta)
@@ -911,6 +930,8 @@ func advance(delta):
 		sweeper.tick(movers.electric_dt)
 	if scan_left>0 and not dead:
 		radar.update(self,delta)
+	movers.fx.markers(delta)
+	movers.fx.electricity(delta)
 	sound.track_sources()
 	hud.advance_ui(delta)
 	hud.queue_redraw()

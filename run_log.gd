@@ -1,6 +1,6 @@
 extends RefCounted
 
-const VERSION = "manual.3"
+const VERSION = "manual.5"
 const ROOT = "user://runs/"
 var run_seed = randi()
 var id = ""

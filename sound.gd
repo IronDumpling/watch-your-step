@@ -5,6 +5,8 @@ const RATE = 22050
 var clips = {}
 var voices = []
 var cursor = 0
+var motor = []
+var motor_source
 var master = .72
 var steps = .72
 var muted = false
@@ -30,6 +32,16 @@ func _ready():
 	synth("use",[[0,.28,245,890,.27,.12],[.06,.31,490,1780,.12,.05]])
 	synth("tap",[[0,.085,680,420,.27,.015]])
 	synth("end",[[.23,.22,392,392,.24,0],[.4,.23,311,311,.24,0],[.58,.41,196,147,.3,0]])
+
+	synth("launch",[[0,.23,185,1140,.29,.33],[.04,.2,310,1600,.09,.68]])
+	synth("bonk",[[0,.14,215,61,.52,.28],[.03,.12,640,285,.21,.08]])
+	synth("short",[[0,.26,1120,83,.31,.44],[.045,.057,2700,360,.24,.81],[.14,.085,1660,173,.24,.75],[.22,.22,193,62,.24,.31]])
+	synth("spark",[[0,.055,2200,320,.17,.78],[.068,.04,1380,140,.13,.76]])
+	synth("restart",[[0,.18,78,370,.32,.1],[.095,.17,235,565,.12,.17]])
+	for id in ["short","spark","restart"]:
+		for side in range(-4,5):
+			clips[id+str(side)] = stereo_clip(clips[id],side*.25)
+	build_motor()
 
 	for id in ["bell","bird","dog","shoe"]:
 		var path = "res://audio/"+id+".wav"
@@ -86,6 +98,68 @@ func synth(id,notes):
 	wav.data = bytes
 	clips[id] = wav
 
+func attenuation(offset):
+	return 1.0/sqrt(1.0+offset.length_squared()/16.0)
+
+func bearing(offset):
+	return clampf(offset.x/sqrt(1.0+offset.x*offset.x+offset.z*offset.z*.16),-1,1)
+
+func device_cue(id,source):
+	cue(id,bearing(source.position-get_parent().body.position),source)
+
+# Two phase-aligned loop channels allow smooth panning without restarting a clip.
+func build_motor():
+	var channels = [PackedByteArray(),PackedByteArray()]
+	for bytes in channels:
+		bytes.resize(RATE*4)
+	var noise = 0.0
+	for i in RATE:
+		var t = TAU*i/RATE
+		var phase = 78*t+.24*sin(t*3)
+		noise = lerpf(noise,rng.randf_range(-1,1),.23)
+		var engine = (.16*sin(phase)+.11*sin(phase*2)+.048*sin(phase*3)+.028*sin(phase*5))*(.8+.2*sin(13*t))
+		var sample_value = int(32760*(engine+.17*noise*sin(t*.5)))
+		for channel in 2:
+			channels[channel].encode_s16(4*i+2*channel,sample_value)
+	for bytes in channels:
+		var wav = AudioStreamWAV.new()
+		wav.stereo = true
+		wav.mix_rate = RATE
+		wav.format = AudioStreamWAV.FORMAT_16_BITS
+		wav.data = bytes
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_end = RATE
+		var voice = AudioStreamPlayer.new()
+		voice.stream = wav
+		add_child(voice)
+		motor.append(voice)
+
+func _process(_delta):
+	mix_motor()
+
+func mix_motor():
+	var g = get_parent()
+	var source = g.car.node
+	if not is_instance_valid(source) or g.dead:
+		if motor_source!=null or motor[0].playing:
+			for voice in motor:
+				voice.stop()
+			motor_source = null
+		return
+	var offset = source.position-g.body.position
+	var pan = bearing(offset)
+	var gain = 0.0 if muted else master*attenuation(offset)
+	var paused = g.stop_left>0 or g.menu.visible or g.panel.visible
+	for i in 2:
+		var voice = motor[i]
+		voice.volume_db = linear_to_db(maxf(.00001,gain*sqrt(.5+(i*2-1)*.46*pan)))
+		voice.pitch_scale = clampf(.82+g.cfg.car_speed*.06-offset.z*.012,.76,1.48)*(.78 if g.slow_left>0 else 1.0)
+		if source!=motor_source and not paused:
+			voice.play()
+		voice.stream_paused = paused
+	if not paused:
+		motor_source = source
+
 func mix_voice(voice):
 	var gain = master*(steps if voice.get_meta("foot",false) else 1.0)
 	if voice.has_meta("source"):
@@ -94,8 +168,7 @@ func mix_voice(voice):
 			voice.stop()
 			voice.remove_meta("source")
 			return
-		var distance = source.position.distance_to(get_parent().body.position)
-		gain *= 1.0/sqrt(1.0+pow(distance/4.0,2))
+		gain *= attenuation(source.position-get_parent().body.position)
 	voice.volume_db = -80 if muted or gain<=0 else linear_to_db(gain)
 
 func track_sources():
@@ -104,6 +177,7 @@ func track_sources():
 			mix_voice(voice)
 
 func update_volume():
+	mix_motor()
 	for voice in voices:
 		mix_voice(voice)
 

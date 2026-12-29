@@ -49,7 +49,23 @@ func run():
 		for i in 190:
 			g.run_dog(.02)
 		assert(not outside(g,dog))
-		g.retire_dog()
+		g.car.build()
+		var car = g.car.node
+		assert(g.cam.unproject_position(car.position+Vector3.BACK*1.05).y<0)
+		var seen = false
+		for i in 1200:
+			if g.dog:
+				g.run_dog(.02)
+				if not g.dog:
+					assert(g.below_screen(dog,.62,1.14))
+			if g.car.node:
+				g.car.tick(.02)
+				seen = seen or not outside(g,car)
+				if not g.car.node:
+					assert(g.below_screen(car,1.1,1.14))
+			if not g.dog and not g.car.node:
+				break
+		assert(seen and not g.dog and not g.car.node)
 		assert(not g.movers.landing(dog.position))
 		g.next_attack = 0
 		g.aerial(0)

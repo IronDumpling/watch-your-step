@@ -16,7 +16,7 @@ func setup(root):
 
 func build():
 	var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))
-	node = game.group(game,Vector3(0,0,minf(top.z-2,game.body.position.z-8)))
+	node = game.group(game,Vector3(0,0,top.z-1.3))
 	next_z = node.position.z
 	wheels.clear()
 	tires.clear()
@@ -26,6 +26,9 @@ func build():
 	game.part(node,Vector3(0,1.05,-.14),Vector3(1.13,.12,1.21),"fff0b0")
 	game.part(node,Vector3(0,.32,.99),Vector3(1.23,.12,.11),game.NAVY)
 	game.part(node,Vector3(0,.47,.98),Vector3(.38,.13,.04),"fff9cf")
+	# Spread the front tyres' finite load over a full screen of travel.
+	var span = game.cam.size/.777+3.0
+	var front_loss = maxi(1,mini(int(game.cfg.tire_loss),floori(game.cfg.carry_mass*game.ground.WHEEL_STEP/span)))
 	for side in [-1,1]:
 		game.part(node,Vector3(side*.53,.86,-.1),Vector3(.04,.4,.075),"15aeba")
 		game.part(node,Vector3(side*.63,.76,.36),Vector3(.23,.12,.14),"ffd452")
@@ -34,8 +37,8 @@ func build():
 			var wheel = game.part(node,Vector3(side*TRACK,.215,axle*AXLE),Vector3(.215,.43,.43),game.NAVY,1)
 			game.part(wheel,Vector3(side*.495,0,0),Vector3(.11,.52,.52),"fff4d9",1)
 			wheels.append(wheel)
-			tires.append(game.ground.carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),int(game.cfg.tire_loss),wheel))
-	game.movers.register(node,"汽车",.68,0,1.11,future,{"automatic":false,"electric":true,"half_length":.52,"custom_contacts":true})
+			tires.append(game.ground.carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),wheel))
+	game.movers.register(node,"汽车",.68,0,1.11,future,{"interrupt":interrupt,"automatic":false,"electric":true,"half_length":.52,"custom_contacts":true})
 
 func stamp(n,tint):
 	n.rotation.y = PI*.5
@@ -52,17 +55,21 @@ func roll(radar=null):
 	var limit = node.position.z
 	if radar:
 		limit += (radar.HORIZON-delay)*game.cfg.car_speed
-	while z+step<=limit+.00001:
+	while z+step*.5<=limit+.00001:
 		for i in wheels.size():
 			var wheel = wheels[i].position
 			var p = Vector3(wheel.x,0,z+step*.5+wheel.z)
 			if radar:
-				radar.sample(delay+(z+step-node.position.z)/game.cfg.car_speed,p,tires[i])
+				radar.sample(delay+(z+step*.5-node.position.z)/game.cfg.car_speed,p,tires[i])
 			else:
 				game.movers.touch(tires[i],p)
 		z += step
 	if not radar:
 		next_z = z
+
+func interrupt():
+	node = null
+	next_at = game.distance+game.cfg.car_gap
 
 func tick(dt):
 	if not node:
@@ -75,8 +82,7 @@ func tick(dt):
 	for wheel in wheels:
 		wheel.rotation.x += dt*game.cfg.car_speed/.215
 	roll()
-	if node.position.z>game.body.position.z+10:
+	if game.below_screen(node,1.1,1.14):
 		game.movers.remove(node)
 		node.queue_free()
-		node = null
-		next_at = game.distance+game.cfg.car_gap
+		interrupt()

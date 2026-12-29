@@ -1,0 +1,189 @@
+extends RefCounted
+
+var game
+var devices = []
+
+func device(node,offset):
+	devices.append({"node":node,"offset":offset,"phase":fposmod(devices.size()*.317,1),"arc":null,"active":false,"age":0.0,"next":0.0})
+
+func build_arc(d):
+	d.arc = game.group(d.node,d.offset)
+	for i in 15:
+		var part = game.part(d.arc,Vector3.ZERO,Vector3.ONE,["197de5","fff072","d8ffff"][i/5])
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat = part.material_override.duplicate()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		part.material_override = mat
+
+func animate(d):
+	var t = d.age+d.phase
+	var jitter = .02 if game.menu.reduced_flash else .075
+	var p = Vector3(-.49,.04,0)
+	for i in 5:
+		var q = Vector3(-.49+.196*(i+1),.04,0)
+		if i<4:
+			q.y += .23+(.135 if i%2 else -.105)+jitter*sin(t*28+i*4)
+			q.x += jitter*sin(t*21+i*2)
+			q.z = jitter*cos(t*19+i)
+		var bolt = d.arc.get_child(i)
+		bolt.position = (p+q)*.5
+		bolt.basis = Basis(Quaternion(Vector3.UP,(q-p).normalized())).scaled_local(Vector3(.081,p.distance_to(q)+.034,.081))
+		var core = d.arc.get_child(i+10)
+		core.position = bolt.position+Vector3(0,.054,.043)
+		core.basis = bolt.basis.scaled_local(Vector3(.44,1,.44))
+		p = q
+	for i in 5:
+		var spark = d.arc.get_child(i+5)
+		var u = fposmod(t*2+i*.37,1)
+		var axis = Vector3(cos(i*2.5),.68,sin(i*2.5)).normalized()
+		spark.position = Vector3.UP*.15+axis*(.38+.5*u)
+		spark.basis = Basis(Quaternion(Vector3.UP,axis)).scaled_local(Vector3(.04,.15,.04)*maxf(.01,1-u))
+
+func electricity(dt):
+	for i in range(devices.size()-1,-1,-1):
+		var d = devices[i]
+		if not is_instance_valid(d.node) or d.node.is_queued_for_deletion():
+			devices.remove_at(i)
+			continue
+		var on = game.stop_left>0
+		if on!=d.active:
+			d.active = on
+			d.age = 0.0
+			d.next = .58+d.phase
+			if not d.arc:
+				build_arc(d)
+			d.arc.visible = on
+			game.sound.device_cue("short" if on else "restart",d.node)
+		if on:
+			d.age += dt
+			if d.age>=d.next:
+				d.next += .76
+				game.sound.device_cue("spark",d.node)
+			animate(d)
+
+func world_time(seconds):
+	return seconds-minf(seconds,game.slow_left)*(1-game.cfg.slow)
+
+func targeted(a):
+	if a.paid or (game.charge<0 and game.swing<0):
+		return false
+	if not a.air:
+		return game.movers.on_landing_path(a)
+	if game.shoes.kind!=9:
+		return false
+	var phase = maxf(0,game.swing)
+	var remaining = game.cfg.jump_time*(1-phase)
+	# For flying targets test the remaining arc, including the player's hat.
+	for i in range(1,17):
+		var t = i/16.0
+		var f = lerpf(phase,1,t)
+		var p = game.body.position.lerp(game.target,t)
+		var q = game.movers.future(a,world_time(remaining*t))
+		if game.movers.inside(a,p-q) and game.movers.jump_overlaps(a,q.y,f):
+			return true
+	return false
+
+func markers(dt):
+	var ground_lock = false
+	for a in game.movers.actors:
+		var show = targeted(a)
+		ground_lock = ground_lock or (show and not a.air)
+		if not a.marker:
+			if not show:
+				continue
+			var diameter = maxf(.98,2*a.radius+.24)
+			var y = a.bottom-.085 if a.air else .055
+			var ring = game.part(a.node,Vector3.UP*y,Vector3(diameter,.19,diameter+2*a.half_length),game.GOLD,3)
+			ring.mesh.inner_radius = .453
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat = ring.material_override.duplicate()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = Color("ffcf38",0)
+			ring.material_override = mat
+			a.marker = ring
+		var material = a.marker.material_override
+		var alpha = move_toward(material.albedo_color.a,.94 if show else 0,dt*(11 if show else 7))
+		material.albedo_color.a = alpha
+		a.marker.visible = alpha>0
+	game.ring.visible = not ground_lock
+
+# Camera-relative animation for an orthographic view. The real model leaves
+# gameplay immediately, then tumbles, squashes against the lens and slips off.
+var flights = []
+
+func launch(a):
+	for d in devices.duplicate():
+		if d.node==a.node:
+			if d.arc:
+				d.arc.hide()
+			devices.erase(d)
+	var center = a.node.position+Vector3.UP*(a.top+a.bottom)*.5
+	var size = maxf(a.top-a.bottom,2*(a.radius+a.half_length))
+	throw_model([a.node],center,size,false)
+
+func launch_player():
+	for f in flights:
+		f.pivot.queue_free()
+	flights.clear()
+	var parts = []
+	for n in [game.body]+game.legs+game.feet:
+		var copy = n.duplicate()
+		game.add_child(copy)
+		parts.append(copy)
+		n.hide()
+	var torso = parts[0]
+	torso.get_node("Mouth").scale = Vector3(.092,.11,.025)
+	for side in [-1,1]:
+		var arm = torso.get_node("Arm"+str(side+1))
+		var hand = torso.get_node("Hand"+str(side+1))
+		arm.rotation.z = side*2.15
+		arm.position = Vector3(side*.51,.58,-.04)
+		hand.position = Vector3(side*.71,.72,-.08)
+	for shadow in game.park.feet:
+		shadow.hide()
+	throw_model(parts,game.body.position+Vector3.UP*.26,2.36,true)
+
+func throw_model(parts,center,size,player):
+	var pivot = game.group(game.cam,game.cam.to_local(center))
+	for n in parts:
+		n.reparent(pivot,true)
+		for mesh in n.find_children("*","MeshInstance3D",true,false):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var side = -1 if pivot.position.x<0 else 1
+	var height = game.cam.size
+	var viewport = game.get_viewport().get_visible_rect().size
+	var scale_factor = height*(.58 if player else .34)/maxf(.7,size)
+	var destination = Vector3(0 if player else side*height*minf(.38,.29*viewport.x/viewport.y),height*.055,-height*.42)
+	flights.append({"pivot":pivot,"from":pivot.position,"to":destination,"age":0.0,
+		"player":player,"side":side,"zoom":scale_factor,"height":height,"hit":false})
+	game.sound.play("launch")
+
+func fly(dt):
+	for f in flights.duplicate():
+		f.age += dt
+		var flight = .38 if f.player else .26
+		var t = minf(1,f.age/flight)
+		var hold = .19 if f.player else .095
+		var slide = clampf((f.age-flight-hold)/(.59 if f.player else .43),0,1)
+		var pivot = f.pivot
+		var h = f.height
+		var squash = sin(PI*clampf((f.age-flight)/.13,0,1))
+		var zoom = lerpf(1,f.zoom,t*t)
+		pivot.position = f.from.lerp(f.to,t)
+		pivot.position.y += h*(.18*4*t*(1-t)-1.08*slide*slide)
+		pivot.position.x += f.side*h*.045*slide
+		var yaw = PI if f.player else .59*f.side
+		var spin = Basis(Vector3.BACK,f.side*(.16*t+.27*slide))
+		var pitch = .12 if f.player else .37
+		var turn = Basis(Vector3.RIGHT,(TAU+pitch)*t)*Basis(Vector3.UP,yaw*t)
+		var view = Basis(Vector3.RIGHT,game.cam.rotation.x*t)
+		pivot.basis = (spin*turn*view).scaled(Vector3(1+.15*squash,1-.14*squash,1-.55*squash)*zoom)
+		if t>=1 and not f.hit:
+			f.hit = true
+			game.sound.play("bonk")
+		if slide>=1:
+			flights.erase(f)
+			pivot.queue_free()
+			if f.player:
+				game.show_results()

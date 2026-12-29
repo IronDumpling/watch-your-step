@@ -26,6 +26,7 @@ func block(parent,x,y,z,w,h,d,color):
 
 func build():
 	vehicle = game.group(game,Vector3.ZERO)
+	game.movers.fx.device(vehicle,Vector3(0,1.87,1.12))
 	block(vehicle,0,.38,1.51,1.48,.34,1.92,INK)
 	block(vehicle,0,.83,2.02,1.48,.85,1.18,"31a198")
 	block(vehicle,0,1.29,2.04,1.34,.12,1.08,"87d9bf")
@@ -146,4 +147,4 @@ func tick(dt):
 	camera_blend = move_toward(camera_blend,1.0,dt*1.2)
 	if gap<=0:
 		game.blink("ff162f")
-		game.finish("被扫地车追上了")
+		game.finish("被扫地车追上了",true)

@@ -51,14 +51,25 @@ func start():
 			game.part(ring,Vector3.UP*.08,Vector3(1.23,.3,1.23),game.RED,3)
 			var drop = game.part(game,Vector3.ZERO,Vector3(.29,.46,.29),"ffffff",1)
 			drop.hide()
-			strikes.append({"p":p,"ring":ring,"drop":drop,"time":delay,"wave":lane,"done":false})
+			strikes.append({"source":bird,"p":p,"ring":ring,"drop":drop,"time":delay,"wave":lane,"done":false})
 		var offset = x-direction*SPEED*delay
 		var extra = maxf(0,game.side_edge()+direction*offset)
 		bird.position = Vector3(offset-direction*extra,2.45,-d)
 		if j==0:
 			game.sound.cue("bird",-direction,bird)
 		birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
-		game.movers.register(bird,"迁徙鸟",.5,-.175,.175,future.bind(birds.back()),{"automatic":false,"air":true})
+		game.movers.register(bird,"迁徙鸟",.5,-.175,.175,future.bind(birds.back()),{"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
+
+func interrupt(node):
+	for b in birds:
+		if b.node==node:
+			birds.erase(b)
+			break
+	for strike in strikes:
+		if strike.source==node and not strike.done and age<strike.time:
+			strike.done = true
+			strike.ring.queue_free()
+			strike.drop.queue_free()
 
 func future(t,b):
 	var remaining = maxf(0,1-(age+t)/b.delay)
@@ -68,7 +79,7 @@ func future(t,b):
 
 func tick(dt):
 	if not active:
-		if game.distance<next_at or game.bird:
+		if game.distance<next_at or game.warning:
 			return
 		start()
 	age += dt

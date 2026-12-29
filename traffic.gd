@@ -6,7 +6,6 @@ var bike
 var direction = 1
 var wheels = []
 var dirty = false
-var marker
 var tires = []
 var next_sample
 var half_width
@@ -45,8 +44,7 @@ func build(row):
 	game.sound.cue("bell",-direction,bike)
 	if direction<0:
 		bike.rotation.y = PI
-	marker = game.part(bike,Vector3.UP*.09,Vector3(game.cfg.bike_radius*2,.26,game.cfg.bike_radius*2),game.GOLD,3)
-	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,1.82,future,{"automatic":false,"marker":marker,"custom_contacts":true})
+	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,1.82,future,{"interrupt":interrupt,"automatic":false,"custom_contacts":true})
 	var rear = Vector3(-.55,.33,0)
 	var front = Vector3(.55,.33,0)
 	var seat = Vector3(-.22,.9,0)
@@ -115,6 +113,9 @@ func future(t):
 	var p = bike.position
 	p.x = direction*game.crossing_x(travel_x+t*game.cfg.bike_speed,half_width+1.7,RUN_IN,edge)
 	return p
+
+func interrupt():
+	bike = null
 
 func tick(dt):
 	if not bike:

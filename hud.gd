@@ -10,12 +10,24 @@ var game
 const ACTIVES = {5:"闹钟",6:"吸尘器",12:"EMP",13:"粪便探测器"}
 var items = {}
 var heart
+var coin
 
 func setup(root):
 	game = root
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heart = game.heart_shape()
+	coin = svg_icon("""
+<circle cx="64" cy="66" r="59" fill="#a85711"/>
+<circle cx="64" cy="60" r="55" fill="#ffbf20" stroke="#fff490" stroke-width="6"/>
+<circle cx="64" cy="60" r="40" fill="#ff9910" stroke="#d7780b" stroke-width="5"/>
+<path fill="#ffe852" d="M64 22L76 46L103 50L83 69L88 96L64 83L40 96L45 69L25 50L52 46Z"/>
+<path fill="#fffdd2" d="M34 9L39 22L52 27L39 32L34 45L29 32L16 27L29 22Z"/>
+""")
+	items[3] = svg_icon("""
+<path fill="#ff385a" stroke="#9f233c" stroke-width="6" d="M64 112 L15 61 C-9 28 30 -4 64 29 C98 -4 137 28 113 61Z"/>
+<path stroke="#ffdfda" stroke-width="7" stroke-linecap="round" fill="none" d="M23 44 Q22 30 36 29"/>
+""")
 	items[5] = make_alarm()
 	items[13] = svg_icon("""
 <circle cx="64" cy="64" r="56" fill="#0b4345" stroke="#23edab" stroke-width="8"/>
@@ -173,6 +185,12 @@ func forecast_line(a,b,color):
 		for i in [-1,1]:
 			draw_line(tip,tip-axis.rotated(i*.55)*14,color,4,true)
 
+func trigger_eta(at):
+	if game.swing>=0 and -game.target.z>=at:
+		var duration = game.cfg.jump_time if game.shoes.kind==9 else game.cfg.swing
+		return "%.1f 秒"%((1-game.swing)*duration)
+	return "%.1f 米"%maxf(0,at-game.distance)
+
 func forecast():
 	for mark in game.radar.marks:
 		var center = game.cam.unproject_position(mark[0]+Vector3.UP*.08)
@@ -243,15 +261,15 @@ func forecast():
 				time_label(point,eta)
 		if soon<INF:
 			notices.append(["鸟群  下次落地","%.1f 秒"%soon,pink])
-	elif game.bird:
+	elif game.warning:
 		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.clock)
-		notices.append(["单鸟  已锁定","%.1f 秒"%eta,pink])
+		notices.append(["单鸟  落地","%.1f 秒"%eta,pink])
 		time_label(game.cam.unproject_position(game.warning.position),eta)
 	elif flock.next_at<=game.next_attack and flock.next_at-d<=range_m:
-		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),"%.1f 米"%maxf(0,flock.next_at-d),pink])
+		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),trigger_eta(flock.next_at),pink])
 		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
 	elif game.next_attack-d<=range_m:
-		notices.append(["单鸟  左 → 右","%.1f 米"%maxf(0,game.next_attack-d),pink])
+		notices.append(["单鸟  左 → 右",trigger_eta(game.next_attack),pink])
 		forecast_line(Vector3(-2,0,-game.next_attack),Vector3(2,0,-game.next_attack),pink)
 	var y = 286
 	box(994,y,266,75+maxi(1,notices.size())*28,INK)
@@ -317,7 +335,110 @@ func change_shoe(previous,breaking):
 	broken = breaking
 	equip_time = .36
 
+const SHOE_SLOT = Vector2(390,650)
+const ACTIVE_SLOT = Vector2(890,649)
+const COIN = -1
+const POP_TIME = .17
+const FLY_TIME = .39
+const PULSE_TIME = .20
+var pickups = []
+var pulses = {}
+var in_transit = 0
+
+func distance_width():
+	var text = "%.1f 米"%game.distance
+	return maxf(156,game.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+40)
+
+func wallet_center():
+	return Vector2(60+distance_width(),52)
+
+func visible_balance():
+	return game.movers.wallet_total()-in_transit
+
+func fly_coin(origin):
+	in_transit += 1
+	add_pickup(COIN,origin,wallet_center())
+
+func fly_item(kind,origin):
+	var dest = ACTIVE_SLOT
+	if kind in game.shoes.TYPES:
+		dest = SHOE_SLOT
+	elif kind in [3,11]:
+		var count = game.health.hp if kind==3 else game.health.capacity
+		dest = Vector2(470+22*(count-1),642)
+	add_pickup(kind,origin,dest)
+
+func add_pickup(kind,origin,dest):
+	# Stagger arrivals at the same slot, including simultaneous contacts.
+	var delay = 0.0
+	for flight in pickups:
+		if flight.dest==dest:
+			delay = maxf(delay,.085-flight.age)
+	pickups.append({"kind":kind,"origin":origin,"dest":dest,"age":-delay})
+
+func advance_pickups(dt):
+	for dest in pulses.keys():
+		pulses[dest] -= dt
+		if pulses[dest]<=0:
+			pulses.erase(dest)
+	for flight in pickups.duplicate():
+		flight.age += dt
+		if flight.age+.000001<POP_TIME+FLY_TIME:
+			continue
+		pickups.erase(flight)
+		if flight.kind==COIN:
+			in_transit -= 1
+			flight.dest = wallet_center()
+		pulses[flight.dest] = PULSE_TIME
+
+func pickup_position(flight,age):
+	var coin_flight = flight.kind==COIN
+	var dest = wallet_center() if coin_flight else flight.dest
+	var side = -1 if coin_flight else 1
+	var peak = flight.origin+Vector2(side*42,-minf(98,flight.origin.y*.67))
+	if age<POP_TIME:
+		return flight.origin.lerp(peak,1-pow(1-age/POP_TIME,2))
+	var t = smoothstep(0,1,(age-POP_TIME)/FLY_TIME)
+	var bend = Vector2(-40,-95) if coin_flight else Vector2(95,-26)
+	return peak.lerp(dest,t)+bend*(4*t*(1-t))
+
+func draw_pickups():
+	for dest in pulses:
+		var t = 1-pulses[dest]/PULSE_TIME
+		var color = GOLD if dest==wallet_center() else WHITE
+		draw_arc(dest,15+23*t,0,TAU,36,Color(color,.7*(1-t)),3*(1-t)+.1,true)
+	for flight in pickups:
+		if flight.age<0:
+			continue
+		var t = smoothstep(0,1,(flight.age-POP_TIME)/FLY_TIME)
+		var cash = flight.kind==COIN
+		var tint = GOLD if cash else MINT
+		for i in range(4,0,-1):
+			var tail = pickup_position(flight,maxf(0,flight.age-.017*i))
+			draw_circle(tail,(5-i)*2,Color(tint,.5*(1-t)))
+		var p = pickup_position(flight,flight.age)
+		var radius = lerpf(26,16 if cash else 22,t)*(.45+.55*smoothstep(0,.1,flight.age))
+		draw_circle(p+Vector2.DOWN*2,radius+2,Color("12314f80"))
+		if cash:
+			var sz = Vector2(radius*(.38+.62*absf(cos(t*TAU))),radius)
+			draw_texture_rect(coin,Rect2(p-sz,sz*2),false)
+		else:
+			sprite(flight.kind,p,radius)
+
+func draw_wallet():
+	var center = wallet_center()
+	var text = str(visible_balance())
+	var width = game.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+	var pop = sin(PI*pulses.get(center,0.0)/PULSE_TIME)
+	box(center.x-24,31,width+62,42,INK,21)
+	draw_set_transform(center,0,Vector2.ONE*(1+.19*pop))
+	draw_texture_rect(coin,Rect2(-16,-16,32,32),false)
+	draw_set_transform(center+Vector2(23,0),0,Vector2.ONE*(1+.18*pop))
+	words(text,0,7,20,GOLD.lerp(WHITE,pop))
+	draw_set_transform(Vector2.ZERO)
+
 func advance_ui(dt):
+	advance_pickups(dt)
 	equip_time = maxf(0,equip_time-dt)
 	zone_left = maxf(0,zone_left-dt)
 	var current = int(game.distance/30)
@@ -325,12 +446,18 @@ func advance_ui(dt):
 		zone = current
 		zone_left = 1.7
 
-func sprite(id,center,r):
-	draw_texture_rect(items[id],Rect2(center-Vector2.ONE*r,Vector2.ONE*r*2),false)
+func sprite(id,center,r,alpha=1.0):
+	draw_texture_rect(items[id],Rect2(center-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(1,1,1,alpha))
+
+func slot_alpha(kind):
+	for flight in pickups:
+		if flight.kind==kind:
+			return .35+.65*smoothstep(.43,.56,flight.age)
+	return 1.0
 
 func equipment():
 	var shoe = game.shoes
-	var center = Vector2(390,650)
+	var center = SHOE_SLOT
 	var t = 1-equip_time/.36
 	if old_shoe and equip_time>0:
 		if broken:
@@ -351,13 +478,13 @@ func equipment():
 			box(-39,-37,78,78,INK,26)
 			draw_arc(Vector2.ZERO,30,0,TAU,64,Color("415d70"),5,true)
 			draw_arc(Vector2.ZERO,30,-PI/2,TAU*ratio-PI/2,64,color,5,true)
-			sprite(shoe.kind,Vector2.ZERO,21)
+			sprite(shoe.kind,Vector2.ZERO,21,slot_alpha(shoe.kind))
 			box(-28,24,56,23,INK,11)
 			words(("%d 跳" if shoe.kind==9 else "%d 步")%shoe.remaining,-28,41,15,color,56)
 			draw_set_transform(Vector2.ZERO)
 	if game.held:
 		box(851,613,78,78,INK,27)
-		sprite(game.held,Vector2(890,649),26)
+		sprite(game.held,ACTIVE_SLOT,26,slot_alpha(game.held))
 		box(886,665,52,25,MINT,12)
 		words("左键",886,683,14,INK,52)
 	var x = 962 if game.held else 890
@@ -407,7 +534,7 @@ func _draw():
 			forecast()
 		draw_sweeper()
 	var dist = "%.1f 米"%game.distance
-	var width = maxf(156,game.font.get_string_size(dist,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+40)
+	var width = distance_width()
 	box(26,24,width,56,INK,28)
 	words(dist,26,62,30,WHITE,width)
 	box(PAUSE.position.x,PAUSE.position.y,54,54,INK,27)
@@ -416,22 +543,16 @@ func _draw():
 	status()
 	equipment()
 	var msg = game.feedback if game.feedback_time>0 else ""
-	var alert = game.flock.active and game.flock.wave<3
-	if game.movers.earned>0:
-		box(26,192,122,32,INK,16)
-		words("本局  %d 币"%game.movers.earned,26,214,16,Color("ffcd64"),122)
-	if alert:
-		msg = "迁徙鸟群   %d / 3"%(game.flock.wave+1)
-	elif game.bird:
-		msg = "鸟袭！"
-	elif msg=="" and zone_left>0:
+	draw_wallet()
+	if msg=="" and zone_left>0:
 		msg = "%02d   %s"%[zone+1,game.course.NAMES[game.course.environment(game.distance)]]
 	if msg!="":
 		var w = game.font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+38
-		box(26,146,w,39,Color("9f313af7") if alert or game.bird else INK,19)
+		box(26,146,w,39,INK,19)
 		words(msg,26,172,17,WHITE,w)
 	if game.show_input:
 		box(20,379,308,190,INK,14)
 		words("F2   输入记录    排队 %d"%game.stride.queue.size(),34,405,16,MINT)
 		for i in game.journal.recent.size():
 			words(game.journal.recent[i],34,429+i*24,14,WHITE)
+	draw_pickups()

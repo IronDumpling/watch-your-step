@@ -26,7 +26,7 @@ func build():
 	edge = game.side_edge()
 	step_index = -10
 	actor = game.group(game,Vector3(-direction*maxf(half+1+RUN_IN,edge),0,-crossing))
-	game.movers.register(actor,"行人",.42,0,1.7,future,{"automatic":false,"custom_contacts":true})
+	game.movers.register(actor,"行人",.42,0,1.7,future,{"interrupt":interrupt,"automatic":false,"custom_contacts":true})
 	actor.rotation.y = -direction*PI*.5
 	legs.clear()
 	arms.clear()
@@ -52,6 +52,11 @@ func future(t):
 	p.x = direction*game.crossing_x(progress+t*game.cfg.walker_speed-half-1,half+1,RUN_IN,edge)
 	return p
 
+func interrupt():
+	actor = null
+	direction *= -1
+	crossing += game.cfg.walker_gap
+
 func tick(dt):
 	if not actor:
 		if game.distance<crossing-lead():
@@ -75,6 +80,4 @@ func tick(dt):
 	if progress>=half*2+2+RUN_IN and actor.position.x*direction>=game.side_edge():
 		game.movers.remove(actor)
 		actor.queue_free()
-		actor=null
-		direction*=-1
-		crossing+=game.cfg.walker_gap
+		interrupt()

@@ -20,10 +20,40 @@ func fixture():
 func forward(t,node):
 	return node.position+Vector3.BACK*4*t
 
+func crossing_step(fps,centered):
+	var g = fixture()
+	g.traffic.next_crossing = 0
+	g.traffic.tick(0)
+	var bike = g.traffic.bike
+	# The bike sweeps through the torso. In the first case it clears the foot
+	# before touchdown; in the second it would still be under the foot.
+	g.traffic.travel_x = -(.19+g.cfg.bike_speed*g.cfg.swing if centered else .48)
+	g.traffic.tick(0)
+	g.step()
+	g.target = Vector3(.19,0,-.32 if centered else -.45)
+	if centered:
+		var row = g.rows.filter(func(n):return n.position.z==0).front()
+		g.spawn_item(row,.19,0).global_position = g.target
+	while g.swing>=0 and not g.dead:
+		g.advance(1.0/fps)
+	assert(g.movers.earned==1 and g.movers.pending.is_empty() and not g.dead)
+	assert(g.movers.fx.flights.size()==1 and not g.traffic.bike)
+	assert(bike.get_parent()==g.movers.fx.flights[0].pivot)
+	g.advance(.04)
+	assert(g.movers.earned==1 and g.movers.fx.flights.size()==1)
+	g.free()
+	return true
+
 func run():
 	if "--simulation" not in OS.get_cmdline_user_args():
 		quit(1)
 		return
+	for fps in [30,60,120]:
+		for centered in [false,true]:
+			if not crossing_step(fps,centered):
+				quit(1)
+				return
+	print("PASS bicycle crossing and direct landing at 30/60/120 fps")
 	var g = fixture()
 	# Exercise the real wallet code on an isolated temporary file.
 	var temporary = FileAccess.create_temp(FileAccess.READ_WRITE,"mover-wallet","cfg")
@@ -69,10 +99,12 @@ func run():
 		g.walker.tick(.1)
 		g.traffic.tick(.1)
 		assert(a.node.position.is_equal_approx(p))
-	for a in g.movers.actors:
+	for a in g.movers.actors.duplicate():
 		assert(g.movers.landing(a.node.position,0,true))
 		g.movers.landing(a.node.position,0,true)
 	assert(g.movers.earned==3 and g.movers.pending.size()==3)
+	assert(g.movers.actors.is_empty() and g.movers.fx.flights.size()==3)
+	assert(not g.dog and not g.walker.actor and not g.traffic.bike)
 	g.movers.payout()
 	assert(g.movers.pending.is_empty() and g.held>0)
 	g.free()

@@ -97,6 +97,15 @@ func word(s,x,y,w,h,px,color=CREAM):
 	card.add_child(l)
 	return l
 
+func coins(x,y,text):
+	var icon = TextureRect.new()
+	icon.texture = game.hud.coin
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.position = Vector2(x,y)
+	icon.size = Vector2(29,29)
+	card.add_child(icon)
+	word(text,x+34,y,300,29,18,Color("ffcd64"))
+
 func button(s,y,action,primary=false,x=38,w=362):
 	var b=Button.new()
 	b.text=s
@@ -173,11 +182,11 @@ func title():
 		logo.draw_string(game.font,Vector2(-148,48),"W A T C H   Y O U R   S T E P",HORIZONTAL_ALIGNMENT_CENTER,296,16,TEAL))
 	var best = game.scores.front() if game.scores else 0.0
 	var record_text = "最佳   %.1f 米"%best
-	if game.movers.balance>0:
-		record_text += "     代币  %d"%game.movers.balance
 	var record_label = word(record_text,55,280,332,40,20,Color("ffc43d"))
 	record_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	record_label.add_theme_stylebox_override("normal",style(INK,20))
+	record_label.size.x = 202
+	coins(270,285,str(game.movers.wallet_total()))
 	var start = button("开始游戏",346,resume,true,55,332)
 	start.size.y = 76
 	start.pivot_offset = start.size*.5
@@ -293,8 +302,10 @@ func open(page):
 		word(game.end_reason,22,24,394,42,23).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		word("%.2f 米"%game.distance,12,72,414,80,52,Color("ffcd64")).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		word("最佳   %.2f 米"%best,20,152,398,42,20,TEAL).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		var tokens = "装扮代币   +%d    共 %d"%[game.movers.earned,game.movers.balance] if game.journal.mode=="human" else "测试局代币   +%d（不保存）"%game.movers.earned
-		word(tokens,20,191,398,32,18,Color("ffcd64")).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var tokens = str(game.movers.wallet_total())
+		if game.journal.mode!="human":
+			tokens += "（测试局不保存）"
+		coins(202-game.font.get_string_size(tokens,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5,192,tokens)
 		button("再走一次    R",233,restart,true)
 		button("返回主菜单",309,home)
 		card.pivot_offset=card.size*.5
