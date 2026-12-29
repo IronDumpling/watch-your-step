@@ -229,18 +229,20 @@ func resume():
 	if is_instance_valid(showcase):
 		travel(false)
 		return
-	if game.charge>=0 and not Input.is_key_pressed(KEY_SPACE):
-		game.auto_charge=true
+	game.journal.begin()
+	game.reconcile_input()
 	game.hud.show()
 	screen=""
 	hide()
 
 func restart():
+	game.journal.close_run(game,"restart")
 	get_tree().set_meta("play_now",true)
 	get_tree().reload_current_scene()
 
 func home():
 	if not moving:
+		game.journal.close_run(game,"home")
 		travel(true)
 
 func travel(returning):

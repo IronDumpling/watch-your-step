@@ -30,16 +30,19 @@ var panel = preload("res://tuning.gd").new()
 var cfg
 var sweeper = preload("res://sweeper.gd").new()
 var traffic = preload("res://traffic.gd").new()
-var lives
+var health = preload("res://health.gd").new()
+var stride = preload("res://stride.gd").new()
+var journal = preload("res://run_log.gd").new()
+var show_input = false
+var replay_source
+var dogs = RandomNumberGenerator.new()
+var bonus_pool = preload("res://course.gd").new()
 const CLOCK = 5
 const VACUUM = 6
 var held = 0
 var vacuum_left = 0.0
 var stop_left = 0.0
 var slow_left = 0.0
-var buffered = false
-var buffer_up = false
-var buffer_time = 0.0
 var elapsed = 0.0
 var dog
 var dog_x = 0.0
@@ -135,12 +138,12 @@ func show_next_flash():
 	pulse.tween_callback(show_next_flash)
 
 func change_lives(amount):
-	var old = lives
-	lives = clampi(lives+amount,0,maxi(int(cfg.max_lives),int(cfg.lives)))
-	if lives>old:
+	var delta = health.change(amount)
+	if delta>0:
+		record("heal",delta)
 		sound.play("heal")
 		blink("00ed64")
-	elif lives<old:
+	elif delta<0:
 		sound.play("hurt")
 		blink("ff152b")
 
@@ -191,12 +194,17 @@ func _ready():
 	font.font_names = ["Microsoft YaHei","Noto Sans CJK SC"]
 	font.font_weight = 700
 	panel.setup(font)
-	cfg = panel.values
+	journal.setup(panel.values,replay_source)
+	cfg = journal.cfg
+	course.rng.seed = journal.run_seed
+	course.decoration.seed = journal.run_seed+1
+	dogs.seed = journal.run_seed+2
+	bonus_pool.rng.seed = journal.run_seed+3
 	ground.setup(self)
 	traffic.setup(self)
 	flock.setup(self)
 	sweeper.game = self
-	lives = int(cfg.lives)
+	health.reset(cfg)
 	next_attack = cfg.bird
 	next_dog = cfg.dog
 	plan_dog()
@@ -251,10 +259,7 @@ func _ready():
 	menu.setup(self)
 
 func width_at(d):
-	var offset = floori(d+.5)-int(cfg.narrow_start)
-	if offset>=0 and offset%int(cfg.narrow_gap)<cfg.narrow_len:
-		return minf(cfg.width,cfg.narrow_width)
-	return cfg.width
+	return course.width_for(cfg,d)
 
 func road_limit(d):
 	# Reserve half a cell around each landing even at the lip of a bottleneck.
@@ -293,6 +298,8 @@ func grow():
 	objects = objects.filter(func(n): return n.global_position.z < -distance+6)
 
 func spawn_item(row,x,k):
+	k = health.resolve(k,-row.position.z,cfg)
+	record("spawn","%d %.5f %.5f"%[k,x,-row.position.z])
 	var n = group(row,Vector3(x,0,0))
 	n.set_meta("kind",k)
 	if k<3:
@@ -311,7 +318,7 @@ func spawn_item(row,x,k):
 	elif k==3:
 		heart_pickup(n)
 	else:
-		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:HEART,12:"ff6539",13:"00c887"}.get(k,GOLD))
+		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:GOLD,12:"ff6539",13:"00c887"}.get(k,GOLD))
 		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
 		var sprite = Sprite3D.new()
 		n.add_child(sprite)
@@ -358,20 +365,25 @@ func dirty_landing():
 		return ground.at(jump_foot(target,0))!=null or ground.at(jump_foot(target,1))!=null
 	return ground.at(target)!=null
 
-func preview():
+func preview(launch=false):
 	var base = jump_center if shoes.kind==9 else feet[1-side].position
 	var mouse = get_viewport().get_mouse_position()
 	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
 	var diff = point-base
 	var limit = deg_to_rad(cfg.angle)
 	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense*menu.sensitivity,-limit,limit)
-	var stride = lerpf(cfg.min_step,reach(),maxf(charge,0))
-	target = base+Vector3(sin(theta),0,-cos(theta))*stride
+	if launch:
+		if journal.replay:
+			theta = journal.angles.pop_front()
+		else:
+			journal.angles.append(theta)
+	var length = lerpf(cfg.min_step,reach(),maxf(charge,0))
+	target = base+Vector3(sin(theta),0,-cos(theta))*length
 	target = keep_inside(target)
-	# Use the remaining stride to approach the entrance without snapping sideways.
-	if target.distance_to(base)>stride+.0001:
-		var dx = clampf(target.x-base.x,-stride,stride)
-		var forward = sqrt(maxf(0,stride*stride-dx*dx))
+	# Use the remaining length to approach the entrance without snapping sideways.
+	if target.distance_to(base)>length+.0001:
+		var dx = clampf(target.x-base.x,-length,length)
+		var forward = sqrt(maxf(0,length*length-dx*dx))
 		target = base+Vector3(dx,0,-forward)
 		if absf(target.x)>road_limit(-target.z):
 			target.z = base.z
@@ -409,7 +421,7 @@ func wait_limit():
 	return cfg.wait4
 
 func _input(e):
-	if menu.moving:
+	if journal.replay or menu.moving:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		if panel.visible:
@@ -450,43 +462,37 @@ func _input(e):
 			return
 		if panel.visible:
 			return
-		if not dead and e.keycode==KEY_SPACE:
+		if e.keycode==KEY_F2 and e.pressed:
+			show_input = not show_input
+			get_viewport().set_input_as_handled()
+			return
+		if not dead and (e.keycode==KEY_SPACE or e.physical_keycode==KEY_SPACE):
 			stride_input(e.pressed)
 			get_viewport().set_input_as_handled()
 
-func stride_input(down):
-	# Preserve a complete tap or a held press across the airborne part of a step.
-	if swing>=0:
-		if down:
-			buffered = true
-			buffer_up = false
-			buffer_time = 0.0
-		elif buffered:
-			buffer_up = true
-		return
-	if down:
-		if charge<0:
-			auto_charge = false
-			elapsed = 0
-			charge = 0
-		else:
-			step()
-	elif charge>=0 and not auto_charge:
-		step()
+func record(kind,value=""):
+	journal.event(self,kind,value)
 
-func consume_buffer():
-	if not buffered or dead:
-		return
-	buffered = false
-	auto_charge = false
-	elapsed = buffer_time
-	charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
-	preview()
-	if buffer_up:
-		step()
+func stride_input(down):
+	journal.command("down" if down else "up")
+	record("press" if down else "release")
+	record("input",stride.input(self,down))
+
+func reconcile_input():
+	if stride.held and not Input.is_key_pressed(KEY_SPACE):
+		stride_input(false)
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not journal.replay:
+		if not dead and not menu.visible and not panel.visible:
+			menu.open("pause")
+
+func _exit_tree():
+	journal.close_run(self,"abandoned")
 
 func step():
-	preview()
+	preview(true)
+	record("step","%.6f %.6f"%[target.x,-target.z])
 	last_charge = charge
 	origin = feet[side].position
 	if shoes.kind==9:
@@ -498,11 +504,19 @@ func step():
 	aim.visible = shoes.kind==9
 
 func reward(k):
-	if k==3 or k==11:
-		var amount = int(cfg.extra)*(2 if k==11 else 1)
-		var before = lives
-		change_lives(amount)
-		feedback = "红心 +%d"%(lives-before) if lives>before else "红心已满"
+	record("pickup",k)
+	if k==11:
+		if health.expand():
+			feedback = "生命上限 +1"
+			sound.play("get")
+			blink("ffc43d")
+			record("expand",health.capacity)
+		else:
+			feedback = "容量已满"
+	elif k==3:
+		var before = health.hp
+		change_lives(int(cfg.extra))
+		feedback = "红心 +%d"%(health.hp-before) if health.hp>before else "红心已满"
 	elif k in shoes.TYPES:
 		feedback = shoes.equip(k)
 		if k==9:
@@ -516,6 +530,8 @@ func reward(k):
 	feedback_time = 1.3
 
 func activate():
+	journal.command("use")
+	record("use",held)
 	sound.play("scan" if held==13 else "use")
 	if held==CLOCK:
 		slow_left = cfg.duration
@@ -554,14 +570,20 @@ func land():
 		sound.play("splat")
 	else:
 		sound.play("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step"))
+	var base = feet[1-side].position if shoes.kind!=9 else (jump_starts[0]+jump_starts[1])*.5
+	var traveled = target.distance_to(base)
+	journal.total_stride += traveled
+	distance = -target.z
+	record("land","%.5f %.5f"%[target.x,traveled])
 	shoes.land(side,target,bike_hit or dog_hit)
 	swing = -1
 	side = 1-side
-	distance = -target.z
+	if dead:
+		return
 	idle = 0.0
 	var hit = contact(target)
 	if bike_hit or dog_hit:
-		var prize = course.reward(cfg,distance)
+		var prize = health.resolve(bonus_pool.reward(cfg,distance),distance,cfg)
 		if prize>=0:
 			reward(prize)
 		else:
@@ -580,8 +602,11 @@ func land():
 	aim.visible = not dead
 
 func damage(reason):
+	if dead:
+		return
 	change_lives(-1)
-	if lives>0:
+	record("hurt",reason)
+	if health.hp>0:
 		feedback = "红心 −1"
 		feedback_time = 1
 		return
@@ -591,6 +616,10 @@ func finish(reason):
 	if dead:
 		return
 	dead = true
+	end_reason = reason
+	record("death",reason)
+	if journal.replay or journal.mode=="simulation":
+		return
 	aim.hide()
 	hud.queue_redraw()
 	scores.append(snappedf(distance,.01))
@@ -655,7 +684,7 @@ func aerial(dt):
 
 func plan_dog():
 	var edge = road_limit(next_dog+6)
-	dog_x = randf_range(-edge,edge)
+	dog_x = dogs.randf_range(-edge,edge)
 
 func retire_dog():
 	dog.queue_free()
@@ -721,13 +750,19 @@ func run_dog(dt):
 func _process(delta):
 	if menu.visible or panel.visible or dead:
 		return
+	journal.begin()
+	advance(delta)
+	journal.tick(delta)
+	if dead:
+		journal.close_run(self,end_reason)
+
+func advance(delta):
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
 	var dt = delta-slow_dt*(1.0-cfg.slow)
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
-	if buffered and not buffer_up:
-		buffer_time += charge_dt
+	stride.advance(charge_dt)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep()
@@ -753,28 +788,18 @@ func _process(delta):
 			if not jump:
 				feet[side].position = target
 			land()
-			consume_buffer()
+			stride.landed(self)
 	else:
 		if gathering>0:
 			for i in 2:
 				feet[i].position = feet[i].position.lerp(jump_foot(jump_center,i),minf(1,delta/gathering))
 			gathering = maxf(0,gathering-delta)
-		var tick = charge_dt
-		if charge<0 and wait_limit()>=0 and slow_left<=0:
-			idle += delta-slow_dt
-			if idle>=wait_limit():
-				auto_charge = true
-				tick = idle-wait_limit()
-				charge = 0
-				elapsed = 0
-		if charge>=0:
-			elapsed += tick
-			charge = panel.curve(minf(1,elapsed/cfg.time),cfg)
+		var force_step = stride.tick(self,charge_dt,delta-slow_dt)
 		pose(0)
 		if vacuum_left>0:
 			sweep()
 		preview()
-		if slow_left<=0 and charge>=1 and elapsed>=cfg.time+cfg.delay:
+		if force_step:
 			step()
 	if not dead:
 		aerial(dt)

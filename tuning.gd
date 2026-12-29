@@ -7,9 +7,9 @@ const SPEC = {
 	"fold_seconds":["扫地杆伸缩时间 · 秒",1.25,.25,3,.05],
 	"sweeper_start":["扫地车出现 · 米",10,0,200,1],
 	"sweeper_gap":["扫地车初始距离 · 米",5,.5,20,.5],
-	"max_lives":["红心上限",3,1,9,1],
-	"heart_chance":["回血道具概率",.1,0,.5,.01],
-	"heart_spacing":["回血最小间距 · 米",30,0,120,1],
+	"max_lives":["绝对生命上限",5,1,9,1],
+	"heart_chance":["生命类道具概率",.1,0,.5,.01],
+	"heart_spacing":["生命类最小间距 · 米",30,0,120,1],
 	"scan_unlock":["探测器解锁 · 米",10,0,100,1],
 	"scan_ahead":["来向预警距离 · 米",12,4,24,1],
 	"walker_start":["行人首次横穿 · 米",14,5,150,1],
@@ -22,7 +22,8 @@ const SPEC = {
 	"shoe_spacing":["鞋子最小间距 · 米",45,10,200,1],
 	"vac_unlock":["吸尘器解锁 · 米",4,0,200,1],
 	"clock_unlock":["闹钟解锁 · 米",20,0,200,1],
-	"double_unlock":["双红心解锁 · 米",90,0,400,1],
+	"container_share":["容器占生命类比例",.5,0,1,.05],
+	"container_unlock":["生命容器解锁 · 米",10,0,400,1],
 	"stop_unlock":["暂停器解锁 · 米",120,0,400,1],
 	"stop_seconds":["扫地车暂停 · 现实秒",3,1,10,.5],
 	"bike_lead":["自行车提前出现 · 米",1.65,.6,5,.05],
@@ -65,7 +66,7 @@ const SPEC = {
 	"ease_out":["末段缓慢程度",2,1,5,.1],
 	"delay":["满蓄自动出脚延迟 · 秒",.12,0,.6,.01],
 	"swing":["迈步秒数",.28,.1,.6,.01],
-	"lives":["初始红心",1,1,9,1],
+	"lives":["初始生命与容量",1,1,9,1],
 	"extra":["每次拾取增加红心",1,1,5,1],
 	"flash":["闪屏强度",.65,0,1,.05],
 	"fade":["闪屏淡出秒数",.42,.15,1,.01],
@@ -134,6 +135,8 @@ func setup(font):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	if not cfg.has_section_key("game","container_share") and cfg.get_value("game","max_lives",0)==3:
+		cfg.erase_section_key("game","max_lives")
 	# Migrate only the previous default pair. Preserve custom tuning and future saves.
 	if not cfg.has_section_key("game","speed_curve_version") and is_equal_approx(cfg.get_value("game","speed_cap",0.0),1.05) and is_equal_approx(cfg.get_value("game","acceleration",0.0),.005):
 		cfg.erase_section_key("game","speed_cap")
@@ -196,6 +199,7 @@ func defaults():
 		inputs[key].value = SPEC[key][1]
 
 func cancel():
+	get_parent().reconcile_input()
 	enabled.button_pressed = values.sweeper_on
 	for key in inputs:
 		inputs[key].value = values[key]
@@ -208,6 +212,7 @@ func save():
 	for key in inputs:
 		cfg.set_value("game",key,inputs[key].value)
 	if cfg.save(PATH)==OK:
+		get_parent().journal.close_run(get_parent(),"settings")
 		get_tree().set_meta("play_now",true)
 		get_tree().reload_current_scene()
 	else:

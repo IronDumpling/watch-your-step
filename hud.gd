@@ -27,8 +27,8 @@ func setup(root):
 <circle cx="64" cy="64" r="6" fill="white"/>
 """)
 	items[11] = svg_icon("""
-<path fill="#ff3654" stroke="#992138" stroke-width="4" d="M48 93 L10 54 C-7 25 29 5 48 29 C69 4 101 28 86 54Z"/>
-<path fill="#ff3654" stroke="white" stroke-width="5" d="M80 117 L42 78 C25 49 61 29 80 53 C101 28 133 52 118 78Z"/>
+<path fill="#253747" stroke="#ffcb44" stroke-width="12" d="M64 112 L15 61 C-9 28 30 -4 64 29 C98 -4 137 28 113 61Z"/>
+<path stroke="#fff4ad" stroke-width="10" d="M44 59H84M64 39V79"/>
 """)
 	items[12] = svg_icon("""
 <path fill="#fa4924" stroke="#75233b" stroke-width="5" d="M39 5H89L123 39V89L89 123H39L5 89V39Z"/>
@@ -132,9 +132,12 @@ func box(x,y,w,h,c,r=15):
 func words(s,x,y,px=18,c=WHITE,w=-1):
 	draw_string(game.font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_CENTER if w>0 else HORIZONTAL_ALIGNMENT_LEFT,w,px,c)
 
-func icon(x,y,sz):
+func icon(x,y,sz,full=true):
 	draw_set_transform(Vector2(x,y),0,Vector2.ONE*sz)
-	draw_colored_polygon(heart,Color("ff385a"))
+	draw_colored_polygon(heart,Color("ff385a") if full else Color("ecf5ff"))
+	if not full:
+		draw_set_transform(Vector2(x,y),0,Vector2.ONE*sz*.68)
+		draw_colored_polygon(heart,Color("21374a"))
 	draw_set_transform(Vector2.ZERO)
 
 func draw_sweeper():
@@ -276,7 +279,9 @@ func _draw():
 	words(hint,39,109,16,MUTED)
 	draw_line(Vector2(39,121),Vector2(278,121),Color("415969"),1)
 	icon(52,144,21)
-	words("红心回血",77,150,17)
+	words("回血",77,150,16)
+	draw_texture_rect(items[11],Rect2(136,129,28,28),false)
+	words("扩容不回血",173,150,15,GOLD)
 	for k in [4,5,6]:
 		draw_texture_rect(items[9 if k==4 else k],Rect2(37,158+(k-4)*30,29,29),false)
 	words("鞋子       弹簧鞋跳跃，雨靴防污",77,178,14,GOLD)
@@ -331,11 +336,8 @@ func _draw():
 	var length = game.reach()*scale_px
 	var x = 640-length*.5
 	box(350,582,580,120,INK,20)
-	var count = game.lives if game.lives<=9 else 1
-	for i in count:
-		icon(383+i*22,609,20)
-	if game.lives>9:
-		words("× %d"%game.lives,400,616,19)
+	for i in game.health.capacity:
+		icon(378+i*22,609,20,i<game.health.hp)
 	words("%.2f 米"%game.distance,578,619,24,WHITE,166)
 	words("双脚弹跳" if shoe.kind==9 else "下一步  %s脚"%("右" if game.side else "左"),786,616,18,MUTED)
 	var f = maxf(0,game.charge) if game.swing<0 else game.last_charge
@@ -383,3 +385,8 @@ func _draw():
 	if msg!="":
 		box(20,324,277,45,INK)
 		words(msg,20,353,16,WHITE,277)
+	if game.show_input:
+		box(20,379,308,190,INK,14)
+		words("F2   输入记录    排队 %d"%game.stride.queue.size(),34,405,16,MINT)
+		for i in game.journal.recent.size():
+			words(game.journal.recent[i],34,429+i*24,14,WHITE)

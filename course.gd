@@ -5,7 +5,22 @@ const NAMES = ["晴日公园","枫叶大道","海滨栈道","雪松山口","霓�
 const PATHS = ["efd39e","edbd85","efdbaf","c5dfea","9295af"]
 const BANKS = ["83cb78","b0bd64","61cfcd","e0f1f5","414666"]
 const LEAVES = [["269773","46aa59"],["de5735","ee9225"],["169974","38aa77"],["337477","275767"],["9274bc","536da1"]]
+var rng = RandomNumberGenerator.new()
+var decoration = RandomNumberGenerator.new()
 var plan = {}
+
+func shuffle_rows(rows):
+	for i in range(rows.size()-1,0,-1):
+		var j = rng.randi_range(0,i)
+		var tmp = rows[i]
+		rows[i] = rows[j]
+		rows[j] = tmp
+
+static func width_for(cfg,d):
+	var offset = floori(d+.5)-int(cfg.narrow_start)
+	if offset>=0 and offset%int(cfg.narrow_gap)<cfg.narrow_len:
+		return minf(cfg.width,cfg.narrow_width)
+	return cfg.width
 var last_shoe = -1000
 var last_item = -1
 var last_heart = -1000
@@ -32,34 +47,34 @@ func reward(cfg,d):
 	var choices = pool(cfg,d)
 	if choices.size()>1:
 		choices.erase(last_item)
-	var k = choices.pick_random() if not choices.is_empty() else -1
-	if d-last_heart>=cfg.heart_spacing and randf()<cfg.heart_chance:
+	var k = choices[rng.randi_range(0,choices.size()-1)] if not choices.is_empty() else -1
+	if d-last_heart>=cfg.heart_spacing and rng.randf()<cfg.heart_chance:
 		last_heart = d
-		return 11 if d>=cfg.double_unlock and randf()<.22 else 3
+		return 11 if d>=cfg.container_unlock and rng.randf()<cfg.container_share else 3
 	var footwear = []
 	if d>=cfg.boot_unlock:
 		footwear.append(8)
 	if d>=cfg.spring_unlock:
 		footwear.append(9)
-	if footwear.size()>0 and d-last_shoe>=cfg.shoe_spacing and randf()<cfg.shoe_chance:
-		k = footwear.pick_random()
+	if footwear.size()>0 and d-last_shoe>=cfg.shoe_spacing and rng.randf()<cfg.shoe_chance:
+		k = footwear[rng.randi_range(0,footwear.size()-1)]
 		last_shoe = d
 	last_item = k
 	return k
 
 func hazard_kind(d):
-	return randi_range(0,2 if d>=18 else (1 if d>=6 else 0))
+	return rng.randi_range(0,2 if d>=18 else (1 if d>=6 else 0))
 
 func plan_block(game,start):
 	plan.clear()
 	var cfg = game.cfg
 	var level = tier(start)
-	var count = int(cfg["piles"+str(level)])+randi_range(-1,1)
-	var loot = int(cfg["loot"+str(level)])+randi_range(0,1)
+	var count = int(cfg["piles"+str(level)])+rng.randi_range(-1,1)
+	var loot = int(cfg["loot"+str(level)])+rng.randi_range(0,1)
 	var candidates = []
 	var gifts = []
 	var paired = []
-	var rest = start+randi_range(13,16)
+	var rest = start+rng.randi_range(13,16)
 	for d in range(start,start+LENGTH):
 		if d<3:
 			continue
@@ -74,8 +89,8 @@ func plan_block(game,start):
 		candidates.append(d)
 		if width>=4 and not crossing and level>=2:
 			paired.append(d)
-	candidates.shuffle()
-	paired.shuffle()
+	shuffle_rows(candidates)
+	shuffle_rows(paired)
 	var occupied = {}
 	var pairs = mini(paired.size(),maxi(0,level-1))
 	var selected = []
@@ -107,7 +122,7 @@ func plan_block(game,start):
 		if occupied.get(d)==1:
 			occupied[d]=2
 			count-=1
-	gifts.shuffle()
+	shuffle_rows(gifts)
 	if start==0 and 4 in gifts:
 		gifts.push_front(4)
 	var drops = {}
@@ -120,7 +135,7 @@ func plan_block(game,start):
 			if spacing==2 and (drops.has(d-1) or drops.has(d+1)):
 				continue
 			drops[d]=true
-	var side = [-1,1].pick_random()
+	var side = 1 if rng.randi()%2 else -1
 	var route = 0.0
 	var snow_pickup = -1
 	if environment(start+LENGTH)==3:
@@ -133,9 +148,9 @@ func plan_block(game,start):
 			plan[d]=[[-edge*.86,hazard_kind(d)],[edge*.86,hazard_kind(d)]]
 			route=0
 		elif occupied.has(d):
-			if not occupied.has(d-1) and randf()<.65:
+			if not occupied.has(d-1) and rng.randf()<.65:
 				side *= -1
-			var x = side*edge*(1.0 if edge<1 else randf_range(.55,.94))
+			var x = side*edge*(1.0 if edge<1 else rng.randf_range(.55,.94))
 			plan[d]=[[x,hazard_kind(d)]]
 			route = -side*minf(.45,edge)
 		elif drops.has(d):
@@ -143,7 +158,7 @@ func plan_block(game,start):
 			if item<0:
 				continue
 			last_item = item
-			plan[d]=[[clampf(route+randf_range(-.16,.16),-edge,edge),item]]
+			plan[d]=[[clampf(route+rng.randf_range(-.16,.16),-edge,edge),item]]
 
 func populate(game,row,d):
 	if d<0:
@@ -179,8 +194,8 @@ func scenery(g,row,d,side,edge):
 		else:
 			g.part(row,Vector3(x,2,0),Vector3(2.2,2.7,2.2),color,1)
 	elif zone==2:
-		g.part(row,Vector3(x,.015,0),Vector3(randf_range(.5,1.7),.025,.09),"bafff2")
+		g.part(row,Vector3(x,.015,0),Vector3(decoration.randf_range(.5,1.7),.025,.09),"bafff2")
 	else:
-		var px=side*(edge+randf_range(1.1,3.5))
+		var px=side*(edge+decoration.randf_range(1.1,3.5))
 		g.part(row,Vector3(px,.09,0),Vector3(.52,.48,.55),color,1)
 		g.part(row,Vector3(px,.34,0),Vector3.ONE*.15,"fff2bd",1)
