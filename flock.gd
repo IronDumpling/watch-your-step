@@ -21,6 +21,7 @@ func start():
 	wave = 0
 	last_hit = -1
 	direction *= -1
+	game.sound.cue("bird",-direction)
 	var side = 1 if game.body.position.x>=0 else -1
 	var center = game.distance+1.9
 	# Favor the side that is already less passable, especially in bottlenecks.

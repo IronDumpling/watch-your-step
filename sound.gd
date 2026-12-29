@@ -1,6 +1,6 @@
 extends Node
 
-# Small synthesized one-shots. Each sound is built once and can overlap other effects.
+# Short game sounds. Each sound is built once and can overlap other effects.
 const RATE = 22050
 var clips = {}
 var voices = []
@@ -29,8 +29,36 @@ func _ready():
 	synth("scan",[[0,.36,1050,1030,.27,0],[.18,.4,1380,1360,.17,0]])
 	synth("use",[[0,.28,245,890,.27,.12],[.06,.31,490,1780,.12,.05]])
 	synth("tap",[[0,.085,680,420,.27,.015]])
-	synth("warning",[[0,.12,875,720,.23,0],[.18,.14,875,720,.2,0]])
 	synth("end",[[.23,.22,392,392,.24,0],[.4,.23,311,311,.24,0],[.58,.41,196,147,.3,0]])
+
+	for id in ["bell","bird","dog","shoe"]:
+		var path = "res://audio/"+id+".wav"
+		# A fresh source checkout may not yet have editor imports. Exports use remapped resources.
+		var source = AudioStreamWAV.load_from_file(path) if FileAccess.file_exists(path) else load(path)
+		for side in range(-4,5) if id in ["dog","shoe"] else [-4,4]:
+			clips[id+str(side)] = stereo_clip(source,side*.25)
+
+# Constant power with some signal in both ears, even at the road edges.
+func stereo_clip(source,pan):
+	var left = sqrt(.5-.4*pan)
+	var right = sqrt(.5+.4*pan)
+	var mono = source.data
+	var data = PackedByteArray()
+	data.resize(mono.size()*2)
+	for i in range(0,mono.size(),2):
+		var sample_value = mono.decode_s16(i)
+		data.encode_s16(2*i,roundi(sample_value*left))
+		data.encode_s16(2*i+2,roundi(sample_value*right))
+	var wav = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = source.mix_rate
+	wav.stereo = true
+	wav.data = data
+	return wav
+
+func cue(id,pan):
+	var side = roundi(clampf(pan,-1,1)*4)
+	play(id+str(side),id=="shoe")
 
 func synth(id,notes):
 	var mix = PackedFloat32Array()
@@ -63,12 +91,12 @@ func update_volume():
 		var gain = master*(steps if voice.has_meta("foot") and voice.get_meta("foot") else 1.0)
 		voice.volume_db = -80 if muted or gain<=0 else linear_to_db(gain)
 
-func play(id):
+func play(id,foot=false):
 	if muted or master<=0:
 		return
 	var voice = voices[cursor]
 	cursor = (cursor+1)%voices.size()
-	var foot = id in ["step","shoe","land","hop"]
+	foot = foot or id in ["step","shoe","land","hop"]
 	voice.set_meta("foot",foot)
 	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" else 1.0
 	voice.stream = clips[id]

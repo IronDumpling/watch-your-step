@@ -14,7 +14,6 @@ var lane
 var half_width
 var pedals
 var rider_legs = []
-var mark
 var phase = 0.0
 
 func setup(root):
@@ -37,6 +36,7 @@ func build(row):
 	next_sample = 0.0
 	rider_legs.clear()
 	bike = game.group(game,Vector3(-direction*(half_width+1.7),0,row.position.z))
+	game.sound.cue("bell",-direction)
 	if direction<0:
 		bike.rotation.y = PI
 	marker = game.part(bike,Vector3.UP*.09,Vector3(game.cfg.bike_radius*2,.26,game.cfg.bike_radius*2),game.GOLD,3)
@@ -72,10 +72,6 @@ func build(row):
 	game.part(bike,Vector3(.18,1.53,0),Vector3(.39,.41,.38),"ffb57a",1)
 	game.part(bike,Vector3(.15,1.68,0),Vector3(.57,.29,.48),game.GOLD,1)
 	game.part(bike,Vector3(.33,1.54,0),Vector3(.13,.09,.38),game.NAVY)
-	mark = game.group(row,Vector3.ZERO)
-	for i in [-1,1]:
-		for j in int(half_width*4):
-			game.part(mark,Vector3(i*(j+.5)*.25,.025,0),Vector3(.15,.025,.065),"ffac20")
 
 func move_leg(n,a,b):
 	n.position = (a+b)*.5
@@ -137,6 +133,5 @@ func tick(dt):
 	animate(dt)
 	roll()
 	if bike.position.x*direction>half_width+1.7:
-		mark.queue_free()
 		bike.queue_free()
 		bike = null

@@ -643,7 +643,7 @@ func aerial(dt):
 	if flock.active:
 		return
 	if not bird and distance>=next_attack:
-		sound.play("warning")
+		sound.cue("bird",-1)
 		clock = 0
 		bird = group(self,Vector3.ZERO)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
@@ -702,6 +702,7 @@ func dog_contacts(old_pos):
 func run_dog(dt):
 	if not dog and distance>=next_dog:
 		dog = group(self,Vector3(dog_x,0,-next_dog-6))
+		sound.cue("dog",dog_x/maxf(.5,road_limit(next_dog+6)))
 		trail_z = dog.position.z+1.4
 		paws.clear()
 		dog_stride = 0

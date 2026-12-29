@@ -54,6 +54,7 @@ func tick(dt):
 	while step_index*.44<=progress:
 		var i=step_index%2
 		var x=direction*(step_index*.44-half-.72)
+		game.sound.cue("shoe",x/half)
 		if absf(x)<=half-.12:
 			game.ground.touch(shoes[i],Vector3(x,0,-crossing+direction*(i*2-1)*.13))
 		step_index+=1
