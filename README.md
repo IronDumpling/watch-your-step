@@ -69,6 +69,7 @@ F1 调参和 F2 输入记录仅在 Godot 编辑器环境中可用。导出包不
 ## 项目结构
 
 - `Main.tscn` 为主场景，`walk.gd` 负责玩法与场景生成。
+- `hero.gd` 用程序生成方案 A 的红帽角色、背包和分节四肢。身体和脚底锚点由玩法提供，髋膝踝通过两段式逆向运动学求解，过长步幅允许裤腿拉伸。手臂、帽子和背包的摆动只影响外观。通过 `tools/hero_test.gd` 检查站立包围盒、表情、脚底锚点与鞋子适配。
 - `movers.gd` 统一管理移动物件。新增物件调用 `movers.register(node, label, radius, bottom, top, path, options)`，高度以模型原点为基准，路线函数按未来世界秒数返回位置。默认按路线移动并在接地时采样，电子设备设置 `electric`。自带动画控制器时设置 `automatic=false` 并自行推进，需精细轮迹或脚印时设置 `custom_contacts=true`，通过 `movers.touch` 传递污染。离场调用 `movers.remove`。示例见 `car.gd` 和 `tools/movers_test.gd`。
 - `course.gd` 负责沿途布置，`flock.gd` 管理迁徙鸟群，`sweeper.gd` 负责扫地车。
 - `menu.gd` 管理菜单、设置和结算，`sound.gd` 合成、加载并按方向播放游戏音效。

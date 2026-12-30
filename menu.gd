@@ -61,8 +61,7 @@ func setup(root):
 		game.body.rotation.y=2.8
 		game.aim.hide()
 		game.hud.hide()
-		for foot in game.feet:
-			foot.rotation.y=2.8
+		title_pose()
 		open("home")
 		if arrival=="home":
 			stage.reveal_home()
@@ -73,11 +72,21 @@ func save():
 		file.set_value("options",pair[0],pair[1])
 	file.save(FILE)
 
+func title_pose():
+	for i in 2:
+		var foot = game.feet[i]
+		foot.position = Vector3((i*2-1)*.19,0,0).rotated(Vector3.UP,2.8)
+		foot.rotation.y = 2.8
+	game.hero.animate(0,true)
+	game.park.follow()
+
 func _process(dt):
 	if visible and not moving and is_instance_valid(showcase):
 		time+=dt
 		game.body.position.y=.89+.024*sin(time*3)
 		game.body.rotation.y=2.8+.09*sin(time*1.3)
+		game.hero.tick(dt)
+		title_pose()
 		title_bird.position.y=2.42+sin(time*3)*.065
 		for i in [2,3]:
 			title_bird.get_child(i).rotation.x=sin(time*11)*(.72 if i==2 else -.72)

@@ -2,6 +2,7 @@ extends Node3D
 
 var park = preload("res://park.gd").new()
 var cam = Camera3D.new()
+var hero = preload("res://hero.gd").new()
 var body = Node3D.new()
 var crown_height = 0.0
 var flock = preload("res://flock.gd").new()
@@ -260,26 +261,7 @@ func _ready():
 	sun.shadow_enabled = true
 	sun.light_energy = .55
 	add_child(body)
-	for i in [-1,1]:
-		var f = group(self,Vector3(i*.19,0,0))
-		feet.append(f)
-		legs.append(part(self,Vector3.ZERO,Vector3.ONE,NAVY))
-		var arm = part(body,Vector3(i*.41,.31,0),Vector3(.2,.46,.26),GOLD)
-		arm.rotation.z = i*.22
-		arm.name = "Arm"+str(i+1)
-		part(body,Vector3(i*.46,.06,0),Vector3.ONE*.22,"ed995e",1).name = "Hand"+str(i+1)
-	part(body,Vector3(0,.32,0),Vector3(.68,.7,.49),GOLD)
-	part(body,Vector3(0,.92,0),Vector3(.65,.59,.59),"ffbc85")
-	part(body,Vector3(0,1,.18),Vector3(.68,.4,.3),"55312c")
-	var cap = part(body,Vector3(0,1.23,0),Vector3(.83,.43,.81),RED,1)
-	crown_height = cap.position.y+cap.get_aabb().end.y*cap.scale.y
-	part(body,Vector3(0,1.16,-.33),Vector3(.76,.08,.53),RED)
-	part(body,Vector3(0,.37,.29),Vector3(.5,.55,.24),"147e95")
-	part(body,Vector3(0,.29,.43),Vector3(.39,.22,.09),"37c8bb")
-	for i in [-1,1]:
-		part(body,Vector3(i*.14,.94,-.306),Vector3(.065,.105,.048),NAVY,1)
-		part(body,Vector3(i*.225,.835,-.304),Vector3(.102,.05,.03),"e98666",1)
-	part(body,Vector3(0,.808,-.301),Vector3(.096,.029,.018),"723d31").name = "Mouth"
+	hero.build(self)
 	shoes.setup(self)
 	park.setup(self,sun)
 	add_child(aim)
@@ -420,19 +402,15 @@ func pose(t):
 	body.position.y = foot_level()+torso_height(t,maxf(charge,0))+shoes.lift
 	var sway = .08+deg_to_rad(cfg.stilt_sway)*shoes.lift/cfg.stilt_lift
 	body.rotation.z = 0.0 if shoes.kind==9 else (sway if side else -sway)*sin(t*PI)
-	align_legs()
+	hero.animate(t)
+	park.follow()
 	var blend = sweeper.camera_progress()
 	cam.size = cfg.zoom+blend*1.25
 	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
 
 func align_legs():
 	park.follow()
-	for i in 2:
-		var a = feet[i].position+Vector3.UP*(.14+shoes.lift)
-		var b = body.position+Vector3((i*2-1)*.18,.04,0)
-		var leg = legs[i]
-		leg.position = (a+b)*.5
-		leg.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.2,a.distance_to(b),.21))
+	hero.solve_legs()
 
 func contact(p):
 	if -p.z<cfg.first_item:
@@ -685,6 +663,7 @@ func land():
 	journal.total_stride += traveled
 	distance = -target.z
 	record("land","%.5f %.5f"%[target.x,traveled])
+	hero.landed()
 	shoes.land(side,target,raised)
 	swing = -1
 	side = 1-side
@@ -974,6 +953,7 @@ func resolve_movers(dt):
 		movers.payout()
 
 func advance(delta):
+	hero.tick(delta)
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
@@ -989,6 +969,8 @@ func advance(delta):
 	exits(dt)
 	run_dog(dt)
 	recoil.settle(self,delta)
+	if recoil.active and (recoil.hold>0 or recoil.duration<=0):
+		hero.animate(0)
 	if recoil.active:
 		recoil.advance(self,delta)
 		if dead:

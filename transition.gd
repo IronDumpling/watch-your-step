@@ -89,9 +89,10 @@ func character(anchor,yaw,phase):
 	g.body.position = anchor+Vector3.UP*(.89+.045*absf(sin(phase)))
 	for i in 2:
 		var foot = g.feet[i]
-		foot.position = anchor+Vector3((i*2-1)*.19,.12*maxf(0,sin(phase)*(1 if i else -1)),0)
+		foot.position = anchor+Vector3((i*2-1)*.19,.12*maxf(0,sin(phase)*(1 if i else -1)),0).rotated(Vector3.UP,yaw)
 		foot.rotation.y = yaw
-	g.align_legs()
+	g.hero.animate(0)
+	g.park.follow()
 
 func enter(quick):
 	begin()

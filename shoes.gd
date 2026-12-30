@@ -22,9 +22,10 @@ func setup(root):
 	game = root
 	for f in game.feet:
 		var skin = game.group(f,Vector3.ZERO)
-		var pad = game.part(skin,Vector3(0,.082,0),Vector3(.26,.16,.41),"ffb880",1)
+		game.hero.soles.append(skin)
+		var pad = game.hero.solid(skin,Vector3(0,.079,.023),Vector3(.26,.158,.366),.065,"ffb27e")
 		for j in 4:
-			game.part(skin,Vector3((j-1.5)*.059,.064,-.176),Vector3(.065,.095,.105),"ffb880",1)
+			game.part(skin,Vector3((j-1.5)*.061,.064,-.166),Vector3(.073,.104,.11),"ffb27e",1)
 		bare.append(game.ground.carrier(game.ground.sole,Vector2(.26,.42),int(game.cfg.foot_loss),pad))
 
 func capacity():
@@ -155,6 +156,7 @@ func fling(t,model,start,side):
 func land(side,p,raised=false,both=false):
 	var contacts = carriers if kind else bare
 	var reason = ""
+	var dirty_side = side
 	if raised:
 		pass # The landing is on an elevated target, clear of any deposit underneath.
 	elif kind==9 or both:
@@ -163,9 +165,11 @@ func land(side,p,raised=false,both=false):
 			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i))
 			if hit!="":
 				reason = hit
+				dirty_side = i
 	else:
 		reason = game.ground.touch(contacts[side],p)
 	if reason!="":
+		game.hero.soiled(dirty_side)
 		game.sound.play("splat")
 	if not kind:
 		if reason!="":

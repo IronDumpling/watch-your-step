@@ -168,6 +168,7 @@ func collide():
 func resolve_contact(a,point):
 	if a.paid:
 		return
+	game.hero.collision(a)
 	game.impact.contact(game,a)
 	game.recoil.contact(game.cfg,a.mass)
 	collect(a,game.cam.unproject_position(point))

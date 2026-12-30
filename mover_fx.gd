@@ -123,20 +123,13 @@ func launch_player():
 	for f in flights:
 		f.pivot.queue_free()
 	flights.clear()
+	game.hero.startled()
 	var parts = []
 	for n in [game.body]+game.legs+game.feet:
 		var copy = n.duplicate()
 		game.add_child(copy)
 		parts.append(copy)
 		n.hide()
-	var torso = parts[0]
-	torso.get_node("Mouth").scale = Vector3(.092,.11,.025)
-	for side in [-1,1]:
-		var arm = torso.get_node("Arm"+str(side+1))
-		var hand = torso.get_node("Hand"+str(side+1))
-		arm.rotation.z = side*2.15
-		arm.position = Vector3(side*.51,.58,-.04)
-		hand.position = Vector3(side*.71,.72,-.08)
 	for shadow in game.park.feet:
 		shadow.hide()
 	throw_model(parts,game.body.position+Vector3.UP*.26,2.36,true)
