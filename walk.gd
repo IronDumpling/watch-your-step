@@ -414,7 +414,7 @@ func pose(t):
 	var sway = .08+deg_to_rad(cfg.stilt_sway)*shoes.lift/cfg.stilt_lift
 	body.rotation.z = 0.0 if shoes.kind==9 else (sway if side else -sway)*sin(t*PI)
 	align_legs()
-	var blend = smoothstep(0,1,sweeper.camera_blend)
+	var blend = sweeper.camera_progress()
 	cam.size = cfg.zoom+blend*1.25
 	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
 
@@ -446,13 +446,15 @@ func dirty_landing():
 		return ground.at(jump_foot(target,0))!=null or ground.at(jump_foot(target,1))!=null
 	return ground.at(target)!=null
 
-func preview(launch=false):
-	var base = jump_center if shoes.kind==9 else feet[1-side].position
-	var mouse = get_viewport().get_mouse_position()
+func aim_angle(base,mouse):
 	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
 	var diff = point-base
 	var limit = deg_to_rad(cfg.angle)
-	var theta = clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense*menu.sensitivity,-limit,limit)
+	return clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense*menu.sensitivity,-limit,limit)
+
+func preview(launch=false):
+	var base = jump_center if shoes.kind==9 else feet[1-side].position
+	var theta = aim_angle(base,get_viewport().get_mouse_position())
 	if launch:
 		if journal.replay:
 			theta = journal.angles.pop_front()
@@ -471,7 +473,8 @@ func preview(launch=false):
 	update_marker()
 
 func update_marker():
-	aim.position = target+Vector3.UP*.09
+	# Offset toward the camera along the sightline, preserving the exact screen point.
+	aim.position = target+cam.global_basis.z*.1
 	sole_marks[1].visible = shoes.kind==9
 	sole_marks[0].position.x = -.17 if shoes.kind==9 else 0.0
 	sole_marks[1].position.x = .17
@@ -969,7 +972,6 @@ func advance(delta):
 			return
 		resolve_movers(dt)
 		if not recoil.active and not recoil.begin(self):
-			preview()
 			stride.landed(self)
 	elif swing>=0:
 		var jump = shoes.kind==9

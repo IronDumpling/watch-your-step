@@ -126,6 +126,18 @@ func animate(dt):
 		tires[i].rotation.x -= dt*speed/.295
 	warning.rotation.y = clock*10
 
+# Widen the view as the feet approach the chase. Time alone must never
+# move the ground under a stationary cursor, including during a charge.
+func camera_progress():
+	if not game.cfg.sweeper_on:
+		return 0.0
+	var end = game.cfg.sweeper_start
+	var span_m = minf(6.0,end)
+	var lead = -minf(game.feet[0].position.z,game.feet[1].position.z)
+	var progress = 1.0 if span_m<=0 else clampf((lead-end+span_m)/span_m,0,1)
+	camera_blend = maxf(camera_blend,progress)
+	return smoothstep(0,1,camera_blend)
+
 func tick(dt):
 	if not game.cfg.sweeper_on:
 		return
@@ -144,7 +156,6 @@ func tick(dt):
 	# Sweep the whole traveled strip, including long frames. Never clean behind the vehicle again.
 	game.ground.clean(func(p): return -p.z>=previous-.025 and -p.z<=front+.025)
 	animate(dt)
-	camera_blend = move_toward(camera_blend,1.0,dt*1.2)
 	if gap<=0:
 		game.blink("ff162f")
 		game.finish("被扫地车追上了",true)

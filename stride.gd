@@ -38,7 +38,10 @@ func advance(seconds):
 		queue.back().time += seconds
 
 func landed(g):
-	if queue.is_empty() or g.dead:
+	if g.dead:
+		return
+	if queue.is_empty():
+		g.preview()
 		return
 	var next = queue.pop_front()
 	start(g,next.time)
