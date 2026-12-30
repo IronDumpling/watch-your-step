@@ -1,6 +1,38 @@
 extends PanelContainer
 
 const SPEC = {
+	"b_mode":["失衡  0 关 / 1 记录 / 2 开",2,0,2,1],
+	"b_enter":["进入失衡阈值",.70,.1,1,.01],
+	"b_safe":["回稳需低于",.55,.01,1,.01],
+	"b_warn":["落点预警阈值",.55,.01,1,.01],
+	"b_tries":["补救步数",1,1,5,1],
+	"b_wide":["横跨起算 · 米",.65,0,2,.01],
+	"b_wide_end":["横跨满值 · 米",1.15,.01,3,.01],
+	"b_cross":["交叉起算 · 米",.08,0,1,.01],
+	"b_cross_end":["交叉满值 · 米",.38,.01,2,.01],
+	"b_stance":["横跨 / 交叉权重",.9,0,2,.01],
+	"b_long":["纵向跨度起算比例",.85,0,.99,.01],
+	"b_span":["纵向叠加权重",.12,0,1,.01],
+	"b_turn":["转向起算 · 度",65,0,179,1],
+	"b_turn_end":["转向满值 · 度",120,1,180,1],
+	"b_turn_weight":["连续转向权重",.20,0,1,.01],
+	"b_min_move":["忽略微调 · 米",.12,0,.8,.01],
+	"b_height":["增高每米风险增幅",.12,0,1,.01],
+	"b_height_cap":["高度倍率上限",1.2,1,2,.01],
+	"b_hit":["来向冲击权重",.55,0,2,.01],
+	"b_hit_cap":["冲击风险上限",.65,0,1,.01],
+	"b_same":["受力侧支撑倍率",.8,0,2,.05],
+	"b_opposite":["对侧支撑倍率",1.1,0,2,.05],
+	"b_both":["双脚支撑倍率",.75,0,2,.05],
+	"b_lean":["身体侧倾 · 度",16,0,32,1],
+	"b_wobble":["摇晃幅度 · 度",4,0,12,.5],
+	"b_freq":["摇晃频率 · 次/秒",1.65,.1,4,.05],
+	"b_arm":["张臂角度 · 度",83,20,110,1],
+	"b_rise":["进入摇晃 · 秒",.16,.04,.6,.01],
+	"b_release":["收臂回稳 · 秒",.12,.04,.6,.01],
+	"b_hint_angle":["预警脚印倾角 · 度",8,0,30,1],
+	"b_hint":["琥珀弧宽度倍率",1,0,2,.05],
+	"b_notice":["补救提示 · 秒",1.8,0,5,.1],
 	"sweeper_speed":["扫地车初速 · 米/秒",.7,.05,4,.05],
 	"acceleration":["加速度 · 米/秒²",.004,0,.1,.001],
 	"speed_cap":["扫地车限速 · 米/秒",2.5,.1,5,.05],
@@ -141,13 +173,16 @@ const SPEC = {
 	"precision":["踩狗奖励半径",.36,.12,.55,.02],
 	"trail":["狗排便间隔 · 米",3,2,8,.5]
 }
-const PATH = "user://tuning.cfg"
+const PATH = "user://balance-tuning.cfg"
 var values = {}
 var inputs = {}
 var enabled
 var push_enabled
 var graph
 var note
+var filter_box
+var scroll
+var balance_stats
 
 func developer_build():
 	return OS.has_feature("editor") and not OS.has_feature("template")
@@ -187,7 +222,7 @@ func setup(font):
 	var layout = HBoxContainer.new()
 	layout.add_theme_constant_override("separation",32)
 	add_child(layout)
-	var scroll = ScrollContainer.new()
+	scroll = ScrollContainer.new()
 	scroll.custom_minimum_size.x = 470
 	layout.add_child(scroll)
 	var list = VBoxContainer.new()
@@ -246,11 +281,35 @@ func setup(font):
 	graph.width = 4
 	graph.default_color = Color("16e8bd")
 	right.add_child(note)
+	filter_box = CheckBox.new()
+	filter_box.text = "只看失衡与补救步"
+	filter_box.toggled.connect(filter_balance)
+	right.add_child(filter_box)
+	balance_stats = Label.new()
+	balance_stats.add_theme_font_size_override("font_size",16)
+	right.add_child(balance_stats)
+	visibility_changed.connect(refresh_stats)
 	button(right,"保存并重新开始",save)
 	button(right,"恢复默认值（待保存）",defaults)
 	button(right,"取消并继续   F1",cancel)
 	redraw(0)
 	hide()
+
+func filter_balance(on):
+	for key in inputs:
+		inputs[key].get_parent().visible = not on or key.begins_with("b_")
+	enabled.visible = not on
+	push_enabled.visible = not on
+	scroll.scroll_vertical = 0
+
+func refresh_stats():
+	if not visible:
+		return
+	var b = get_parent().balance
+	var s = b.last
+	balance_stats.text = "落点 %.2f   上一步 %.2f   失手 %d 次" % [b.preview.get("risk",0.),s.get("risk",0.),b.failures]
+	if not s.is_empty():
+		balance_stats.text += "\n横跨 %.2f  交叉 %.2f  急转 %.2f  冲击 %.2f"%[s.wide,s.cross,s.turn,s.force]
 
 func redraw(_v):
 	var v = {}
@@ -276,6 +335,13 @@ func cancel():
 	hide()
 
 func save():
+	for pair in [["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
+		if inputs[pair[0]].value>=inputs[pair[1]].value:
+			note.text = SPEC[pair[0]][0]+" 必须小于满值"
+			return
+	if maxf(inputs.b_safe.value,inputs.b_warn.value)>inputs.b_enter.value:
+		note.text = "回稳、预警阈值不能超过失衡阈值"
+		return
 	var cfg = ConfigFile.new()
 	cfg.set_value("game","speed_curve_version",1)
 	cfg.set_value("game","sweeper_on",enabled.button_pressed)

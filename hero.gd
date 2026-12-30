@@ -178,11 +178,16 @@ func animate(t,title=false):
 	var dirty = smoothstep(0.,.5,dirty_left) if not home else 0.
 	var spring = sin(PI*settle_left/.155)
 	var side = 1 if g.side else -1
+	var unsteady = 0. if home or launching else g.balance.amount
+	var wobble = sin(time*g.cfg.b_freq*TAU)*unsteady
+	var tilt = 0. if home or launching else g.balance.tilt+deg_to_rad(g.cfg.b_wobble)*wobble
 	var shift = 0. if home or bounce else -side*(.062*windup+.072*wave)
 	var stance = g.feet[0].position.distance_to(g.feet[1].position)
 	var lower = .11*smoothstep(.55,1.4,stance)*windup
 	pelvis.position = Vector3(shift,.011*sin(time*3.)-.059*spring+.006*full-lower,.05*windup)
 	chest.rotation = Vector3(-.35*windup+.14*wave+.36*hit+.13*dirty-.093*spring,.14*side*wave,-shift*.75-lean*hit*.29)
+	chest.rotation.z -= tilt
+	pack.rotation.z = .16*tilt+.059*wobble
 	pack.rotation.x = -.04-.14*spring-.1*wave+.03*sin(time*3.)
 	var glance = smoothstep(.57,1.,sin(time*1.48))
 	var look = (.285-.18*glance if title else -.065*glance)+.13*windup-.25*dirty+.08*hit
@@ -192,6 +197,7 @@ func animate(t,title=false):
 		var counter = 1. if bounce or i!=g.side else -1.
 		var spread = .116+.012*sin(time*3.)+.39*windup+wave*(1.12 if bounce else .73)+hit*.95+dirty*.46
 		var arm = arms[i]
+		spread = lerpf(spread,deg_to_rad(g.cfg.b_arm)+signum*(.6*tilt+.2*wobble),unsteady)
 		arm[0].rotation = Vector3(-.57*windup+.64*counter*wave-.12+hit*.38,0,signum*spread)
 		arm[1].rotation.x = .17+.21*windup+.31*wave+.32*dirty
 		if launching:

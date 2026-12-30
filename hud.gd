@@ -551,7 +551,10 @@ func status():
 		label = "击退"
 	elif game.charge>=1 and game.slow_left<=0:
 		label = "即将起跳" if shoe.kind==9 else "即将迈步"
-	words(label,583,649,17,GOLD if game.charge>=1 else MUTED,110)
+	var balancing = game.cfg.b_mode==2 and game.balance.unstable
+	if balancing and not game.recoil.active:
+		label = "补救 · "+("双脚" if shoe.kind==9 else ("右脚" if game.side else "左脚"))
+	words(label,583,649,17,GOLD if balancing or game.charge>=1 else MUTED,110)
 	words("%.2f 米"%stride,706,649,19,WHITE,105)
 	box(x,662,length,10,Color("415d70"),5)
 	if shoe.bonus()>0:
@@ -581,6 +584,8 @@ func _draw():
 	equipment()
 	var msg = game.feedback if game.feedback_time>0 else ""
 	draw_wallet()
+	if msg=="" and game.cfg.b_mode==2 and game.balance.notice_left>0:
+		msg = game.balance.notice
 	if msg=="" and zone_left>0:
 		msg = "%02d   %s"%[zone+1,game.course.NAMES[zone%game.course.NAMES.size()]]
 	if msg!="":

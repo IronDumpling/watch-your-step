@@ -1,7 +1,7 @@
 extends RefCounted
 
 # All positions are in road space. Path callbacks take future simulation seconds.
-var wallet_path = "user://wardrobe.cfg"
+var wallet_path = "user://balance-wallet.cfg"
 var game
 var fx = preload("res://mover_fx.gd").new()
 var actors = []
@@ -186,6 +186,7 @@ func resolve_contact(a,point,phase=-1.):
 	var factor = impact_factor(a,phase)
 	game.impact.contact(game,a,factor)
 	game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
+	game.balance.contact(game,a,factor)
 	collect(a,game.cam.unproject_position(point))
 	launch(a)
 

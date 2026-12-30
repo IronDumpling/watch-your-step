@@ -20,6 +20,7 @@ var dog_stride = 0.0
 var dog_pair = 0
 var legs = []
 var side = 0
+var balance = preload("res://balance.gd").new()
 var aim = Node3D.new()
 var ring
 var charge = -1.0
@@ -267,6 +268,7 @@ func _ready():
 	shoes.setup(self)
 	park.setup(self,sun)
 	add_child(aim)
+	balance.setup(self)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
 	ring.add_child(overlap)
 	overlap.mesh = ImmediateMesh.new()
@@ -278,8 +280,8 @@ func _ready():
 	hud.setup(self)
 	grow()
 	add_child(panel)
-	if FileAccess.file_exists("user://walk.dat"):
-		scores = FileAccess.open("user://walk.dat",FileAccess.READ).get_var()
+	if FileAccess.file_exists("user://balance-scores.dat"):
+		scores = FileAccess.open("user://balance-scores.dat",FileAccess.READ).get_var()
 	pose(0)
 	add_child(menu)
 	menu.setup(self)
@@ -450,6 +452,7 @@ func preview(launch=false):
 			journal.angles.append(theta)
 	var length = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*length
+	var intended = target
 	target = keep_inside(target)
 	# Use the remaining length to approach the entrance without snapping sideways.
 	if target.distance_to(base)>length+.0001:
@@ -458,6 +461,7 @@ func preview(launch=false):
 		target = base+Vector3(dx,0,-forward)
 		if absf(target.x)>road_limit(-target.z):
 			target.z = base.z
+	balance.predict(self,base,intended,launch)
 	update_marker()
 
 func update_marker():
@@ -471,6 +475,7 @@ func update_marker():
 		if mark.visible:
 			mark.material_override = marker_material(RED if ground.at(target+mark.position) else "ffffff")
 	update_overlap()
+	balance.draw_hint(self)
 
 func marker_material(tint):
 	if not mats.has("ring"+tint):
@@ -666,6 +671,7 @@ func land():
 	distance = -target.z
 	record("land","%.5f %.5f"%[target.x,traveled])
 	hero.landed()
+	balance.land(self)
 	shoes.land(side,target,raised)
 	swing = -1
 	side = 1-side
@@ -706,7 +712,7 @@ func finish(reason,chased=false):
 	scores.reverse()
 	if scores.size()>5:
 		scores.resize(5)
-	var file = FileAccess.open("user://walk.dat",FileAccess.WRITE)
+	var file = FileAccess.open("user://balance-scores.dat",FileAccess.WRITE)
 	if file:
 		file.store_var(scores)
 	hud.hide()
@@ -946,6 +952,7 @@ func resolve_movers(dt):
 
 func advance(delta):
 	hero.tick(delta)
+	balance.tick(self,delta)
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
