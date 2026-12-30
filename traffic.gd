@@ -21,11 +21,6 @@ func setup(root):
 	game = root
 	next_crossing = int(game.cfg.crossing)
 
-func bar(parent,a,b,r,c):
-	var n = game.part(parent,(a+b)*.5,Vector3(r,a.distance_to(b),r),c)
-	n.quaternion = Quaternion(Vector3.UP,(b-a).normalized())
-	return n
-
 func lead():
 	return game.cfg.bike_lead+RUN_IN*.8/game.cfg.bike_speed
 
@@ -44,9 +39,10 @@ func build(row):
 	game.sound.cue("bell",-direction,bike)
 	if direction<0:
 		bike.rotation.y = PI
-	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,1.82,future,{"impact_sound":"hit_bike","mass":game.cfg.bike_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
-	var rear = Vector3(-.55,.33,0)
-	var front = Vector3(.55,.33,0)
+	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,game.art.BIKE.y,future,{"impact_sound":"hit_bike","mass":game.cfg.bike_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
+	var m = game.art
+	var rear = Vector3(-.57,.33,0)
+	var front = Vector3(.57,.33,0)
 	var seat = Vector3(-.22,.9,0)
 	var fork = Vector3(.4,.88,0)
 	var hub = Vector3(0,.32,0)
@@ -55,40 +51,59 @@ func build(row):
 		wheels.append(wheel)
 		var tire = game.part(wheel,Vector3.ZERO,Vector3(.66,.54,.66),"202338",3)
 		tire.rotation.x = PI/2
-		tires.append(game.ground.carrier(game.ground.tread,Vector2(game.ground.WHEEL_STEP,game.cfg.smear),int(game.cfg.tire_loss),tire))
+		tires.append(game.ground.moving_carrier(game.ground.tread,Vector2(game.ground.WHEEL_STEP,game.cfg.smear),int(game.cfg.tire_loss),tire,Vector3(0,0,.466),Vector3(.292,.205,.127)))
 		for i in 4:
 			game.part(wheel,Vector3.ZERO,Vector3(.024,.55,.024),"d2f2fa").rotation.z = PI*i/4
 		game.part(wheel,Vector3.ZERO,Vector3(.1,.1,.14),game.GOLD)
 	for pair in [[rear,seat],[rear,hub],[hub,fork],[seat,fork],[seat,hub],[front,fork]]:
-		bar(bike,pair[0],pair[1],.067,"0086ae")
-	game.part(bike,seat,Vector3(.3,.09,.19),game.NAVY)
-	bar(bike,fork,Vector3(.44,1.04,0),.055,game.NAVY)
-	game.part(bike,Vector3(.44,1.04,0),Vector3(.08,.065,.52),game.NAVY)
+		m.rod(bike,pair[0],pair[1],.066,"0096a0")
+	m.solid(bike,seat,Vector3(.295,.088,.211),.044,m.INK)
+	m.rod(bike,fork,Vector3(.44,1.04,0),.055,m.INK)
+	m.solid(bike,Vector3(.44,1.04,0),Vector3(.08,.065,.7),.032,m.INK)
 	pedals = game.group(bike,hub)
 	for i in [-1,1]:
 		var z = i*.15
-		var hip = Vector3(-.2,.98,z)
+		var hip = Vector3(-.2,.961,z)
 		var foot = game.group(pedals,Vector3(.14*i,0,z))
-		var thigh = game.part(bike,Vector3.ZERO,Vector3.ONE,game.NAVY)
-		var shin = game.part(bike,Vector3.ZERO,Vector3.ONE,"ffad78")
+		var thigh = m.solid(bike,Vector3.ZERO,Vector3.ONE,.35,m.INK)
+		var shin = m.solid(bike,Vector3.ZERO,Vector3.ONE,.42,"ffad78")
+		m.solid(foot,Vector3(.03,0,0),Vector3(.252,.116,.137),.05,m.MILK)
+		m.rod(pedals,Vector3.ZERO,foot.position,.043,m.INK)
 		rider_legs.append([hip,foot,thigh,shin])
-		bar(bike,Vector3(.06,1.3,z),Vector3(.44,1.04,z),.105,"ffad78")
-	bar(bike,Vector3(-.21,.96,0),Vector3(.1,1.39,0),.36,"fc582e")
-	game.part(bike,Vector3(.18,1.53,0),Vector3(.39,.41,.38),"ffb57a",1)
-	game.part(bike,Vector3(.15,1.68,0),Vector3(.57,.29,.48),game.GOLD,1)
-	game.part(bike,Vector3(.33,1.54,0),Vector3(.13,.09,.38),game.NAVY)
+		var shoulder = Vector3(.063,1.288,i*.185)
+		var elbow = Vector3(.211,1.109,i*.247)
+		var hand = Vector3(.435,1.058,i*.274)
+		m.rod(bike,shoulder,elbow,.166,"fc542d")
+		m.rod(bike,elbow,hand,.108,"ffb783")
+		m.ball(bike,hand,Vector3.ONE*.139,"ffb783")
+	m.solid(bike,Vector3(-.201,.967,0),Vector3(.333,.268,.414),.119,m.INK)
+	m.solid(bike,Vector3(-.056,1.196,0),Vector3(.327,.516,.413),.131,"ff552d").rotation.z = -.734
+	var head = m.joint(bike,"Helmet",Vector3(.193,1.504,0))
+	m.solid(head,Vector3.ZERO,Vector3(.417,.39,.44),.118,"ffb57a")
+	m.solid(head,Vector3(-.133,.058,0),Vector3(.198,.291,.461),.079,"523134")
+	m.solid(head,Vector3(.191,.031,0),Vector3(.099,.141,.456),.047,"192e49")
+	m.solid(head,Vector3(.092,.041,0),Vector3(.197,.048,.471),.021,"192e49")
+	m.solid(head,Vector3(.209,-.083,0),Vector3(.021,.026,.079),.01,m.INK)
+	m.solid(head,Vector3(-.015,.212,0),Vector3(.562,.257,.522),.123,"ffbf0a")
+	m.solid(head,Vector3(.18,.132,0),Vector3(.253,.061,.426),.03,"ffb311")
+	for i in [-1,1]:
+		m.ball(head,Vector3(0,-.005,i*.219),Vector3(.094,.113,.055),"ffae7c")
+		m.solid(head,Vector3(-.03,.333,i*.078),Vector3(.205,.022,.04),.011,"be751c")
+	animate(0)
 
 func move_leg(n,a,b):
 	n.position = (a+b)*.5
-	n.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.125,a.distance_to(b),.125))
+	n.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.146,a.distance_to(b)+.054,.146))
 
 func animate(dt):
 	phase -= dt*game.cfg.bike_speed/.33
 	for w in wheels:
 		w.rotation.z = phase
 	pedals.rotation.z = phase*.55
+	bike.get_node("Helmet").rotation.x = .095*sin(pedals.rotation.z)
 	for leg in rider_legs:
 		var a = leg[0]
+		leg[1].rotation.z = -pedals.rotation.z
 		var b = bike.to_local(leg[1].global_position)
 		var knee = (a+b)*.5+Vector3(.22,.08,0)
 		move_leg(leg[2],a,knee)

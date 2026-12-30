@@ -2,6 +2,7 @@ extends Node3D
 
 var park = preload("res://park.gd").new()
 var cam = Camera3D.new()
+var art = preload("res://moving_art.gd").new()
 var hero = preload("res://hero.gd").new()
 var body = Node3D.new()
 var crown_height = 0.0
@@ -261,6 +262,7 @@ func _ready():
 	sun.shadow_enabled = true
 	sun.light_energy = .55
 	add_child(body)
+	art.g = self
 	hero.build(self)
 	shoes.setup(self)
 	park.setup(self,sun)
@@ -754,8 +756,7 @@ func exits(dt):
 			departing.remove_at(i)
 
 func flap(node,phase):
-	for i in [2,3]:
-		node.get_child(i).rotation.x = sin(phase)*.59*(1 if i==2 else -1)
+	art.flap(node,phase)
 
 func bird_future(t):
 	var p = bird.position
@@ -788,10 +789,7 @@ func aerial(dt):
 		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
-		part(bird,Vector3.ZERO,Vector3(.85,cfg.bird_thickness,.48),"ffffff",1)
-		part(bird,Vector3(.46,0,0),Vector3(.32,.16,.21),GOLD)
-		for i in [-1,1]:
-			part(bird,Vector3(0,.09,i*.42),Vector3(.36,.09,.76),NAVY)
+		art.gull(bird,cfg.bird_thickness,1)
 		drop = part(self,Vector3.ZERO,Vector3(.25,.46,.25),"ffffff",1)
 		drop.hide()
 	if not warning:
@@ -883,18 +881,8 @@ func run_dog(dt):
 		paws.clear()
 		dog_stride = 0
 		dog_pair = 0
-		part(dog,Vector3(0,.4,0),Vector3(.54,.43,.83),"ce7537")
-		part(dog,Vector3(0,.65,.37),Vector3(.59,.56,.5),"ee9847")
-		part(dog,Vector3(0,.55,.65),Vector3(.34,.22,.19),"fff2d8")
-		part(dog,Vector3(0,.6,.75),Vector3.ONE*.12,NAVY)
-		part(dog,Vector3(0,.69,-.46),Vector3(.13,.49,.13),"ffffff").rotation.x = -.5
-		for i in [-1,1]:
-			part(dog,Vector3(i*.24,.92,.33),Vector3(.22,.34,.24),"74412c",2)
-			part(dog,Vector3(i*.15,.73,.63),Vector3.ONE*.08,NAVY)
-			for j in [-1,1]:
-				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
-				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
-		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"impact_sound":"hit_dog","mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
+		art.puppy(dog)
+		movers.register(dog,"狗狗",cfg.precision,0,art.DOG.y,dog_future,{"impact_sound":"hit_dog","mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)
@@ -902,8 +890,7 @@ func run_dog(dt):
 			dog_entry -= elapsed
 			dt -= elapsed
 			if dog_entry>0:
-				for i in 4:
-					paws[i].stain.rotation.x = sin(dog.position.dot(dog_axis())*-TAU/.7)*(.6 if i in [0,3] else -.6)
+				art.trot(dog,(dog_route_start()-dog.position).dot(dog_axis())*TAU/.7)
 				return
 		if not dog_called and (dog_dir!=0 or dog.position.z>=body.position.z-3):
 			dog_called = true
@@ -911,10 +898,7 @@ func run_dog(dt):
 		var old_pos = dog.position
 		dog.position = dog_future(dt)
 		dog_contacts(old_pos)
-		for i in 4:
-			var phase = TAU*(dog_stride/.7)+PI*(dog_pair+(1 if i in [1,2] else 0))
-			paws[i].stain.rotation.x = sin(phase)*.6
-			paws[i].stain.position.y = .17+.08*(1-cos(phase))
+		art.trot(dog,TAU*(dog_stride/.7)+PI*dog_pair)
 		var travel = (dog.position-dog_route_start()).dot(dog_axis())
 		while travel>=dog_trail:
 			var p = dog.position-dog_axis()*(travel-dog_trail+.86)

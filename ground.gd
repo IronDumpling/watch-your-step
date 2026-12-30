@@ -8,6 +8,7 @@ class Carrier:
 	var size: Vector2
 	var loss: int
 	var stain: MeshInstance3D
+	var residue
 	var clean_material
 	var last_source = -1
 
@@ -30,6 +31,14 @@ func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
 	if stain:
 		c.clean_material = stain.material_override
 		carriers.append(weakref(c))
+	return c
+
+# A local clump follows the shoe or rotating tyre even off the road.
+# The detector still highlights the full contact surface separately.
+func moving_carrier(stamp,size,loss,stain,offset,clump_size):
+	var c = carrier(stamp,size,loss,stain)
+	c.residue = game.part(stain,offset,clump_size,"81442c",1)
+	c.residue.hide()
 	return c
 
 func register(node, amount, size, reason, tint, round_shape = false):
@@ -86,6 +95,10 @@ func set_carrier_highlight(active):
 			refresh(c)
 
 func refresh(c):
+	if is_instance_valid(c.residue):
+		c.residue.visible = c.amount>0
+		if c.amount>0:
+			c.residue.material_override = game.paint(c.tint.to_html(false))
 	if is_instance_valid(c.stain):
 		c.stain.material_override = game.paint(c.tint.to_html(false)) if highlight_carriers and c.amount>0 else c.clean_material
 

@@ -7,8 +7,8 @@ var wheels = []
 var tires = []
 var lights = []
 var next_z
-const TRACK = .54
-const AXLE = .61
+const TRACK = .615
+const AXLE = .91
 
 func setup(root):
 	game = root
@@ -16,29 +16,38 @@ func setup(root):
 
 func build():
 	var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))
-	node = game.group(game,Vector3(0,0,top.z-1.3))
+	node = game.group(game,Vector3(0,0,top.z-game.art.CAR.z*.5-.1))
 	next_z = node.position.z
 	wheels.clear()
 	tires.clear()
 	lights.clear()
-	game.part(node,Vector3(0,.44,0),Vector3(1.19,.46,1.94),"15aeba")
-	game.part(node,Vector3(0,.76,-.14),Vector3(1.03,.52,1.12),"244467")
-	game.part(node,Vector3(0,1.05,-.14),Vector3(1.13,.12,1.21),"fff0b0")
-	game.part(node,Vector3(0,.32,.99),Vector3(1.23,.12,.11),game.NAVY)
-	game.part(node,Vector3(0,.47,.98),Vector3(.38,.13,.04),"fff9cf")
+	var m = game.art
+	var cab = m.joint(node,"Cab",Vector3(0,.581,0))
+	m.solid(cab,Vector3.ZERO,Vector3(1.377,.643,2.85),.197,"14b5b7")
+	m.solid(cab,Vector3(0,.444,-.157),Vector3(1.235,.696,1.855),.168,"213956")
+	m.solid(cab,Vector3(0,.795,-.304),Vector3(1.271,.148,1.568),.073,"fff0bf")
+	for end in [-1,1]:
+		m.solid(cab,Vector3(0,-.211,end*1.404),Vector3(1.321,.161,.192),.08,m.INK)
+		m.solid(cab,Vector3(0,-.216,end*1.483),Vector3(.344,.097,.033),.015,m.MILK)
+	for i in 2:
+		m.solid(cab,Vector3(0,.011+i*.105,1.425),Vector3(.324,.057,.039),.019,m.INK)
 	# Spread the front tyres' finite load over a full screen of travel.
 	var span = game.cam.size/.777+3.0
 	var front_loss = maxi(1,mini(int(game.cfg.tire_loss),floori(game.cfg.carry_mass*game.ground.WHEEL_STEP/span)))
 	for side in [-1,1]:
-		game.part(node,Vector3(side*.53,.86,-.1),Vector3(.04,.4,.075),"15aeba")
-		game.part(node,Vector3(side*.63,.76,.36),Vector3(.23,.12,.14),"ffd452")
-		lights.append(game.part(node,Vector3(side*.42,.53,.98),Vector3(.23,.19,.09),"fff59e",1))
+		m.solid(cab,Vector3(side*.609,.5,-.126),Vector3(.05,.437,.086),.024,m.TEAL)
+		m.solid(cab,Vector3(side*.685,.342,.49),Vector3(.23,.144,.156),.064,"ffbd16")
+		m.solid(cab,Vector3(side*.69,.196,-.12),Vector3(.029,.047,.162),.014,m.MILK)
+		m.solid(cab,Vector3(side*.409,.047,-1.418),Vector3(.201,.162,.073),.036,"fa4634")
+		lights.append(m.ball(cab,Vector3(side*.431,.092,1.403),Vector3(.26,.26,.132),"fff59e"))
 		for axle in [1,-1]:
-			var wheel = game.part(node,Vector3(side*TRACK,.215,axle*AXLE),Vector3(.215,.43,.43),game.NAVY,1)
-			game.part(wheel,Vector3(side*.495,0,0),Vector3(.11,.52,.52),"fff4d9",1)
+			var wheel = game.group(node,Vector3(side*TRACK,.307,axle*AXLE))
+			var rubber = m.disc(wheel,Vector3.ZERO,.307,.247,m.INK)
+			m.disc(wheel,Vector3(side*.124,0,0),.174,.032,m.MILK)
+			m.disc(wheel,Vector3(side*.142,.072,0),.033,.013,"d0b992")
 			wheels.append(wheel)
-			tires.append(game.ground.carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),wheel))
-	game.movers.register(node,"汽车",.68,0,1.11,future,{"impact_sound":"hit_car","mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":.52,"custom_contacts":true})
+			tires.append(game.ground.moving_carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),rubber,Vector3(-.28,0,0),Vector3(.081,.271,.181)))
+	game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"impact_sound":"hit_car","mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
 
 func stamp(n,tint):
 	n.rotation.y = PI*.5
@@ -79,10 +88,11 @@ func tick(dt):
 	for light in lights:
 		light.material_override = game.paint("495276" if game.stop_left>0 else "fff59e")
 	node.position = future(dt)
+	node.get_node("Cab").position.y = .581+.018*sin(node.position.z*4.)
 	for wheel in wheels:
-		wheel.rotation.x += dt*game.cfg.car_speed/.215
+		wheel.rotation.x += dt*game.cfg.car_speed/.307
 	roll()
-	if game.below_screen(node,1.1,1.14):
+	if game.below_screen(node,game.art.CAR.z*.5,game.art.CAR.y):
 		game.movers.remove(node)
 		node.queue_free()
 		interrupt()

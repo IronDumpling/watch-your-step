@@ -50,11 +50,7 @@ func setup(root):
 			var w = .59-i*.14
 			game.part(pile,Vector3(.04*i,.12+.14*i,0),Vector3(w,.28,w),"713820",1)
 		title_bird = game.group(showcase,Vector3(.9,2.42,-.42))
-		game.part(title_bird,Vector3.ZERO,Vector3(.68,.36,.45),"fffaf3",1)
-		game.part(title_bird,Vector3(-.34,.01,.04),Vector3(.27,.13,.18),game.GOLD)
-		for i in [-1,1]:
-			game.part(title_bird,Vector3(.02,.08,i*.35),Vector3(.31,.075,.57),game.NAVY)
-		game.part(title_bird,Vector3(-.2,.07,.17),Vector3.ONE*.068,game.NAVY,1)
+		game.art.gull(title_bird,.36,-1,true)
 		game.cam.size=3.8
 		game.cam.rotation_degrees=Vector3(-28,0,0)
 		game.cam.position=Vector3(-1.19,4.14,5.52)
@@ -88,8 +84,7 @@ func _process(dt):
 		game.hero.tick(dt)
 		title_pose()
 		title_bird.position.y=2.42+sin(time*3)*.065
-		for i in [2,3]:
-			title_bird.get_child(i).rotation.x=sin(time*11)*(.72 if i==2 else -.72)
+		game.flap(title_bird,time*11)
 
 func style(c,r=15):
 	var bg=StyleBoxFlat.new()

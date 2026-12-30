@@ -22,22 +22,22 @@ const WHITE = "fff3cf"
 const GLASS = "235976"
 
 func block(parent,x,y,z,w,h,d,color):
-	return game.part(parent,Vector3(x,y,z),Vector3(w,h,d),color)
+	return game.art.solid(parent,Vector3(x,y,z),Vector3(w,h,d),minf(.155,minf(w,minf(h,d))*.4),color)
 
 func build():
 	vehicle = game.group(game,Vector3.ZERO)
-	game.movers.fx.device(vehicle,Vector3(0,1.87,1.12))
+	game.movers.fx.device(vehicle,Vector3(0,game.art.TRUCK.y+.055,1.12))
 	block(vehicle,0,.38,1.51,1.48,.34,1.92,INK)
-	block(vehicle,0,.83,2.02,1.48,.85,1.18,"31a198")
-	block(vehicle,0,1.29,2.04,1.34,.12,1.08,"87d9bf")
+	block(vehicle,0,.909,2.04,1.524,1.06,1.22,"16b3ac")
+	block(vehicle,0,1.423,2.04,1.14,.084,.85,"169994")
 	for i in 4:
-		block(vehicle,0,1.37,1.75+i*.18,.94,.045,.07,INK)
+		block(vehicle,0,1.48,1.75+i*.18,.94,.045,.07,INK)
 	block(vehicle,0,.75,.96,1.51,.54,1.04,CAB)
 	block(vehicle,0,1.24,1.01,1.39,.63,.85,GLASS)
-	block(vehicle,0,1.59,1.06,1.55,.13,.91,"ed7721")
-	block(vehicle,0,1.67,1.34,1.24,.035,.12,INK)
+	block(vehicle,0,1.59,1.06,1.59,.185,1.023,CAB)
+	block(vehicle,0,1.69,1.34,1.24,.035,.12,INK)
 	for stripe in 6:
-		block(vehicle,(stripe-2.5)*.2,1.70,1.34,.09,.022,.13,WHITE).rotation.y = -.38
+		block(vehicle,(stripe-2.5)*.2,1.716,1.34,.09,.022,.13,WHITE).rotation.y = -.38
 	block(vehicle,0,1.26,.57,.06,.61,.06,INK)
 	block(vehicle,0,.6,.39,1.64,.16,.18,WHITE)
 	block(vehicle,0,.82,.428,.55,.18,.05,INK)
@@ -46,17 +46,23 @@ func build():
 		block(vehicle,i*.69,1.24,.61,.07,.62,.1,CAB)
 		block(vehicle,i*.75,.87,1.92,.06,.15,.83,WHITE)
 		block(vehicle,i*.84,1.25,.75,.2,.09,.09,INK)
-		block(vehicle,i*.93,1.27,.73,.13,.23,.12,GLASS)
+		block(vehicle,i*.917,1.27,.73,.166,.29,.16,INK)
 		for z in [.83,2.13]:
 			var tire = game.group(vehicle,Vector3(i*.75,.295,z))
 			tires.append(tire)
-			game.part(tire,Vector3.ZERO,Vector3(.31,.59,.59),INK,1)
-			block(tire,i*.15,0,0,.04,.28,.1,WHITE)
-	warning = game.group(vehicle,Vector3(0,1.72,1.0))
-	block(warning,0,0,0,.39,.14,.22,"eb4515")
-	block(warning,0,.032,0,.13,.13,.24,"fff580")
+			game.art.disc(tire,Vector3.ZERO,.295,.31,INK)
+			game.art.disc(tire,Vector3(i*.16,0,0),.186,.034,WHITE)
+			block(tire,i*.18,0,0,.04,.183,.075,"d6973b")
+	block(vehicle,0,1.714,.968,.37,.078,.37,INK)
+	warning = game.group(vehicle,Vector3(0,1.845,.968))
+	block(warning,0,0,0,.26,.21,.26,"ff880d")
+	block(warning,0,.003,0,.12,.14,.264,"fff265")
+	block(vehicle,0,1.05,2.631,.85,.18,.031,WHITE)
+	for i in [-1,1]:
+		block(vehicle,i*.53,.681,2.616,.21,.14,.067,"ff5432")
+		block(vehicle,i*.574,1.566,.552,.22,.124,.094,WHITE)
 	block(vehicle,0,.25,.34,1.65,.18,.23,INK)
-	barrier = game.group(vehicle,Vector3(0,1.64,.58))
+	barrier = game.group(vehicle,Vector3(0,1.69,.58))
 	for side in [-1,1]:
 		block(barrier,side*.46,.82,0,.035,1.64,.1,INK)
 	for i in 4:
@@ -81,8 +87,9 @@ func build():
 		brushes.append(head)
 		for j in 10:
 			var a = TAU*j/10
-			var tuft = block(head,sin(a)*.32,.075,cos(a)*.32,.15,.13,.31,INK if j%2 else "257d85")
+			var tuft = block(head,sin(a)*.32,.088,cos(a)*.32,.15,.13,.31,"106375" if j%2 else "1aa29e")
 			tuft.rotation.y = a
+			tuft.rotate_object_local(Vector3.RIGHT,-.23)
 		game.part(head,Vector3(0,.156,0),Vector3(.7,.19,.7),CAB,1)
 		game.part(head,Vector3(0,.22,0),Vector3(.29,.12,.29),WHITE,1)
 
@@ -115,7 +122,7 @@ func animate(dt):
 		arms[i].position.x = side*(.51+length*.5)
 		arms[i].scale.x = length
 		tips[i].position.x = side*(span*.5-.09)
-		brushes[i].position = Vector3(side*.42,0,.43)
+		brushes[i].position = Vector3(side*.42,0,.44)
 		brushes[i].scale = Vector3(.87,1,.87)
 		var outer = brushes[i+2]
 		var size = clampf((span-1.45)*.49,.36,1.04)
@@ -125,6 +132,7 @@ func animate(dt):
 		brushes[i].rotation.y += dt*(12 if i%2 else -12)
 		tires[i].rotation.x -= dt*speed/.295
 	warning.rotation.y = clock*10
+	warning.visible = game.stop_left<=0
 
 # Widen the view as the feet approach the chase. Time alone must never
 # move the ground under a stationary cursor, including during a charge.

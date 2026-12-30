@@ -108,6 +108,7 @@ func markers(dt):
 var flights = []
 
 func launch(a):
+	game.art.startled(a.node)
 	for d in devices.duplicate():
 		if d.node==a.node:
 			if d.arc:
@@ -115,6 +116,8 @@ func launch(a):
 			devices.erase(d)
 	var center = a.node.position+Vector3.UP*(a.top+a.bottom)*.5
 	var size = maxf(a.top-a.bottom,2*(a.radius+a.half_length))
+	if a.node.has_node("Glide"):
+		size = game.art.GULL.z
 	throw_model([a.node],center,size,false,a.mass)
 
 func launch_player():
@@ -165,6 +168,8 @@ func fly(dt):
 		pivot.position.y += h*(.18*4*t*(1-t)-1.08*slide*slide)
 		pivot.position.x += f.side*h*.045*slide
 		var yaw = PI if f.player else .59*f.side
+		if not f.player:
+			yaw *= clampf(game.cfg.player_mass/maxf(.01,f.mass),.35,1.65)
 		var spin = Basis(Vector3.BACK,f.side*(.16*t+.27*slide))
 		var pitch = .12 if f.player else .37
 		var turn = Basis(Vector3.RIGHT,(TAU+pitch)*t)*Basis(Vector3.UP,yaw*t)

@@ -81,8 +81,7 @@ func title_props(t):
 		n.visible = t>0
 	var bird = menu.title_bird
 	bird.position = Vector3(.9,2.42,-.42)+Vector3(4,2,-2)*(1-t)
-	for i in [2,3]:
-		bird.get_child(i).rotation.x = sin(menu.time*11+(1-t)*12)*(.72 if i==2 else -.72)
+	g.flap(bird,menu.time*11+(1-t)*12)
 
 func character(anchor,yaw,phase):
 	g.body.rotation.y = yaw

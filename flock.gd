@@ -33,11 +33,7 @@ func start():
 		side = signf(crowded)
 	for j in range(-4,5):
 		var bird = game.group(game,Vector3.ZERO)
-		var plumage = "ff9938" if j==0 else "fffdf5"
-		game.part(bird,Vector3.ZERO,Vector3(.72,game.cfg.flock_thickness,.39),plumage,1)
-		game.part(bird,Vector3(.38*direction,0,0),Vector3(.24,.13,.18),"ff9018")
-		for i in [-1,1]:
-			game.part(bird,Vector3(0,.06,i*.34),Vector3(.31,.07,.64),"3f4763")
+		game.art.gull(bird,game.cfg.flock_thickness,direction,true,j==0)
 		var d = center-j*1.25
 		var lane = absf(j)
 		var x = 0.0
@@ -85,8 +81,7 @@ func tick(dt):
 	age += dt
 	for b in birds:
 		b.node.position = future(0,b)
-		for i in [2,3]:
-			b.node.get_child(i).rotation.x = sin(age*14+b.index*.7)*(.65 if i==2 else -.65)
+		game.flap(b.node,age*14+b.index*.7)
 	for s in strikes:
 		if s.done:
 			continue
