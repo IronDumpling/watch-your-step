@@ -38,7 +38,7 @@ func build():
 			game.part(wheel,Vector3(side*.495,0,0),Vector3(.11,.52,.52),"fff4d9",1)
 			wheels.append(wheel)
 			tires.append(game.ground.carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),wheel))
-	game.movers.register(node,"汽车",.68,0,1.11,future,{"interrupt":interrupt,"automatic":false,"electric":true,"half_length":.52,"custom_contacts":true})
+	game.movers.register(node,"汽车",.68,0,1.11,future,{"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":.52,"custom_contacts":true})
 
 func stamp(n,tint):
 	n.rotation.y = PI*.5

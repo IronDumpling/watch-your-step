@@ -21,6 +21,8 @@ func _ready():
 	# delay, duration, starting and ending frequency, gain, noise mix
 	synth("step",[[0,.103,165,47,.48,.39],[.034,.07,900,310,.13,.86]])
 	synth("shoe",[[0,.07,305,86,.52,.28],[.046,.086,195,82,.32,.56]])
+	synth("clack",[[0,.09,1030,510,.27,.23],[.008,.1,465,240,.36,.12],[.055,.065,850,415,.16,.28]])
+	synth("snap",[[0,.10,890,106,.4,.72],[.06,.18,260,70,.35,.48]])
 	synth("hop",[[0,.155,235,740,.29,.04],[.06,.13,360,990,.13,0]])
 	synth("land",[[0,.17,175,53,.6,.33],[.028,.09,480,109,.24,.42]])
 	synth("splat",[[0,.2,252,48,.46,.67],[.025,.092,235,620,.27,.18],[.11,.145,360,90,.37,.14],[.19,.1,480,148,.27,.28]])
@@ -186,7 +188,7 @@ func play(id,foot=false,source=null):
 		return
 	var voice = voices[cursor]
 	cursor = (cursor+1)%voices.size()
-	foot = foot or id in ["step","shoe","land","hop"]
+	foot = foot or id in ["step","shoe","land","hop","clack","snap"]
 	voice.set_meta("foot",foot)
 	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" else 1.0
 	voice.stream = clips[id]

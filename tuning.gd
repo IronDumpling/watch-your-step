@@ -7,6 +7,16 @@ const SPEC = {
 	"fold_seconds":["扫地杆伸缩时间 · 秒",1.25,.25,3,.05],
 	"sweeper_start":["扫地车出现 · 米",10,0,200,1],
 	"sweeper_gap":["扫地车初始距离 · 米",5,.5,20,.5],
+	"player_mass":["玩家重量",1,.1,6,.1],
+	"bird_mass":["鸟类重量",.1,.1,6,.1],
+	"dog_mass":["狗重量",.4,.1,6,.1],
+	"walker_mass":["行人重量",.7,.1,6,.1],
+	"bike_mass":["自行车重量",.9,.1,6,.1],
+	"car_mass":["汽车重量",3,.1,10,.1],
+	"push_distance":["标准击退距离 · 米",1,.1,2.5,.05],
+	"push_time":["击退时间 · 秒",.35,.18,.8,.01],
+	"push_gravity":["击退重力 · 米/秒²",25,6,36,1],
+	"launch_time":["物件撞屏飞行时间 · 秒",.26,.12,.65,.01],
 	"max_lives":["绝对生命上限",5,1,9,1],
 	"heart_chance":["生命类道具概率",.1,0,.5,.01],
 	"heart_spacing":["生命类最小间距 · 米",30,0,120,1],
@@ -17,6 +27,7 @@ const SPEC = {
 	"walker_speed":["行人速度 · 米/秒",1.45,.7,4,.05],
 	"scan_time":["探测持续 · 现实秒",12,1,40,.5],
 	"boot_unlock":["雨靴解锁 · 米",35,0,250,1],
+	"stilt_unlock":["高跷鞋解锁 · 米",45,0,300,1],
 	"spring_unlock":["弹簧鞋解锁 · 米",70,0,300,1],
 	"shoe_chance":["鞋子出现概率",.12,0,.6,.01],
 	"shoe_spacing":["鞋子最小间距 · 米",45,10,200,1],
@@ -75,11 +86,27 @@ const SPEC = {
 	"fade":["闪屏淡出秒数",.42,.15,1,.01],
 	"boots":["雨靴耐久 · 步",25,1,80,1],
 	"boot_hits":["雨靴额外防污次数",2,0,6,1],
+	"heels":["高跷鞋耐久 · 步",15,1,80,1],
+	"stilt_lift":["高跷鞋增高 · 米",.85,.1,1.8,.05],
+	"stilt_bonus":["高跷鞋步幅增量 · 米",.7,0,1.8,.05],
+	"stilt_rise":["高跷鞋升起 · 秒",.28,.05,1,.01],
+	"stilt_drop":["高跷鞋脱落回落 · 秒",.18,.05,.6,.01],
+	"stilt_sway":["高跷鞋额外摆角 · 度",5,0,12,.5],
 	"spring":["弹簧鞋耐久 · 跳",10,1,80,1],
+	"jump_height":["弹跳高度 · 米",1.15,.2,2.5,.05],
+	"body_radius":["玩家身体碰撞半径 · 米",.26,.1,.55,.01],
+	"bird_height":["单鸟飞行高度 · 米",2.8,.25,5,.05],
+	"bird_radius":["单鸟碰撞半径 · 米",.44,.1,.9,.01],
+	"bird_thickness":["单鸟身体厚度 · 米",.44,.15,.9,.01],
+	"flock_height":["鸟群飞行高度 · 米",2.7,.25,5,.05],
+	"flock_radius":["鸟群单只碰撞半径 · 米",.36,.1,.9,.01],
+	"flock_thickness":["鸟群单只身体厚度 · 米",.35,.15,.9,.01],
 	"jump_time":["弹跳滞空时间 · 秒",.48,.3,.85,.01],
 	"jump_bonus":["弹簧鞋跳距增量",.9,.1,1.5,.05],
 	"vac_seconds":["吸尘器持续 · 现实秒",5,1,30,.5],
 	"vac_range":["吸尘距离 · 米",4,1,8,.25],
+	"vac_offset":["吸口前移 · 米",.55,0,1.5,.05],
+	"vac_pull":["污物吸入 · 秒",.38,.1,.8,.02],
 	"vac_angle":["吸尘扇形角度",100,30,180,5],
 	"slow":["闹钟环境倍率",.25,.1,.9,.05],
 	"clock_charge":["闹钟蓄力倍率",.7,.3,1,.05],
@@ -99,6 +126,7 @@ const PATH = "user://tuning.cfg"
 var values = {}
 var inputs = {}
 var enabled = CheckBox.new()
+var push_enabled = CheckBox.new()
 var graph = Line2D.new()
 var note = Label.new()
 
@@ -144,6 +172,10 @@ func setup(font):
 	enabled.button_pressed = cfg.get_value("game","sweeper_on",true)
 	values.sweeper_on = enabled.button_pressed
 	list.add_child(enabled)
+	push_enabled.text = "开启重物碰撞击退"
+	push_enabled.button_pressed = cfg.get_value("game","push_on",true)
+	values.push_on = push_enabled.button_pressed
+	list.add_child(push_enabled)
 	for key in SPEC:
 		var spec = SPEC[key]
 		var row = HBoxContainer.new()
@@ -193,12 +225,14 @@ func redraw(_v):
 
 func defaults():
 	enabled.button_pressed = true
+	push_enabled.button_pressed = true
 	for key in inputs:
 		inputs[key].value = SPEC[key][1]
 
 func cancel():
 	get_parent().reconcile_input()
 	enabled.button_pressed = values.sweeper_on
+	push_enabled.button_pressed = values.push_on
 	for key in inputs:
 		inputs[key].value = values[key]
 	hide()
@@ -207,6 +241,7 @@ func save():
 	var cfg = ConfigFile.new()
 	cfg.set_value("game","speed_curve_version",1)
 	cfg.set_value("game","sweeper_on",enabled.button_pressed)
+	cfg.set_value("game","push_on",push_enabled.button_pressed)
 	for key in inputs:
 		cfg.set_value("game",key,inputs[key].value)
 	if cfg.save(PATH)==OK:

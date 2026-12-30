@@ -67,9 +67,9 @@ func setup(root):
 <path stroke="#ffffff" stroke-width="6" fill="none" d="M40 48L78 32L90 74"/>
 """)
 	items[4] = svg_icon("""
-<path fill="#fbb526" stroke="#6b291d" stroke-width="6" stroke-linejoin="round" d="M11 25 Q20 31 34 25 C53 45 59 82 76 81 L102 73 Q122 80 122 96 Q116 108 75 108 C57 106 47 62 29 61 L24 105 H15 L17 64 Q6 46 11 25Z"/>
-<path fill="none" stroke="#fff2ac" stroke-width="6" d="M18 36 Q21 44 32 44 M82 91 L102 84"/>
-<path fill="#cc3952" d="M37 58 Q49 65 63 90 Q69 101 78 101 H116 Q111 107 75 107 Q62 107 54 90Z"/>
+<path stroke="#811837" stroke-width="6" fill="#ee304a" stroke-linejoin="round" d="M31 10L62 14L67 35L99 46Q119 51 113 68H68L44 46L40 113H26L24 38Z"/>
+<path fill="#ffd356" stroke="#84352d" stroke-width="4" d="M20 50H47V63H20ZM15 105H52V119H15Z"/>
+<path fill="#fff5c9" d="M31 18L58 21L60 29L30 26ZM79 46L99 52L102 58L78 53Z"/>
 """)
 	items[6] = svg_icon("""
 <path d="M26 83 C-4 27 35 4 62 20 C80 31 80 58 93 82" stroke="#123753" stroke-width="15" fill="none"/>
@@ -86,27 +86,6 @@ func svg_icon(content):
 	var image = Image.new()
 	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">'+content+'</svg>')
 	return ImageTexture.create_from_image(image)
-
-func fan_point(angle,r):
-	var p = game.body.position
-	p.y = .12
-	p += Vector3(sin(angle),0,-cos(angle))*r
-	return game.cam.unproject_position(p)
-
-func draw_fan():
-	var limit = deg_to_rad(game.cfg.vac_angle*.5)
-	var radius = game.cfg.vac_range
-	var points = PackedVector2Array([fan_point(0,0)])
-	for i in 41:
-		points.append(fan_point(lerpf(-limit,limit,i/40.0),radius))
-	draw_colored_polygon(points,Color("23eafa30"))
-	points.append(points[0])
-	draw_polyline(points,Color("04b7d4cc"),2,true)
-	for i in 21:
-		var angle = lerpf(-limit,limit,(i+.5)/21.0)
-		var r = radius*fposmod(game.vacuum_left*.85+i*.618,1)
-		draw_line(fan_point(angle,r),fan_point(angle,minf(r+.23,radius)),Color("ffffffcc"),3,true)
-
 
 func make_alarm():
 	var image = Image.create(128,128,false,Image.FORMAT_RGBA8)
@@ -187,7 +166,7 @@ func forecast_line(a,b,color):
 
 func trigger_eta(at):
 	if game.swing>=0 and -game.target.z>=at:
-		var duration = game.cfg.jump_time if game.shoes.kind==9 else game.cfg.swing
+		var duration = game.stride_duration()
 		return "%.1f 秒"%((1-game.swing)*duration)
 	return "%.1f 米"%maxf(0,at-game.distance)
 
@@ -325,21 +304,22 @@ func draw_scan():
 
 const PAUSE = Rect2(1200,24,54,54)
 var equip_time = 0.0
-var old_shoe = 0
-var broken = false
+var outgoing = []
 var zone = 0
 var zone_left = 0.0
 
 func change_shoe(previous,breaking):
-	old_shoe = previous
-	broken = breaking
+	if previous:
+		release_item(previous,SHOE_SLOT,"break" if breaking else "swap")
 	equip_time = .36
 
 const SHOE_SLOT = Vector2(390,650)
 const ACTIVE_SLOT = Vector2(890,649)
 const COIN = -1
 const POP_TIME = .17
-const FLY_TIME = .39
+const HOVER = .07
+const FLY_TIME = .32
+const FLIGHT_START = POP_TIME+HOVER
 const PULSE_TIME = .20
 var pickups = []
 var pulses = {}
@@ -376,14 +356,58 @@ func add_pickup(kind,origin,dest):
 			delay = maxf(delay,.085-flight.age)
 	pickups.append({"kind":kind,"origin":origin,"dest":dest,"age":-delay})
 
+func release_item(kind,slot,action):
+	# Replacing or using an incoming item redirects it from its current position.
+	var start = slot
+	for flight in pickups.duplicate():
+		if flight.dest==slot and flight.kind==kind:
+			start = pickup_position(flight,maxf(0,flight.age))
+			pickups.erase(flight)
+	pulses.erase(slot)
+	if outgoing.size()>=12:
+		outgoing.pop_front()
+	outgoing.append({"kind":kind,"start":start,"action":action,"age":0.0,"duration":.28 if action=="use" else .46})
+
+func bounce(dest):
+	return sin(PI*pulses.get(dest,0.0)/PULSE_TIME)
+
+func draw_outgoing():
+	for f in outgoing:
+		var t = clampf(f.age/f.duration,0,1)
+		var alpha = 1-smoothstep(.58,1,t)
+		if f.action=="use":
+			var target = game.cam.unproject_position(game.body.position+Vector3.UP*.35)
+			var p = f.start.lerp(target,smoothstep(0,1,t))+Vector2.UP*62*sin(PI*t)
+			sprite(f.kind,p,25*(1-.72*t),alpha)
+		elif f.action=="swap":
+			var side = -1 if f.start.x<640 else 1
+			draw_set_transform(f.start+Vector2(side*98*t,190*t*t-96*t),side*t*4,Vector2.ONE)
+			sprite(f.kind,Vector2.ZERO,23,alpha)
+			draw_set_transform(Vector2.ZERO)
+		else:
+			var heart_loss = f.kind==3
+			var r = 15.0 if heart_loss else 23.0
+			var p = f.start+Vector2(0,132*t*t-128*t)
+			var split = smoothstep(.18,1,t)
+			for i in 4:
+				var cell = Vector2(i%2,i/2)
+				var dir = cell*2-Vector2.ONE
+				draw_set_transform(p+dir*(r*.5+26*split),dir.x*split*1.45,Vector2.ONE)
+				draw_texture_rect_region(items[f.kind],Rect2(-Vector2.ONE*r*.5,Vector2.ONE*r),Rect2(cell*64,Vector2.ONE*64),Color(1,1,1,alpha))
+			draw_set_transform(Vector2.ZERO)
+
 func advance_pickups(dt):
+	for i in range(outgoing.size()-1,-1,-1):
+		outgoing[i].age += dt
+		if outgoing[i].age>=outgoing[i].duration:
+			outgoing.remove_at(i)
 	for dest in pulses.keys():
 		pulses[dest] -= dt
 		if pulses[dest]<=0:
 			pulses.erase(dest)
 	for flight in pickups.duplicate():
 		flight.age += dt
-		if flight.age+.000001<POP_TIME+FLY_TIME:
+		if flight.age+.000001<FLIGHT_START+FLY_TIME:
 			continue
 		pickups.erase(flight)
 		if flight.kind==COIN:
@@ -398,7 +422,7 @@ func pickup_position(flight,age):
 	var peak = flight.origin+Vector2(side*42,-minf(98,flight.origin.y*.67))
 	if age<POP_TIME:
 		return flight.origin.lerp(peak,1-pow(1-age/POP_TIME,2))
-	var t = smoothstep(0,1,(age-POP_TIME)/FLY_TIME)
+	var t = smoothstep(0,1,(age-FLIGHT_START)/FLY_TIME)
 	var bend = Vector2(-40,-95) if coin_flight else Vector2(95,-26)
 	return peak.lerp(dest,t)+bend*(4*t*(1-t))
 
@@ -410,7 +434,7 @@ func draw_pickups():
 	for flight in pickups:
 		if flight.age<0:
 			continue
-		var t = smoothstep(0,1,(flight.age-POP_TIME)/FLY_TIME)
+		var t = smoothstep(0,1,(flight.age-FLIGHT_START)/FLY_TIME)
 		var cash = flight.kind==COIN
 		var tint = GOLD if cash else MINT
 		for i in range(4,0,-1):
@@ -423,7 +447,10 @@ func draw_pickups():
 			var sz = Vector2(radius*(.38+.62*absf(cos(t*TAU))),radius)
 			draw_texture_rect(coin,Rect2(p-sz,sz*2),false)
 		else:
-			sprite(flight.kind,p,radius)
+			var pop = minf(1,flight.age/FLIGHT_START)
+			draw_set_transform(p,.32*sin(TAU*pop),Vector2.ONE*(1+.14*sin(PI*pop)))
+			sprite(flight.kind,Vector2.ZERO,radius)
+			draw_set_transform(Vector2.ZERO)
 
 func draw_wallet():
 	var center = wallet_center()
@@ -459,32 +486,27 @@ func equipment():
 	var shoe = game.shoes
 	var center = SHOE_SLOT
 	var t = 1-equip_time/.36
-	if old_shoe and equip_time>0:
-		if broken:
-			for i in 4:
-				var dir = Vector2(i%2,i/2)
-				var p = center+((dir-Vector2.ONE*.5)*(22+42*t))+Vector2.DOWN*32*t*t
-				draw_texture_rect_region(items[old_shoe],Rect2(p-Vector2.ONE*11,Vector2.ONE*22),Rect2(dir*64,Vector2.ONE*64),Color(1,1,1,1-t))
-		elif t<.45:
-			sprite(old_shoe,center,22*(1-t/.45))
 	if shoe.kind:
-		var enter = smoothstep(.39 if old_shoe else 0.0,1.0,t)
+		var enter = smoothstep(0,1,t)*(1+.18*bounce(SHOE_SLOT))
 		if enter>.001:
 			var ratio = float(shoe.remaining)/shoe.capacity()
+			for flight in pickups:
+				if flight.dest==SHOE_SLOT:
+					ratio *= smoothstep(FLIGHT_START,FLIGHT_START+FLY_TIME,flight.age)
 			var color = Color("ff972f") if ratio<.25 else MINT
 			if shoe.remaining<=3:
 				color = Color("ff4054").lerp(Color("ffb3a0"),.45+.45*sin(Time.get_ticks_msec()*.009))
 			draw_set_transform(center,0,Vector2.ONE*enter)
 			box(-39,-37,78,78,INK,26)
 			draw_arc(Vector2.ZERO,30,0,TAU,64,Color("415d70"),5,true)
-			draw_arc(Vector2.ZERO,30,-PI/2,TAU*ratio-PI/2,64,color,5,true)
+			draw_arc(Vector2.ZERO,30,-PI/2,TAU*ratio*smoothstep(0,1,t)-PI/2,64,color,5,true)
 			sprite(shoe.kind,Vector2.ZERO,21,slot_alpha(shoe.kind))
 			box(-28,24,56,23,INK,11)
 			words(("%d 跳" if shoe.kind==9 else "%d 步")%shoe.remaining,-28,41,15,color,56)
 			draw_set_transform(Vector2.ZERO)
 	if game.held:
 		box(851,613,78,78,INK,27)
-		sprite(game.held,ACTIVE_SLOT,26,slot_alpha(game.held))
+		sprite(game.held,ACTIVE_SLOT,26*(1+.2*bounce(ACTIVE_SLOT)),slot_alpha(game.held))
 		box(886,665,52,25,MINT,12)
 		words("左键",886,683,14,INK,52)
 	var x = 962 if game.held else 890
@@ -508,9 +530,21 @@ func status():
 	var x = 640-length*.5
 	box(443,613,394,78,INK,28)
 	for i in game.health.capacity:
-		icon(470+i*22,642,21,i<game.health.hp)
+		var p = Vector2(470+i*22,642)
+		var full = i<game.health.hp
+		var size = 21*(1+.38*bounce(p))
+		for flight in pickups:
+			if flight.dest==p:
+				if flight.kind==11:
+					size *= smoothstep(FLIGHT_START,FLIGHT_START+FLY_TIME,flight.age)
+				elif flight.kind==3:
+					full = false
+		if size>.01:
+			icon(p.x,p.y,size,full)
 	var label = "弹跳" if shoe.kind==9 else ("右脚" if game.side else "左脚")
-	if game.charge>=1 and game.slow_left<=0:
+	if game.recoil.active:
+		label = "击退"
+	elif game.charge>=1 and game.slow_left<=0:
 		label = "即将起跳" if shoe.kind==9 else "即将迈步"
 	words(label,583,649,17,GOLD if game.charge>=1 else MUTED,110)
 	words("%.2f 米"%stride,706,649,19,WHITE,105)
@@ -528,8 +562,6 @@ func _draw():
 		return
 	if not game.menu.moving:
 		draw_scan()
-		if game.vacuum_left>0:
-			draw_fan()
 		if game.scan_left>0:
 			forecast()
 		draw_sweeper()
@@ -555,4 +587,5 @@ func _draw():
 		words("F2   输入记录    排队 %d"%game.stride.queue.size(),34,405,16,MINT)
 		for i in game.journal.recent.size():
 			words(game.journal.recent[i],34,429+i*24,14,WHITE)
+	draw_outgoing()
 	draw_pickups()

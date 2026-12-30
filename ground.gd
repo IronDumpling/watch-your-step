@@ -51,18 +51,24 @@ func remove(patch):
 	patches.erase(patch)
 	patch.node.queue_free()
 
-func clean(inside: Callable):
+func clean(inside: Callable, collect = Callable()):
 	for patch in patches.duplicate():
 		if inside.call(patch.node.global_position):
-			remove(patch)
+			if collect.is_valid():
+				patches.erase(patch)
+				collect.call(patch.node)
+			else:
+				remove(patch)
+
+func contains(patch,pos):
+	var d = pos-patch.node.global_position
+	if patch.round:
+		return d.x*d.x+d.z*d.z<=.25
+	return absf(d.x)<=patch.size.x*.5 and absf(d.z)<=patch.size.y*.5
 
 func at(pos):
 	for patch in patches:
-		var d = pos-patch.node.global_position
-		if patch.round:
-			if d.x*d.x+d.z*d.z<=.25:
-				return patch
-		elif absf(d.x)<=patch.size.x*.5 and absf(d.z)<=patch.size.y*.5:
+		if contains(patch,pos):
 			return patch
 	return null
 
@@ -77,7 +83,11 @@ func refresh(c):
 	if is_instance_valid(c.stain):
 		c.stain.material_override = game.paint(c.tint.to_html(false)) if highlight_carriers and c.amount>0 else c.clean_material
 
+const CONTACT_EPSILON = .05
+
 func touch(c, pos):
+	if pos.y>CONTACT_EPSILON:
+		return ""
 	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.
 	var p = Vector3(pos.x,0,pos.z)
 	var patch = at(p)

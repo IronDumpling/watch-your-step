@@ -1,6 +1,6 @@
 extends RefCounted
 
-const VERSION = "manual.5"
+const VERSION = "manual.8"
 const ROOT = "user://runs/"
 var run_seed = randi()
 var id = ""
@@ -32,7 +32,7 @@ func setup(settings,source=null):
 	for key in spec:
 		if not is_equal_approx(cfg[key],spec[key][1]):
 			mode = "custom"
-	if not cfg.sweeper_on:
+	if not cfg.sweeper_on or not cfg.push_on:
 		mode = "custom"
 	if "--simulation" in OS.get_cmdline_user_args():
 		mode = "simulation"
@@ -113,5 +113,5 @@ func close_run(g,reason):
 		out.seek_end()
 		if out.get_position()==0:
 			out.store_csv_line(["run","version","seed","mode","meters","seconds","steps","mean_stride","pickups","uses","damage","reason"])
-		out.store_csv_line([id,VERSION,str(run_seed),mode,str(g.distance),str(time),str(stats.land),str(total_stride/maxi(stats.land,1)),str(stats.pickup),str(stats.use),str(stats.hurt),reason])
+		out.store_csv_line([id,VERSION,str(run_seed),mode,str(g.furthest),str(time),str(stats.land),str(total_stride/maxi(stats.land,1)),str(stats.pickup),str(stats.use),str(stats.hurt),reason])
 		out.close()

@@ -1,8 +1,8 @@
 extends RefCounted
 
-const TYPES = [8,9]
-const NAMES = {0:"光脚",4:"高跟鞋",7:"运动鞋",8:"雨靴",9:"弹簧鞋",10:"拖鞋"}
-const COLORS = {4:"ffb21e",7:"fa4936",8:"2dc681",9:"8d54fa",10:"16b4ec"}
+const TYPES = [4,8,9]
+const NAMES = {0:"光脚",4:"高跷鞋",7:"运动鞋",8:"雨靴",9:"弹簧鞋",10:"拖鞋"}
+const COLORS = {4:"ef334e",7:"fa4936",8:"2dc681",9:"8d54fa",10:"16b4ec"}
 const WEAR = {4:"heels",7:"runners",8:"boots",9:"spring",10:"slides"}
 var game
 var kind = 0
@@ -11,6 +11,12 @@ var saved_hits = 0
 var bare = []
 var carriers = []
 var models = []
+var lift = 0.0
+var lift_from = 0.0
+var lift_to = 0.0
+var lift_elapsed = 0.0
+var lift_duration = .1
+var stilts = []
 
 func setup(root):
 	game = root
@@ -25,9 +31,46 @@ func capacity():
 	return int(game.cfg[WEAR[kind]]) if kind else 0
 
 func bonus():
+	if kind==4:
+		return game.cfg.stilt_bonus
 	return game.cfg.jump_bonus if kind==9 else 0.0
 
+func set_lift(value,duration):
+	lift_from = lift
+	lift_to = value
+	lift_elapsed = 0.0
+	lift_duration = duration
+
+func height_after(seconds):
+	return lerpf(lift_from,lift_to,smoothstep(0,lift_duration,lift_elapsed+seconds))
+
+func advance(dt):
+	lift_elapsed = minf(lift_duration,lift_elapsed+dt)
+	lift = height_after(0)
+	for pair in stilts:
+		pair[0].scale.y = maxf(.001,lift)
+		pair[1].position.y = lift
+
+func build_stilt(shoe,sole):
+	sole.scale = Vector3(.28,.09,.37)
+	sole.material_override = game.paint("8b2038")
+	var post = game.group(shoe,Vector3.ZERO)
+	var upper = game.group(shoe,Vector3.ZERO)
+	stilts.append([post,upper])
+	game.part(post,Vector3(0,.52,.085),Vector3(.115,.96,.115),"bc183d")
+	game.part(post,Vector3(0,.54,.02),Vector3(.045,.84,.025),"ff7984")
+	for y in [.15,.77]:
+		game.part(post,Vector3(0,y,.085),Vector3(.17,.075,.16),"ffc238")
+	game.part(upper,Vector3(0,.067,.035),Vector3(.32,.18,.42),COLORS[4]).rotation.x = -.22
+	game.part(upper,Vector3(0,.04,-.22),Vector3(.35,.19,.38),COLORS[4],1)
+	game.part(upper,Vector3(0,.21,.07),Vector3(.335,.10,.29),"b7193c")
+	game.part(upper,Vector3(0,.21,-.088),Vector3(.105,.092,.05),"ffe575")
+	post.scale.y = maxf(.001,lift)
+	upper.position.y = lift
+
 func effect():
+	if kind==4:
+		return "增高长步"
 	if kind==8:
 		return "额外防污 ×%d"%saved_hits
 	return "双脚弹跳" if kind==9 else "注意脚下"
@@ -40,6 +83,8 @@ func equip(k):
 		game.hud.change_shoe(kind,false)
 		discard(false,true)
 		kind = k
+		if k==4:
+			set_lift(game.cfg.stilt_lift,game.cfg.stilt_rise)
 		for i in 2:
 			bare[i].stain.get_parent().hide()
 			var shoe = game.group(game.feet[i],Vector3.ZERO)
@@ -47,10 +92,7 @@ func equip(k):
 			var color = COLORS[k]
 			var sole = game.part(shoe,Vector3(0,.045,0),Vector3(.31,.08,.5),"fff4d5")
 			if k==4:
-				sole.scale.z = .24
-				sole.position.z = -.13
-				game.part(shoe,Vector3(0,.10,.18),Vector3(.085,.2,.08),"773125")
-				game.part(shoe,Vector3(0,.16,0),Vector3(.30,.16,.49),color).rotation.x = -.33
+				build_stilt(shoe,sole)
 			elif k==10:
 				sole.material_override = game.paint(color)
 				game.part(shoe,Vector3(0,.116,0),Vector3(.26,.09,.44),"ffb880",1)
@@ -74,6 +116,19 @@ func equip(k):
 func discard(toss,replacing=false):
 	if kind and not replacing:
 		game.hud.change_shoe(kind,true)
+	if kind==4:
+		set_lift(0,game.cfg.stilt_drop)
+		if not replacing:
+			for i in stilts.size():
+				var upper = stilts[i][1]
+				upper.reparent(game)
+				var piece = game.create_tween()
+				piece.tween_method(fling.bind(upper,upper.position,1-i*2),0.0,1.0,.42)
+				piece.tween_callback(upper.queue_free)
+		stilts.clear()
+		if not replacing:
+			game.sound.play("snap")
+			toss = true
 	for i in models.size():
 		var model = models[i]
 		if toss:
@@ -97,12 +152,12 @@ func fling(t,model,start,side):
 	model.rotation.z = -side*t*TAU
 	model.scale = Vector3.ONE*maxf(.01,1.0-t*t*t)
 
-func land(side,p,raised=false):
+func land(side,p,raised=false,both=false):
 	var contacts = carriers if kind else bare
 	var reason = ""
 	if raised:
 		pass # The landing is on an elevated target, clear of any deposit underneath.
-	elif kind==9:
+	elif kind==9 or both:
 		# Both soles transfer independently, but a jump only costs one durability.
 		for i in 2:
 			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i))

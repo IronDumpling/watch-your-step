@@ -34,7 +34,7 @@ func start():
 	for j in range(-4,5):
 		var bird = game.group(game,Vector3.ZERO)
 		var plumage = "ff9938" if j==0 else "fffdf5"
-		game.part(bird,Vector3.ZERO,Vector3(.72,.35,.39),plumage,1)
+		game.part(bird,Vector3.ZERO,Vector3(.72,game.cfg.flock_thickness,.39),plumage,1)
 		game.part(bird,Vector3(.38*direction,0,0),Vector3(.24,.13,.18),"ff9018")
 		for i in [-1,1]:
 			game.part(bird,Vector3(0,.06,i*.34),Vector3(.31,.07,.64),"3f4763")
@@ -54,11 +54,11 @@ func start():
 			strikes.append({"source":bird,"p":p,"ring":ring,"drop":drop,"time":delay,"wave":lane,"done":false})
 		var offset = x-direction*SPEED*delay
 		var extra = maxf(0,game.side_edge()+direction*offset)
-		bird.position = Vector3(offset-direction*extra,2.45,-d)
+		bird.position = Vector3(offset-direction*extra,game.cfg.flock_height,-d)
 		if j==0:
 			game.sound.cue("bird",-direction,bird)
 		birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
-		game.movers.register(bird,"迁徙鸟",.5,-.175,.175,future.bind(birds.back()),{"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
+		game.movers.register(bird,"迁徙鸟",game.cfg.flock_radius,-game.cfg.flock_thickness*.5,game.cfg.flock_thickness*.5,future.bind(birds.back()),{"mass":game.cfg.bird_mass,"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
 
 func interrupt(node):
 	for b in birds:
@@ -95,7 +95,7 @@ func tick(dt):
 		if t<0:
 			continue
 		s.drop.show()
-		s.drop.position = s.p+Vector3.UP*maxf(0,2.45*(1-t))
+		s.drop.position = s.p+Vector3.UP*maxf(0,game.cfg.flock_height*(1-t))
 		if t<1:
 			continue
 		s.done=true

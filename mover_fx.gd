@@ -67,19 +67,14 @@ func world_time(seconds):
 func targeted(a):
 	if a.paid or (game.charge<0 and game.swing<0):
 		return false
-	if not a.air:
-		return game.movers.on_landing_path(a)
-	if game.shoes.kind!=9:
-		return false
-	var phase = maxf(0,game.swing)
-	var remaining = game.cfg.jump_time*(1-phase)
-	# For flying targets test the remaining arc, including the player's hat.
-	for i in range(1,17):
-		var t = i/16.0
-		var f = lerpf(phase,1,t)
-		var p = game.body.position.lerp(game.target,t)
+	if game.movers.on_landing_path(a):
+		return true
+	var remaining = game.stride_duration()*(1-maxf(0,game.swing))
+	for i in range(1,21):
+		var t = i/20.0
+		var stance = game.predict_stance(t,remaining*t)
 		var q = game.movers.future(a,world_time(remaining*t))
-		if game.movers.inside(a,p-q) and game.movers.jump_overlaps(a,q.y,f):
+		if game.movers.body_overlap(a,q,stance[0],stance[1]):
 			return true
 	return false
 
@@ -87,7 +82,7 @@ func markers(dt):
 	var ground_lock = false
 	for a in game.movers.actors:
 		var show = targeted(a)
-		ground_lock = ground_lock or (show and not a.air)
+		ground_lock = ground_lock or (show and game.movers.on_landing_path(a))
 		if not a.marker:
 			if not show:
 				continue
@@ -120,7 +115,7 @@ func launch(a):
 			devices.erase(d)
 	var center = a.node.position+Vector3.UP*(a.top+a.bottom)*.5
 	var size = maxf(a.top-a.bottom,2*(a.radius+a.half_length))
-	throw_model([a.node],center,size,false)
+	throw_model([a.node],center,size,false,a.mass)
 
 func launch_player():
 	for f in flights:
@@ -144,7 +139,7 @@ func launch_player():
 		shadow.hide()
 	throw_model(parts,game.body.position+Vector3.UP*.26,2.36,true)
 
-func throw_model(parts,center,size,player):
+func throw_model(parts,center,size,player,mass=1.0):
 	var pivot = game.group(game.cam,game.cam.to_local(center))
 	for n in parts:
 		n.reparent(pivot,true)
@@ -156,13 +151,14 @@ func throw_model(parts,center,size,player):
 	var scale_factor = height*(.58 if player else .34)/maxf(.7,size)
 	var destination = Vector3(0 if player else side*height*minf(.38,.29*viewport.x/viewport.y),height*.055,-height*.42)
 	flights.append({"pivot":pivot,"from":pivot.position,"to":destination,"age":0.0,
+		"flight":.38 if player else game.cfg.launch_time*clampf(pow(mass/game.cfg.player_mass,.18),.68,1.4),
 		"player":player,"side":side,"zoom":scale_factor,"height":height,"hit":false})
 	game.sound.play("launch")
 
 func fly(dt):
 	for f in flights.duplicate():
 		f.age += dt
-		var flight = .38 if f.player else .26
+		var flight = f.flight
 		var t = minf(1,f.age/flight)
 		var hold = .19 if f.player else .095
 		var slide = clampf((f.age-flight-hold)/(.59 if f.player else .43),0,1)

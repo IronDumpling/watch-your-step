@@ -39,10 +39,10 @@ func run():
 	assert(print_node.is_visible_in_tree() and carrier.stain.material_override==carrier.clean_material)
 	g.target=p
 	g.update_marker()
-	assert(g.ring.material_override==g.mats["ring"+g.MINT])
+	assert(g.sole_marks[0].material_override==g.marker_material(g.RED))
 	g.scan_left=2
 	assert(print_node.visible and carrier.stain.material_override!=carrier.clean_material)
-	assert(g.ring.material_override==g.mats["ring"+g.RED])
+	assert(g.sole_marks[0].material_override==g.marker_material(g.RED))
 	g._process(2.1)
 	assert(print_node.is_visible_in_tree() and g.ground.at(p)!=null)
 	assert(carrier.stain.material_override==carrier.clean_material)

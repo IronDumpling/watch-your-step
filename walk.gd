@@ -3,6 +3,7 @@ extends Node3D
 var park = preload("res://park.gd").new()
 var cam = Camera3D.new()
 var body = Node3D.new()
+var crown_height = 0.0
 var flock = preload("res://flock.gd").new()
 var course = preload("res://course.gd").new()
 var feet = []
@@ -26,7 +27,12 @@ var target = Vector3.ZERO
 var rows = []
 var objects = []
 var next_row = -5
-var distance = 0.0
+var recoil = preload("res://recoil.gd").new()
+var furthest = 0.0
+var distance = 0.0:
+	set(value):
+		distance = value
+		furthest = maxf(furthest,value)
 var panel = preload("res://tuning.gd").new()
 var cfg
 var sweeper = preload("res://sweeper.gd").new()
@@ -43,6 +49,8 @@ var bonus_pool = preload("res://course.gd").new()
 const CLOCK = 5
 const VACUUM = 6
 var held = 0
+var suction = preload("res://vacuum.gd").new()
+var overlap = MeshInstance3D.new()
 var vacuum_left = 0.0
 var stop_left = 0.0
 var slow_left = 0.0
@@ -218,6 +226,7 @@ func _ready():
 	dogs.seed = journal.run_seed+2
 	bonus_pool.rng.seed = journal.run_seed+3
 	ground.setup(self)
+	suction.setup(self)
 	movers.setup(self)
 	car.setup(self)
 	movers.add_controller(car,true)
@@ -258,7 +267,8 @@ func _ready():
 	part(body,Vector3(0,.32,0),Vector3(.68,.7,.49),GOLD)
 	part(body,Vector3(0,.92,0),Vector3(.65,.59,.59),"ffbc85")
 	part(body,Vector3(0,1,.18),Vector3(.68,.4,.3),"55312c")
-	part(body,Vector3(0,1.23,0),Vector3(.83,.43,.81),RED,1)
+	var cap = part(body,Vector3(0,1.23,0),Vector3(.83,.43,.81),RED,1)
+	crown_height = cap.position.y+cap.get_aabb().end.y*cap.scale.y
 	part(body,Vector3(0,1.16,-.33),Vector3(.76,.08,.53),RED)
 	part(body,Vector3(0,.37,.29),Vector3(.5,.55,.24),"147e95")
 	part(body,Vector3(0,.29,.43),Vector3(.39,.22,.09),"37c8bb")
@@ -270,6 +280,9 @@ func _ready():
 	park.setup(self,sun)
 	add_child(aim)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
+	ring.add_child(overlap)
+	overlap.mesh = ImmediateMesh.new()
+	overlap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in 2:
 		sole_marks.append(part(aim,Vector3.ZERO,Vector3(.21,.03,.4),"ffffff"))
 	setup_flash()
@@ -368,13 +381,37 @@ func spawn_item(row,x,k):
 		park.shade(n,1.1,1.0)
 	return n
 
+func stride_duration():
+	return cfg.jump_time if shoes.kind==9 else cfg.swing
+
+func stride_rise(phase):
+	return jump_height(phase) if shoes.kind==9 else 0.0
+
+func torso_height(phase,crouch):
+	if shoes.kind==9:
+		return .9-.18*crouch-.13*sin(PI*phase)
+	return .89+.08*sin(PI*phase)-.09*crouch
+
+func foot_level():
+	return minf(feet[0].position.y,feet[1].position.y)
+
+# Body centre and support height for a stride starting now or already in flight.
+func predict_stance(fraction,seconds):
+	var start = maxf(0,swing)
+	var phase = lerpf(start,1,fraction)
+	var p = body.position.lerp(target,fraction)
+	if shoes.kind!=9:
+		var moving = origin if swing>=0 else feet[side].position
+		p = keep_inside((moving.lerp(target,smoothstep(0,1,phase))+feet[1-side].position)*.5)
+	var low = foot_level()-stride_rise(start)+stride_rise(phase)
+	p.y = low+torso_height(phase,0)+shoes.height_after(seconds)
+	return [p,low]
+
 func pose(t):
 	body.position = keep_inside((feet[0].position+feet[1].position)*.5)
-	body.position.y = .89+.08*sin(t*PI)-maxf(charge,0)*.09
-	body.rotation.z = (.08 if side else -.08)*sin(t*PI)
-	if shoes.kind==9:
-		body.position.y = .9+feet[0].position.y-.18*maxf(charge,0)-.13*sin(PI*t)
-		body.rotation.z = 0
+	body.position.y = foot_level()+torso_height(t,maxf(charge,0))+shoes.lift
+	var sway = .08+deg_to_rad(cfg.stilt_sway)*shoes.lift/cfg.stilt_lift
+	body.rotation.z = 0.0 if shoes.kind==9 else (sway if side else -sway)*sin(t*PI)
 	align_legs()
 	var blend = smoothstep(0,1,sweeper.camera_blend)
 	cam.size = cfg.zoom+blend*1.25
@@ -383,7 +420,7 @@ func pose(t):
 func align_legs():
 	park.follow()
 	for i in 2:
-		var a = feet[i].position+Vector3.UP*.14
+		var a = feet[i].position+Vector3.UP*(.14+shoes.lift)
 		var b = body.position+Vector3((i*2-1)*.18,.04,0)
 		var leg = legs[i]
 		leg.position = (a+b)*.5
@@ -435,16 +472,50 @@ func update_marker():
 	sole_marks[1].visible = shoes.kind==9
 	sole_marks[0].position.x = -.17 if shoes.kind==9 else 0.0
 	sole_marks[1].position.x = .17
-	var tint = MINT
-	if scan_left>0 and dirty_landing():
-		tint = RED
+	ring.material_override = marker_material(MINT)
+	for mark in sole_marks:
+		if mark.visible:
+			mark.material_override = marker_material(RED if ground.at(target+mark.position) else "ffffff")
+	update_overlap()
+
+func marker_material(tint):
 	if not mats.has("ring"+tint):
 		var marker = paint(tint).duplicate()
 		marker.no_depth_test = true
 		marker.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		marker.render_priority = 10
+		marker.render_priority = 10 if tint==MINT else 11
 		mats["ring"+tint] = marker
-	ring.material_override = mats["ring"+tint]
+	return mats["ring"+tint]
+
+# Sample the rim independently of the actual contact points inside it.
+func update_overlap():
+	var nearby = []
+	for patch in ground.patches:
+		var d = patch.node.global_position-target
+		if absf(d.x)<=.45+patch.size.x*.5 and absf(d.z)<=.45+patch.size.y*.5:
+			nearby.append(patch)
+	var mesh = overlap.mesh
+	mesh.clear_surfaces()
+	overlap.visible = false
+	if nearby.is_empty():
+		return
+	const N = 96
+	for i in N:
+		var angle = TAU*(i+.5)/N
+		var axis = Vector3(cos(angle),0,sin(angle))
+		for patch in nearby:
+			if not ground.contains(patch,target+axis*.3915):
+				continue
+			if not overlap.visible:
+				overlap.show()
+				mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,marker_material(RED))
+			var a = Vector3(cos(TAU*i/N),0,sin(TAU*i/N))
+			var b = Vector3(cos(TAU*(i+1)/N),0,sin(TAU*(i+1)/N))
+			for v in [a*.36,a*.51,b*.51,a*.36,b*.51,b*.36]:
+				mesh.surface_add_vertex(v)
+			break
+	if overlap.visible:
+		mesh.surface_end()
 
 func _input(e):
 	if journal.replay or menu.moving or (dead and not menu.visible):
@@ -530,9 +601,9 @@ func step():
 func reward(k,screen_origin=null):
 	record("pickup",k)
 	var animate = screen_origin!=null
+	feedback = ""
 	if k==11:
 		if health.expand():
-			feedback = "生命上限 +1"
 			sound.play("get")
 			blink("ffc43d")
 			record("expand",health.capacity)
@@ -543,50 +614,51 @@ func reward(k,screen_origin=null):
 		var before = health.hp
 		change_lives(int(cfg.extra))
 		animate = animate and health.hp>before
-		feedback = "红心 +%d"%(health.hp-before) if health.hp>before else "红心已满"
+		if health.hp==before:
+			feedback = "红心已满"
 	elif k in shoes.TYPES:
-		feedback = shoes.equip(k)
+		shoes.equip(k)
 		if k==9:
 			jump_center = Vector3(body.position.x,0,body.position.z)
 			gathering = .19
 	else:
+		if held:
+			hud.release_item(held,hud.ACTIVE_SLOT,"swap")
 		held = k
-		feedback = "已装备"+hud.ACTIVES[k]
 	if animate:
 		hud.fly_item(k,screen_origin)
 	if k not in [3,11]:
 		sound.play("get")
-	feedback_time = 1.3
+	feedback_time = 1.3 if feedback!="" else 0
 
 func activate():
+	if not held:
+		return
+	hud.release_item(held,hud.ACTIVE_SLOT,"use")
 	journal.command("use")
 	record("use",held)
 	sound.play("scan" if held==13 else "use")
 	if held==CLOCK:
 		slow_left = cfg.duration
 		blink("a421ff")
-		feedback = "时间缓行 · 自选出脚时机"
 	elif held==13:
 		scan_left = cfg.scan_time
 		feedback = "橙红是现有污物，紫色是预测"
 	elif held==12:
 		stop_left = cfg.stop_seconds
-		feedback = "EMP · 电子设备短路"
 		radar.reset()
 		blink("42bfff")
 	elif held==VACUUM:
 		vacuum_left = cfg.vac_seconds
 		sweep()
-		feedback = "吸尘器启动"
+	feedback_time = 1.0 if held==13 else 0.0
 	held = 0
-	feedback_time = 1.0
 
 func in_fan(p):
-	var delta = Vector2(p.x-body.position.x,body.position.z-p.z)
-	return delta.length()<=cfg.vac_range and delta.y>=delta.length()*cos(deg_to_rad(cfg.vac_angle*.5))
+	return suction.contains(p)
 
 func sweep():
-	ground.clean(in_fan)
+	ground.clean(in_fan,suction.collect)
 
 func land():
 	var raised = movers.landing(target,0,true)
@@ -596,7 +668,7 @@ func land():
 	if dirty and not raised:
 		sound.play("splat")
 	else:
-		sound.play("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step"))
+		sound.play("clack" if shoes.kind==4 else ("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step")))
 	var base = feet[1-side].position if shoes.kind!=9 else (jump_starts[0]+jump_starts[1])*.5
 	var traveled = target.distance_to(base)
 	journal.total_stride += traveled
@@ -621,9 +693,9 @@ func damage(reason):
 		return
 	change_lives(-1)
 	record("hurt",reason)
+	hud.release_item(3,Vector2(470+22*health.hp,642),"break")
 	if health.hp>0:
-		feedback = "红心 −1"
-		feedback_time = 1
+		feedback_time = 0
 		return
 	finish(reason)
 
@@ -637,7 +709,7 @@ func finish(reason,chased=false):
 		return
 	aim.hide()
 	hud.queue_redraw()
-	scores.append(snappedf(distance,.01))
+	scores.append(snappedf(furthest,.01))
 	scores.sort()
 	scores.reverse()
 	if scores.size()>5:
@@ -722,12 +794,12 @@ func aerial(dt):
 	if not warning and distance>=next_attack:
 		clock = 0
 		bird_start_x = -side_edge()
-		bird = group(self,Vector3(bird_start_x,3,body.position.z))
-		movers.register(bird,"飞鸟",.53,-.22,.22,bird_future,{"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
+		bird = group(self,Vector3(bird_start_x,cfg.bird_height,body.position.z))
+		movers.register(bird,"飞鸟",cfg.bird_radius,-cfg.bird_thickness*.5,cfg.bird_thickness*.5,bird_future,{"mass":cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
 		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
-		part(bird,Vector3.ZERO,Vector3(.85,.44,.48),"ffffff",1)
+		part(bird,Vector3.ZERO,Vector3(.85,cfg.bird_thickness,.48),"ffffff",1)
 		part(bird,Vector3(.46,0,0),Vector3(.32,.16,.21),GOLD)
 		for i in [-1,1]:
 			part(bird,Vector3(0,.09,i*.42),Vector3(.36,.09,.76),NAVY)
@@ -742,7 +814,7 @@ func aerial(dt):
 		flap(bird,clock*16)
 	if clock>=cfg.flight:
 		drop.show()
-		drop.position = warning.position+Vector3.UP*(3-3*(clock-cfg.flight)/cfg.fall)
+		drop.position = warning.position+Vector3.UP*cfg.bird_height*(1-(clock-cfg.flight)/cfg.fall)
 	if clock>=cfg.flight+cfg.fall:
 		var p = warning.position
 		var edge = road_limit(-p.z)
@@ -770,7 +842,8 @@ func dog_contacts(old_pos):
 		var center = old_pos.lerp(dog.position,dog_stride/maxf(.00001,travel))
 		for i in [[0,3],[1,2]][dog_pair]:
 			var foot = paws[i]
-			movers.touch(foot,center+foot.stain.position)
+			var offset = foot.stain.position
+			movers.touch(foot,center+Vector3(offset.x,0,offset.z))
 		dog_pair = 1-dog_pair
 		dog_stride += .35
 	dog_stride -= travel
@@ -810,7 +883,7 @@ func run_dog(dt):
 			for j in [-1,1]:
 				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
 				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
-		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
+		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)
@@ -863,7 +936,7 @@ func _process(delta):
 		journal.close_run(self,end_reason)
 
 func jump_height(t):
-	return 4.0*t*(1.0-t)*.93
+	return 4.0*t*(1.0-t)*cfg.jump_height
 
 func resolve_movers(dt):
 	aerial(dt)
@@ -879,15 +952,25 @@ func advance(delta):
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
 	stride.advance(charge_dt)
 	movers.begin_frame()
+	shoes.advance(delta)
 	movers.advance_clock(delta,dt)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep()
 	exits(dt)
 	run_dog(dt)
-	if swing>=0:
+	recoil.settle(self,delta)
+	if recoil.active:
+		recoil.advance(self,delta)
+		if dead:
+			return
+		resolve_movers(dt)
+		if not recoil.active and not recoil.begin(self):
+			preview()
+			stride.landed(self)
+	elif swing>=0:
 		var jump = shoes.kind==9
-		swing = minf(1,swing+delta/(cfg.jump_time if jump else cfg.swing))
+		swing = minf(1,swing+delta/stride_duration())
 		if jump:
 			var height = jump_height(swing)
 			for i in 2:
@@ -907,7 +990,8 @@ func advance(delta):
 			if not jump:
 				feet[side].position = target
 			land()
-			stride.landed(self)
+			if not recoil.begin(self):
+				stride.landed(self)
 	else:
 		if gathering>0:
 			for i in 2:
@@ -920,12 +1004,14 @@ func advance(delta):
 			return
 		if vacuum_left>0:
 			sweep()
-		preview()
-		if force_step:
-			step()
+		if not recoil.begin(self):
+			preview()
+			if force_step:
+				step()
 	if vacuum_left>0:
 		sweep()
 		vacuum_left = maxf(0,vacuum_left-delta)
+	suction.tick(delta)
 	if not dead:
 		sweeper.tick(movers.electric_dt)
 	if scan_left>0 and not dead:

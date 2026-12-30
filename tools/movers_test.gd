@@ -189,6 +189,9 @@ func run():
 			g.hud.queue_redraw()
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("user://barrier.png")
+		assert(g.recoil.active)
+		g.advance(g.cfg.push_time)
+		assert(not g.recoil.active and g.furthest==1 and g.distance==0)
 		g.sweeper.front = -.01
 		g.reward(9)
 		g.swing = 0

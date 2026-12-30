@@ -54,6 +54,8 @@ func reward(cfg,d):
 	var footwear = []
 	if d>=cfg.boot_unlock:
 		footwear.append(8)
+	if d>=cfg.stilt_unlock:
+		footwear.append(4)
 	if d>=cfg.spring_unlock:
 		footwear.append(9)
 	if footwear.size()>0 and d-last_shoe>=cfg.shoe_spacing and rng.randf()<cfg.shoe_chance:

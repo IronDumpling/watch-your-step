@@ -28,7 +28,7 @@ func add_controller(controller,electric=false):
 	controllers.append([controller,electric])
 
 func register(node,label,radius,bottom,top,path:Callable,options={}):
-	var a = {"node":node,"label":label,"radius":radius,"bottom":bottom,"top":top,
+	var a = {"node":node,"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
 		"path":path,"before":node.position,"paid":false,"interrupt":options.get("interrupt",Callable()),"marker":null,
 		"automatic":options.get("automatic",true),"electric":options.get("electric",false),"air":options.get("air",false),
 		"half_length":options.get("half_length",0.0),"carrier":null,"sample":null}
@@ -78,21 +78,32 @@ func future(a,t):
 func begin_frame():
 	actors = actors.filter(func(a):return is_instance_valid(a.node) and not a.node.is_queued_for_deletion())
 	previous_body = game.body.position
-	previous_floor = minf(game.feet[0].position.y,game.feet[1].position.y)
+	previous_floor = game.foot_level()
 	previous_phase = game.swing
 	for a in actors:
 		a.before = a.node.position
 
-func inside(a,offset):
-	var z = maxf(0,absf(offset.z)-a.half_length)
-	return offset.x*offset.x+z*z<=a.radius*a.radius
+# Upright volumes with rounded ends along the road. A landing uses the
+# sole point; body contacts include the player's horizontal radius.
+func overlaps(a,q,p,low,high,radius):
+	if high<q.y+a.bottom or low>q.y+a.top:
+		return false
+	var z = maxf(0,absf(p.z-q.z)-a.half_length)
+	var r = a.radius+radius
+	return (p.x-q.x)*(p.x-q.x)+z*z<=r*r
+
+func body_overlap(a,q,p,low):
+	return overlaps(a,q,p,low,p.y+game.crown_height,game.cfg.body_radius)
+
+func sole_overlap(a,q,p):
+	return overlaps(a,q,p,p.y,p.y+.08,0.0)
 
 func on_landing_path(a):
-	var duration = game.cfg.jump_time if game.shoes.kind==9 else game.cfg.swing
+	var duration = game.stride_duration()
 	var remaining = duration*(1.0-maxf(0,game.swing))
 	var time = remaining-minf(remaining,game.slow_left)*(1-game.cfg.slow)
 	var q = future(a,time)
-	return q.y+a.bottom<=.08 and inside(a,game.target-q)
+	return sole_overlap(a,q,game.target)
 
 func landing(p,after=0.0,claim=false):
 	var raised = claim and raised_this_step
@@ -100,7 +111,7 @@ func landing(p,after=0.0,claim=false):
 		raised_this_step = false
 	for a in actors.duplicate() if claim else actors:
 		var q = future(a,after) if after>0 else a.node.position
-		if q.y+a.bottom>.08 or not inside(a,p-q):
+		if not sole_overlap(a,q,p):
 			continue
 		raised = true
 		if claim:
@@ -116,43 +127,39 @@ func trace(a):
 	var steps = maxi(1,ceili(a.before.distance_to(a.node.position)/.14))
 	for i in range(1,steps+1):
 		var p = a.before.lerp(a.node.position,float(i)/steps)
-		if p.y+a.bottom>.05:
+		p.y += a.bottom
+		if p.y>game.ground.CONTACT_EPSILON:
 			a.sample = null
 		elif a.sample==null or a.sample.distance_to(p)>=.35:
 			touch(a.carrier,p)
 			a.sample = p
 
-func jump_overlaps(a,y,phase):
-	var low = game.jump_height(phase)
-	var high = .9+low-.13*sin(PI*phase)+1.45
-	return (not a.air or low>=.1) and high>=y+a.bottom and low<=y+a.top
-
 func collide():
-	var jumping = game.shoes.kind==9 and previous_phase>=0
-	var floor_now = minf(game.feet[0].position.y,game.feet[1].position.y)
+	var floor_now = game.foot_level()
+	var span = maxf(0,game.swing-previous_phase) if previous_phase>=0 else 0.0
 	for a in actors.duplicate():
 		trace(a)
-		if a.paid or (a.air and not jumping):
+		if a.paid:
 			continue
 		var start = previous_body-a.before
 		var end = game.body.position-a.node.position
-		var steps = maxi(1,ceili(start.distance_to(end)/.09))
-		if jumping:
-			steps = maxi(steps,ceili((game.swing-previous_phase)*20))
+		var steps = maxi(1,maxi(ceili(start.distance_to(end)/.09),ceili(span*20)))
 		for i in range(steps+1):
 			var t = float(i)/steps
-			var offset = start.lerp(end,t)
-			if not inside(a,offset):
-				continue
-			var y = lerpf(a.before.y,a.node.position.y,t)
-			var hit = offset.y+y+1.45>=y+a.bottom and lerpf(previous_floor,floor_now,t)<=y+a.top
-			if jumping:
-				hit = jump_overlaps(a,y,lerpf(previous_phase,game.swing,t))
-			if hit:
+			var p = previous_body.lerp(game.body.position,t)
+			var low = lerpf(previous_floor,floor_now,t)
+			if span>0 and i>0 and i<steps:
+				# Retain the arc between frames even when a frame spans the apex.
+				var phase = previous_phase+span*t
+				var rise = game.stride_rise(phase)-lerpf(game.stride_rise(previous_phase),game.stride_rise(game.swing),t)
+				low += rise
+				p.y += rise+game.torso_height(phase,0)-lerpf(game.torso_height(previous_phase,0),game.torso_height(game.swing,0),t)
+			var q = a.before.lerp(a.node.position,t)
+			if body_overlap(a,q,p,low):
 				# Removing a moving platform early must not expose a planned
 				# landing to the deposit underneath it.
-				var contact_point = a.before.lerp(a.node.position,t)
-				if game.swing>=0 and not a.air and on_landing_path(a):
+				var contact_point = q
+				if game.swing>=0 and on_landing_path(a):
 					raised_this_step = true
 					contact_point = game.target
 				resolve_contact(a,contact_point)
@@ -161,6 +168,7 @@ func collide():
 func resolve_contact(a,point):
 	if a.paid:
 		return
+	game.recoil.contact(game.cfg,a.mass)
 	collect(a,game.cam.unproject_position(point))
 	launch(a)
 
@@ -190,13 +198,12 @@ func collect(a,origin=null):
 	var prize = game.health.resolve(game.bonus_pool.reward(game.cfg,d),d,game.cfg)
 	if origin!=null:
 		game.hud.fly_coin(origin)
-	pending.append([a.label,prize if prize>=0 else game.VACUUM,origin])
+	pending.append([prize if prize>=0 else game.VACUUM,origin])
 
 func payout():
 	# Never change the footwear or launch origin during a stride.
 	if game.swing>=0:
 		return
 	for entry in pending:
-		game.reward(entry[1],entry[2])
-		game.feedback = entry[0]+" · "+game.feedback
+		game.reward(entry[0],entry[1])
 	pending.clear()
