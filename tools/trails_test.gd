@@ -9,7 +9,7 @@ func check_tracks(g):
 	for patch in g.ground.patches:
 		if patch.round:
 			continue
-		var i = 0 if is_equal_approx(patch.size.x,g.ground.WHEEL_STEP) else (1 if patch.size.y>.4 else 2)
+		var i = 0 if is_equal_approx(patch.size.x,g.ground.WHEEL_STEP) else (1 if maxf(patch.size.x,patch.size.y)>.4 else 2)
 		counts[i]+=1
 		var p = patch.node.global_position
 		assert(g.ground.at(p)!=null)
@@ -39,7 +39,7 @@ func run():
 	g.traffic.next_crossing=2
 	g.walker.crossing=4
 	g.next_dog=0
-	g.dog_x=-1.26
+	g.dog_x=1.26
 	g.traffic.tick(.01)
 	g.walker.tick(.01)
 	g.run_dog(.01)
@@ -48,7 +48,7 @@ func run():
 		match int(-row.position.z):
 			2: g.spawn_item(row,1.05,2)
 			4: g.spawn_item(row,-.46,0)
-			6: g.spawn_item(row,-1.26,1)
+			6: g.spawn_item(row,1.26,1)
 	for i in 660:
 		g.traffic.tick(1.0/60)
 		g.walker.tick(1.0/60)

@@ -28,40 +28,38 @@ func crossing(g):
 	var w = g.walker
 	if w.actor:
 		var i = w.step_index
-		while i*.44<=w.half*2+2:
-			var x = w.direction*(i*.44-w.half-.72)
-			if absf(x)<=w.half-.12:
-				sample((i*.44-w.progress)/g.cfg.walker_speed,Vector3(x,0,-w.crossing+w.direction*(i%2*2-1)*.13),w.shoes[i%2])
+		while i*.44<=minf(w.half*2+2+w.RUN_IN,w.progress+HORIZON*g.cfg.walker_speed):
+			sample((i*.44-w.progress)/g.cfg.walker_speed,w.foot_position(i),w.shoes[posmod(i,2)])
 			i+=1
-	var b = g.traffic
-	if b.bike:
-		var start = -b.half_width-1.7
-		var traveled = b.travel_x-start
-		var step = g.ground.WHEEL_STEP
-		var u = b.next_sample
-		while u<=-2*start and u-traveled<=HORIZON*g.cfg.bike_speed:
-			for i in [1,0]:
-				var x = (start+u+step*.5+b.wheels[i].position.x)*b.direction
-				if absf(x)<=b.half_width:
-					sample((u+step-traveled)/g.cfg.bike_speed,Vector3(x,0,b.bike.position.z),b.tires[i])
-			u+=step
+	if g.traffic.bike:
+		g.traffic.roll(self)
 
 func paws(g):
 	if not g.dog:
 		return
-	var progress = maxf(0,(g.dog.position-g.dog_route_start()).dot(g.dog_axis()))
+	var progress = (g.dog.position-g.dog_route_start()).dot(g.dog_axis())
 	var trail = g.dog_trail-progress
 	var pair = g.dog_pair
 	var stride = g.dog_stride
-	while minf(stride,trail)<=HORIZON*g.cfg.speed:
-		var t = g.dog_entry+minf(stride,trail)/g.cfg.speed
+	while true:
+		var ahead = minf(stride,trail)
+		var t = ahead/g.cfg.speed
+		if g.dog_entry>0:
+			# Invert the quadratic run-in used by dog_future.
+			var remaining = -progress-ahead
+			t = g.dog_entry-remaining/g.cfg.speed
+			if remaining>0:
+				var a = g.dog_extra/(g.DOG_ENTRY*g.DOG_ENTRY)
+				t = g.dog_entry-2*remaining/(g.cfg.speed+sqrt(g.cfg.speed*g.cfg.speed+4*a*remaining))
+		if t>HORIZON:
+			break
+		t = maxf(0,t)
 		var center = g.dog_future(t)
 		if stride<=trail:
 			for i in [[0,3],[1,2]][pair]:
 				var foot = g.paws[i]
 				var p = g.dog_paw(center,foot)
-				if absf(p.x)<=g.width_at(-p.z)*.5:
-					sample(t,p,foot)
+				sample(t,p,foot)
 			pair = 1-pair
 			stride += .35
 		else:
@@ -84,6 +82,8 @@ func update(g,delta):
 	for event in contacts:
 		var p = event[1]
 		var c = event[2]
+		if not g.ground.support(p):
+			continue
 		var patch = g.ground.at(p)
 		if not c:
 			if not patch:
@@ -103,7 +103,7 @@ func update(g,delta):
 					amounts[id]=available-take
 				continue
 		state[1]=-1
-		if state[0]>0 and absf(p.x)<=g.width_at(-p.z)*.5:
+		if state[0]>0:
 			marks.append([p,false,is_equal_approx(c.size.x,g.ground.WHEEL_STEP) or is_equal_approx(c.size.y,g.ground.WHEEL_STEP),c.size.y<c.size.x])
 			state[0]=maxi(0,state[0]-c.loss)
 	contacts.clear()

@@ -40,7 +40,7 @@ func flight(shoe,height,elevation,expected,fps):
 	g.charge = -1
 	for i in ceili(.35*fps):
 		g.advance(1.0/fps)
-	assert((g.movers.earned==1)==expected)
+	assert(g.movers.earned==(2 if expected else 0))
 	assert((g.movers.fx.flights.size()==1)==expected)
 	g.free()
 	return true
@@ -119,6 +119,31 @@ func run():
 	g.advance(.24)
 	assert(is_equal_approx(g.body.position.y,.89))
 	g.free()
+	g = fixture()
+	g.reward(4)
+	g.advance(g.cfg.stilt_rise)
+	g.shoes.remaining = 1
+	g.journal.replay = true
+	g.journal.angles = [0.]
+	var back = g.feet[1-g.side].position
+	g.stride_input(true)
+	g.advance(g.stride.charge_duration(g))
+	g.stride_input(false)
+	g.advance(g.stride_duration()+.001)
+	var front = g.feet[1-g.side].position
+	assert(g.shoes.kind==0 and is_equal_approx(front.distance_to(back),2.1))
+	assert(is_equal_approx(g.reach(),1.4))
+	for i in 16:
+		g.advance(1./60)
+		assert(g.feet[1-g.side].position==front and g.feet[g.side].position==back)
+	assert(is_zero_approx(g.shoes.lift))
+	g.journal.angles = [0.]
+	g.stride_input(true)
+	g.stride_input(false)
+	g.advance(.3)
+	assert(is_equal_approx(g.feet[1-g.side].position.distance_to(front),g.cfg.min_step))
+	g.free()
+	print("PASS stilt expiry after full reach, no sliding, normal next step")
 	print("PASS both pools, stilt pickup, rise, stride, wear, refresh, transfer, detachment, descent")
 	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
 		await capture()
@@ -136,5 +161,5 @@ func capture():
 		g._process(.04)
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://stilts%02d.png"%i)
-	assert(g.movers.earned==1)
+	assert(g.movers.earned==2)
 	g.free()

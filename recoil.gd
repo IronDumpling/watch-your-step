@@ -10,16 +10,16 @@ var origin = []
 var destination = Vector3.ZERO
 var recovery = 0.0
 
-func contact(cfg,mass):
+func contact(cfg,mass,factor=1.,push_scale=1.):
 	# Pause the player's next step, never the world or the reward.
 	var pause_scale = clampf((mass/cfg.player_mass-.2)/.8,.25,1.75)
-	pending_hold = maxf(pending_hold,cfg.hit_pause*pause_scale)
+	pending_hold = maxf(pending_hold,cfg.hit_pause*pause_scale*sqrt(factor))
 	if not cfg.push_on or mass<=cfg.player_mass:
 		return
 	# A 3:1 mass ratio produces the configured distance. Multiple contacts
 	# in one stride use the strongest impulse instead of stacking.
 	var ratio = 2.0*(mass-cfg.player_mass)/(mass+cfg.player_mass)
-	pending = maxf(pending,cfg.push_distance*ratio)
+	pending = maxf(pending,cfg.push_distance*ratio*factor*push_scale)
 
 func begin(g):
 	if active or g.dead or g.swing>=0:

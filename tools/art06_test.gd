@@ -36,6 +36,31 @@ func fixture():
 	g.hud.hide()
 	return g
 
+func check_clearance(g):
+	# A one-metre player envelope must fit on both sides of a narrowing.
+	var d = g.cfg.narrow_start
+	for side in [-1,1]:
+		for step in 41:
+			var p = g.keep_inside(Vector3(side*1.5,0,-d+1.5-step*.05))
+			for dz in [-.499,0,.499]:
+				assert(absf(p.x)+.5<=g.width_at(-p.z+dz)*.5+.00001)
+			for i in 2:
+				assert(absf(g.jump_foot(p,i).x)+.15<=g.width_at(-p.z)*.5)
+	var car = g.car
+	assert(is_equal_approx(absf(car.wheels[0].position.x-car.wheels[2].position.x),1.23))
+	for wheel in car.wheels:
+		assert(absf(wheel.position.x)+g.cfg.smear*.5<=g.cfg.narrow_width*.5)
+		assert(is_equal_approx(wheel.position.y,wheel.get_child(0).mesh.top_radius))
+	var actor = g.movers.actors.back()
+	assert(g.movers.sole_overlap(actor,Vector3.ZERO,Vector3(0,0,1.49)))
+	assert(not g.movers.sole_overlap(actor,Vector3.ZERO,Vector3(0,0,1.51)))
+	var rotated = Basis(Vector3.UP,PI*.5)*g.art.CAR
+	assert(g.art.CAR.x<=g.cfg.narrow_width and absf(rotated.x)>g.cfg.narrow_width)
+	assert(Vector2(g.art.CAR.x,g.art.CAR.z).length()<g.cfg.width)
+	assert(g.cfg.bird_height-g.cfg.bird_thickness*.5>g.body.position.y+g.crown_height)
+	assert(g.cfg.bird_height-g.cfg.bird_thickness*.5<g.body.position.y+g.crown_height+g.cfg.stilt_lift)
+	print("PASS narrow entry, rotation clearance, wheelbase contacts, car ends and flight clearance")
+
 func run():
 	if "--simulation" not in OS.get_cmdline_user_args():
 		quit(1)
@@ -85,6 +110,7 @@ func run():
 	g.free()
 	g = fixture()
 	g.car.build()
+	check_clearance(g)
 	ok = measure(g.car.node,g.art.CAR) and ok
 	g.sweeper.build()
 	g.sweeper.gap = 5.

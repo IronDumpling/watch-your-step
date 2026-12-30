@@ -56,6 +56,13 @@ func build():
 		legs.append(leg)
 		shoes.append(game.ground.moving_carrier(game.ground.sole,Vector2(.27,.46),int(game.cfg.foot_loss),foot,Vector3(0,-.04,-.093),Vector3(.235,.091,.183)))
 
+	for shoe in shoes:
+		shoe.yaw = actor.rotation.y
+
+func foot_position(index):
+	var x = game.crossing_x(index*.44-half-1,half+1,RUN_IN,edge)+.28
+	return Vector3(direction*x,0,-crossing+direction*(posmod(index,2)*2-1)*.13)
+
 func future(t):
 	var p = actor.position
 	p.x = direction*game.crossing_x(progress+t*game.cfg.walker_speed-half-1,half+1,RUN_IN,edge)
@@ -86,11 +93,10 @@ func tick(dt):
 		arms[i].rotation.x=-legs[i].rotation.x
 	while step_index*.44<=progress:
 		var i=posmod(step_index,2)
-		var x=direction*(step_index*.44-half-.72)
+		var p = foot_position(step_index)
 		if (step_index+1)*.44>progress:
-			game.sound.cue("shoe",x/half,actor)
-		if absf(x)<=half-.12:
-			game.movers.touch(shoes[i],Vector3(x,0,-crossing+direction*(i*2-1)*.13))
+			game.sound.cue("shoe",p.x/half,actor)
+		game.movers.touch(shoes[i],p)
 		step_index+=1
 	if progress>=half*2+2+RUN_IN and actor.position.x*direction>=game.side_edge():
 		game.movers.remove(actor)

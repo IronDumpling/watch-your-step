@@ -310,6 +310,7 @@ func grow():
 		var edge = (width-1)*.5
 		var narrow = width<cfg.width
 		var zone = course.environment(j)
+		ground.set_surfaces(row,width,zone)
 		if zone==0:
 			park.tile(row,j,0,width)
 		else:
@@ -374,7 +375,7 @@ func spawn_item(row,x,k):
 	return n
 
 func stride_duration():
-	return cfg.jump_time if shoes.kind==9 else cfg.swing
+	return cfg.jump_time if shoes.kind==9 else cfg.swing/stride.pace(self)
 
 func stride_rise(phase):
 	return jump_height(phase) if shoes.kind==9 else 0.0
@@ -785,7 +786,7 @@ func aerial(dt):
 		clock = 0
 		bird_start_x = -side_edge()
 		bird = group(self,Vector3(bird_start_x,cfg.bird_height,body.position.z))
-		movers.register(bird,"飞鸟",cfg.bird_radius,-cfg.bird_thickness*.5,cfg.bird_thickness*.5,bird_future,{"impact_sound":"hit_bird","mass":cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
+		movers.register(bird,"飞鸟",cfg.bird_radius,-cfg.bird_thickness*.5,cfg.bird_thickness*.5,bird_future,{"impact_sound":"hit_bird","coins":2,"mass":cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
 		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
@@ -851,8 +852,7 @@ func dog_contacts(old_pos):
 		for i in [[0,3],[1,2]][dog_pair]:
 			var foot = paws[i]
 			var p = dog_paw(center,foot)
-			if absf(p.x)<=width_at(-p.z)*.5:
-				movers.touch(foot,p)
+			movers.touch(foot,p)
 		dog_pair = 1-dog_pair
 		dog_stride += .35
 	dog_stride -= travel
@@ -882,15 +882,24 @@ func run_dog(dt):
 		dog_stride = 0
 		dog_pair = 0
 		art.puppy(dog)
+		for foot in paws:
+			foot.yaw = dog.rotation.y
+		# Align the approach gait with the original first pair at the road edge.
+		var approach = (start-dog.position).dot(dog_axis())
+		var strides = floori(approach/.35)
+		dog_stride = approach-strides*.35
+		dog_pair = strides%2
 		movers.register(dog,"狗狗",cfg.precision,0,art.DOG.y,dog_future,{"impact_sound":"hit_dog","mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)
+			var entry_from = dog.position
 			dog.position = dog_future(elapsed)
+			dog_contacts(entry_from)
 			dog_entry -= elapsed
 			dt -= elapsed
 			if dog_entry>0:
-				art.trot(dog,(dog_route_start()-dog.position).dot(dog_axis())*TAU/.7)
+				art.trot(dog,TAU*(dog_stride/.7)+PI*dog_pair)
 				return
 		if not dog_called and (dog_dir!=0 or dog.position.z>=body.position.z-3):
 			dog_called = true

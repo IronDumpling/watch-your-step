@@ -9,6 +9,8 @@ class Carrier:
 	var loss: int
 	var stain: MeshInstance3D
 	var residue
+	var residue_size: Vector3
+	var yaw = 0.
 	var clean_material
 	var last_source = -1
 
@@ -38,6 +40,7 @@ func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
 func moving_carrier(stamp,size,loss,stain,offset,clump_size):
 	var c = carrier(stamp,size,loss,stain)
 	c.residue = game.part(stain,offset,clump_size,"81442c",1)
+	c.residue_size = clump_size
 	c.residue.hide()
 	return c
 
@@ -98,17 +101,47 @@ func refresh(c):
 	if is_instance_valid(c.residue):
 		c.residue.visible = c.amount>0
 		if c.amount>0:
+			var load_ratio = clampf(float(c.amount)/game.cfg.carry_mass,0.,1.)
+			c.residue.scale = c.residue_size*lerpf(.55,1.,sqrt(load_ratio))
 			c.residue.material_override = game.paint(c.tint.to_html(false))
 	if is_instance_valid(c.stain):
 		c.stain.material_override = game.paint(c.tint.to_html(false)) if highlight_carriers and c.amount>0 else c.clean_material
 
 const CONTACT_EPSILON = .05
 
+# Road, raised curb and solid verge are distinct from the playable width.
+# Each span stores inclusive absolute x bounds and the surface elevation.
+func set_surfaces(row,width,zone):
+	var edge = width*.5
+	var spans = [Vector3(0,edge,0)]
+	if zone==0:
+		spans.append(Vector3(edge,edge+.22,.12))
+		spans.append(Vector3(edge,12,-.02))
+	else:
+		spans.append(Vector3(edge,edge+.24,.10))
+		if zone!=2: # Water beside the seaside boardwalk does not support prints.
+			spans.append(Vector3(edge,edge+9,-.02))
+	row.set_meta("surfaces",spans)
+
+func support(p) -> Array:
+	if absf(p.y)>CONTACT_EPSILON:
+		return []
+	var z = -floori(.5-p.z)
+	for row in game.rows:
+		if row.position.z!=z or row.is_queued_for_deletion():
+			continue
+		for span in row.get_meta("surfaces",[]):
+			if absf(p.x)>=span.x and absf(p.x)<=span.y:
+				return [row,span.z]
+		break
+	return []
+
 func touch(c, pos):
-	if pos.y>CONTACT_EPSILON:
+	var surface = support(pos)
+	if not surface:
 		return ""
 	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.
-	var p = Vector3(pos.x,0,pos.z)
+	var p = Vector3(pos.x,surface[1],pos.z)
 	var patch = at(p)
 	if patch:
 		var id = patch.node.get_instance_id()
@@ -124,19 +157,18 @@ func touch(c, pos):
 			refresh(c)
 		return reason
 	c.last_source = -1
-	if c.amount<=0 or absf(p.x)>game.width_at(-p.z)*.5:
+	if c.amount<=0:
 		return ""
-	for row in game.rows:
-		if absf(row.position.z-p.z)>.5:
-			continue
-		var amount = mini(c.amount,c.loss)
-		var node = game.group(row,p-row.position)
-		c.stamp.call(node,c.tint.to_html(false))
-		node.scale.y = .35+.65*amount/float(c.loss)
-		register(node,amount,c.size,"踩到了沾粪的印迹",c.tint)
-		c.amount -= amount
-		refresh(c)
-		break
+	var row = surface[0]
+	var amount = mini(c.amount,c.loss)
+	var node = game.group(row,p-row.position)
+	c.stamp.call(node,c.tint.to_html(false))
+	node.rotation.y += c.yaw
+	node.scale.y = .35+.65*amount/float(c.loss)
+	var size = Vector2(c.size.y,c.size.x) if absf(sin(c.yaw))>.5 else c.size
+	register(node,amount,size,"踩到了沾粪的印迹",c.tint)
+	c.amount -= amount
+	refresh(c)
 	return ""
 
 func sole(n,tint):

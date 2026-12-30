@@ -7,7 +7,7 @@ const c=JSON.parse(read('rules.json')), data=read('roads.bin')
 const clamp=(x,m)=>Math.max(-m,Math.min(m,x))
 const width=d=>Math.round(d)>=c.narrow_start && (Math.round(d)-c.narrow_start)%c.narrow_gap<c.narrow_len?c.narrow_width:c.width
 const edge=d=>(Math.min(width(d-.499),width(d+.499))-1)/2
-const kinds=[3,5,6,8,9,11,12,13]
+const kinds=[3,4,5,6,8,9,11,12,13]
 const policies=[ // hold ratio, queued seconds, idle, missed hazard, use probability
  [.9,0,.20,.18,.35],[.84,.04,.08,.07,.65],[.82,.13,.03,.018,.9],[.8,.24,0,.002,1]]
 const scenarios=[[c.acceleration,c.flock_start],[c.acceleration/2,c.flock_start],[c.acceleration,c.flock_start+20]]
@@ -56,9 +56,9 @@ function run(seed,skill,[a,first],start,end){
    if(k===3&&hp<cap){hp=Math.min(cap,hp+c.extra);healing++;stats[2]++}
    else if(k===11&&cap<c.max_lives){cap++;containers++;stats[2]++}
    else stats[3]++
-  }else if(k===8||k===9){
+  }else if(k===4||k===8||k===9){
    if(shoe!==k)feet=[{m:0},{m:0}]
-   wear=k===8?c.boots:c.spring;saves=k===8?c.boot_hits:0;shoe=k;stats[2]++
+   wear=k===4?c.heels:k===8?c.boots:c.spring;saves=k===8?c.boot_hits:0;shoe=k;stats[2]++
   }else{if(slot)loot[slot][3]++;slot=k}
  }
  function actor(k,z,dir,speed,half){
@@ -101,22 +101,24 @@ function run(seed,skill,[a,first],start,end){
   }
   if(cross.length+Number(!!air)>1)overlap++
   if(vac>0)patches=patches.filter(p=>p.z<d||Math.hypot(p.px-x,p.z-d)>c.vac_range||Math.abs(p.px-x)>(p.z-d)*Math.tan(c.vac_angle*Math.PI/360))
-  const jump=shoe===9, swing=jump?c.jump_time:c.swing
+  const pace=c.pace_span?1+(c.pace_max-1)*Math.min(1,Math.max(0,(d-c.pace_start)/c.pace_span)):1
+  const charge=c.time/pace
+  const jump=shoe===9, swing=jump?c.jump_time:c.swing/pace
   let best=-Infinity,nx=x,z=d,ratio=hold,safe=false
   const mistake=rand()<error
   for(const r of [hold,.48,1,.08]){
    const f=r**c.ease_in/(r**c.ease_in+(1-r)**c.ease_out)
-   const stride=c.min_step+(c.max_step+(jump?c.jump_bonus:0)-c.min_step)*f
+   const stride=c.min_step+(c.max_step+(jump?c.jump_bonus:shoe===4?c.stilt_bonus:0)-c.min_step)*f
    for(const angle of [0,.28,-.28,.65,-.65,1,-1]){
     let dest=d+Math.cos(angle)*stride,px=clamp(x+Math.sin(angle)*stride,edge(dest))
     if(Math.hypot(px-x,dest-d)>stride+.001)continue
     let p=jump?(at(px-.17,dest)||at(px+.17,dest)):at(px,dest)
     if(!p)safe=true
-    const hidden=p&&p.k===2&&Math.floor(dest/30)%5===3&&!scan
+    const hidden=p&&p.k===2&&Math.floor(dest/(c.zone_length||30))%5===3&&!scan
     const risk=!!p&&!mistake&&!hidden
     let incoming=0
     if(!mistake)for(const q of targets){
-     if(q.time-world<=r*c.time+swing+idle-buffer&&Math.hypot((x+px)/2-q.px,(d+dest)/2-q.z)<q.r)incoming=5
+     if(q.time-world<=r*charge+swing+idle-buffer&&Math.hypot((x+px)/2-q.px,(d+dest)/2-q.z)<q.r)incoming=5
     }
     let score=dest-d-incoming-Math.abs(px)*.065-(r===hold?0:.28)-(risk?6:0)
     for(const q of drops)if(Math.abs(q.z-dest)<.5&&(q.px-px)**2+(q.z-dest)**2<=.25)score+=.32
@@ -129,7 +131,7 @@ function run(seed,skill,[a,first],start,end){
    nx=clamp(nx+(rand()-.5)*.48,edge(z))
   }
   if(best===-Infinity){cause='geometry';break}
-  const dt=Math.max(0,ratio*c.time/(slow>0?c.clock_charge:1)-(steps?buffer:0))+idle+swing
+  const dt=Math.max(0,ratio*charge/(slow>0?c.clock_charge:1)-(steps?buffer:0))+idle+swing
   const wd=dt-Math.min(dt,slow)*(1-c.slow)
   t+=dt;world+=wd;steps++
   if(front===null&&d>=c.sweeper_start)front=d-c.sweeper_gap

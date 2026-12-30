@@ -124,9 +124,9 @@ func run():
 	g.clock = g.cfg.flight-g.cfg.jump_time*.5
 	g.bird.position = g.bird_future(0)
 	g.advance(g.cfg.jump_time*.5)
-	assert(g.movers.earned==1 and g.movers.pending.size()==1)
+	assert(g.movers.earned==2 and g.movers.pending.size()==1 and g.hud.in_transit==2)
 	g.advance(g.cfg.jump_time*.5)
-	assert(g.movers.earned==1 and g.movers.pending.is_empty())
+	assert(g.movers.earned==2 and g.movers.pending.is_empty())
 	g.free()
 
 	g = fixture()
@@ -135,9 +135,24 @@ func run():
 	var flock_p = g.movers.future(g.movers.actors[0],.12)
 	g.flock.tick(.12)
 	assert(flock_p.is_equal_approx(g.flock.birds[0].node.position))
+	for a in g.movers.actors:
+		g.movers.collect(a)
+		g.movers.collect(a)
+	assert(g.movers.earned==18 and g.movers.pending.size()==9)
 	g.free()
 	print("PASS ground landing, single rewards, walking under birds, spring jump, flock paths")
 
+	for trial in [[0.,0.,1.4],[0.,2.,.392],[2.,0.,.196],[2.,2.,.196]]:
+		g = fixture()
+		g.car.build()
+		g.stop_left = trial[0]
+		g.slow_left = trial[1]
+		var actor = g.movers.actors.back()
+		g.movers.resolve_contact(actor,g.car.node.position)
+		assert(is_equal_approx(g.recoil.pending,trial[2]))
+		assert(is_equal_approx(g.recoil.pending_hold,.14*sqrt(trial[2]/1.4)))
+		g.free()
+	print("PASS car impact normal, clock, EMP and EMP precedence")
 	for both in [false,true]:
 		g = fixture()
 		g.car.next_at = 0

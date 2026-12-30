@@ -30,11 +30,11 @@ func build(row):
 	direction = -direction
 	wheels.clear()
 	tires.clear()
-	next_sample = 0.0
 	rider_legs.clear()
 	travel_x = -half_width-1.7-RUN_IN
 	edge = game.side_edge()
 	rang_near = false
+	next_sample = floori(minf(travel_x,-edge)/game.ground.WHEEL_STEP)*game.ground.WHEEL_STEP
 	bike = game.group(game,Vector3(direction*minf(travel_x,-edge),0,row.position.z))
 	game.sound.cue("bell",-direction,bike)
 	if direction<0:
@@ -109,20 +109,34 @@ func animate(dt):
 		move_leg(leg[2],a,knee)
 		move_leg(leg[3],knee,b)
 
-func roll():
-	# Sample both wheel paths in travel order, independent of frame time.
+func path_time(x):
+	# Invert crossing_x outside the road, where a wide camera stretches the approach.
+	var inner = half_width+1.7
+	var extra = maxf(0,edge-inner-RUN_IN)
+	var u = absf(x)-inner
+	if u<=0 or extra==0:
+		return x
+	return signf(x)*(inner+2*u/(1+sqrt(1+4*extra*u/(RUN_IN*RUN_IN))))
+
+func roll(radar=null):
 	var step = game.ground.WHEEL_STEP
-	var start = -half_width-1.7
-	var traveled = travel_x-start
-	while next_sample+step<=traveled+.00001:
-		var center = start+next_sample+step*.5
+	var limit = bike.position.x*direction
+	if radar:
+		var end = minf(half_width+1.7+RUN_IN,travel_x+radar.HORIZON*game.cfg.bike_speed)
+		limit = game.crossing_x(end,half_width+1.7,RUN_IN,edge)
+	var cursor = next_sample
+	while cursor+step<=limit+.00001:
+		var center = cursor+step*.5
 		for i in [1,0]:
-			var x = (center+wheels[i].position.x)*direction
-			if absf(x)<=half_width:
-				game.movers.touch(tires[i],Vector3(x,0,bike.position.z))
-				if tires[i].amount>0:
-					dirty = true
-		next_sample += step
+			var p = Vector3((center+wheels[i].position.x)*direction,0,bike.position.z)
+			if radar:
+				radar.sample(maxf(0,path_time(cursor+step)-travel_x)/game.cfg.bike_speed,p,tires[i])
+			else:
+				game.movers.touch(tires[i],p)
+				dirty = dirty or tires[i].amount>0
+		cursor += step
+	if not radar:
+		next_sample = cursor
 
 func future(t):
 	var p = bike.position

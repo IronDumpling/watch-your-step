@@ -4,6 +4,14 @@ extends RefCounted
 var held = false
 var queue = []
 
+# Peak distance only changes at a landing, never in mid-swing.
+func pace(g):
+	var ratio = clampf((g.furthest-g.cfg.pace_start)/g.cfg.pace_span,0.,1.)
+	return lerpf(1.,g.cfg.pace_max,ratio)
+
+func charge_duration(g):
+	return g.cfg.time/pace(g)
+
 func input(g,down):
 	# _input filters key echo. A fresh press after a forced launch belongs
 	# to the next stride even if focus changes swallowed the previous release.
@@ -31,7 +39,7 @@ func input(g,down):
 
 func start(g,seconds):
 	g.elapsed = seconds
-	g.charge = g.panel.curve(minf(1,seconds/g.cfg.time),g.cfg)
+	g.charge = g.panel.curve(minf(1,seconds/charge_duration(g)),g.cfg)
 
 func advance(seconds):
 	if not queue.is_empty() and not queue.back().released:
@@ -54,5 +62,5 @@ func tick(g,charge_dt):
 	if g.charge<0:
 		return false
 	g.elapsed += charge_dt
-	g.charge = g.panel.curve(minf(1,g.elapsed/g.cfg.time),g.cfg)
-	return g.slow_left<=0 and g.charge>=1 and g.elapsed>=g.cfg.time+g.cfg.delay
+	g.charge = g.panel.curve(minf(1,g.elapsed/charge_duration(g)),g.cfg)
+	return g.slow_left<=0 and g.charge>=1 and g.elapsed>=charge_duration(g)+g.cfg.delay

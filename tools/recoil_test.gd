@@ -41,7 +41,7 @@ func capture():
 		g._process(.04)
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://recoil%02d.png"%i)
-	assert(g.furthest==5 and g.distance==4 and g.health.hp==1)
+	assert(g.furthest==5 and is_equal_approx(g.distance,3.6) and g.health.hp==1)
 	g.free()
 
 func run():
@@ -60,7 +60,7 @@ func run():
 		g.stride_input(false)
 		while g.recoil.active:
 			g.advance(1.0/fps)
-		assert(g.swing==0 and g.distance==4 and g.furthest==5)
+		assert(g.swing==0 and is_equal_approx(g.distance,3.6) and g.furthest==5)
 		assert(g.stride.queue.is_empty() and g.last_charge>0)
 		g.free()
 	print("PASS buffered charge, knockback distance and peak score at 30/60/120 fps")
@@ -76,15 +76,15 @@ func run():
 			var carrier = g.ground.carrier(g.ground.sole,Vector2(.27,.46),100)
 			carrier.amount = 100
 			carrier.tint = Color("81442c")
-			g.ground.touch(carrier,Vector3(.17,0,-4))
+			g.ground.touch(carrier,Vector3(.17,0,-3.6))
 		else:
-			g.spawn_item(row,0,0)
+			g.spawn_item(row,0,0).global_position.z=-3.6
 		collide(g)
 		assert(g.recoil.active)
 		g.stride_input(true)
 		g.stride_input(false)
 		g.advance(g.recoil.hold+g.cfg.push_time+.0001)
-		assert(not g.recoil.active and g.distance==4)
+		assert(not g.recoil.active and is_equal_approx(g.distance,3.6))
 		if mode=="boots":
 			assert(g.health.hp==2 and g.shoes.saved_hits==1 and g.shoes.carriers[0].amount>0)
 		elif mode=="fatal":

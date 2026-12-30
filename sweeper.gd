@@ -162,7 +162,7 @@ func tick(dt):
 	speed = minf(maxf(game.cfg.sweeper_speed,game.cfg.speed_cap),speed+game.cfg.acceleration*dt)
 	gap = maxf(0,player-front)
 	# Sweep the whole traveled strip, including long frames. Never clean behind the vehicle again.
-	game.ground.clean(func(p): return -p.z>=previous-.025 and -p.z<=front+.025)
+	game.ground.clean(func(p): return absf(p.x)<=game.width_at(-p.z)*.5 and -p.z>=previous-.025 and -p.z<=front+.025)
 	animate(dt)
 	if gap<=0:
 		game.blink("ff162f")

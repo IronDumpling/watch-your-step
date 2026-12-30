@@ -9,6 +9,9 @@ var controllers = []
 var electric_dt = 0.0
 var balance = 0
 var earned = 0
+var emp_at_start = 0.
+var slow_at_start = 0.
+var frame_seconds = 0.
 var pending = []
 var previous_body
 var previous_floor
@@ -28,7 +31,7 @@ func add_controller(controller,electric=false):
 	controllers.append([controller,electric])
 
 func register(node,label,radius,bottom,top,path:Callable,options={}):
-	var a = {"node":node,"impact_sound":options.get("impact_sound","hit_default"),"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
+	var a = {"node":node,"coins":options.get("coins",1),"push_scale":options.get("push_scale",1.),"impact_sound":options.get("impact_sound","hit_default"),"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
 		"path":path,"before":node.position,"paid":false,"interrupt":options.get("interrupt",Callable()),"marker":null,
 		"automatic":options.get("automatic",true),"electric":options.get("electric",false),"air":options.get("air",false),
 		"half_length":options.get("half_length",0.0),"carrier":null,"sample":null}
@@ -60,6 +63,9 @@ func remove(node):
 			return
 
 func advance_clock(delta,dt):
+	emp_at_start = game.stop_left
+	slow_at_start = game.slow_left
+	frame_seconds = delta
 	var frozen = minf(delta,game.stop_left)
 	game.stop_left -= frozen
 	electric_dt = delta-frozen-maxf(0,minf(delta,game.slow_left)-frozen)*(1-game.cfg.slow)
@@ -162,15 +168,24 @@ func collide():
 				if game.swing>=0 and on_landing_path(a):
 					raised_this_step = true
 					contact_point = game.target
-				resolve_contact(a,contact_point)
+				resolve_contact(a,contact_point,t)
 				break
 
-func resolve_contact(a,point):
+# Direct landings use current timers. Swept contacts use time within the frame.
+func impact_factor(a,phase=-1.):
+	var stopped = game.stop_left>0 if phase<0 else emp_at_start>phase*frame_seconds
+	var slowed = game.slow_left>0 if phase<0 else slow_at_start>phase*frame_seconds
+	if a.electric and stopped:
+		return game.cfg.emp_impact
+	return game.cfg.clock_impact if slowed else 1.
+
+func resolve_contact(a,point,phase=-1.):
 	if a.paid:
 		return
 	game.hero.collision(a)
-	game.impact.contact(game,a)
-	game.recoil.contact(game.cfg,a.mass)
+	var factor = impact_factor(a,phase)
+	game.impact.contact(game,a,factor)
+	game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
 	collect(a,game.cam.unproject_position(point))
 	launch(a)
 
@@ -188,10 +203,11 @@ func collect(a,origin=null):
 	if a.paid:
 		return
 	a.paid = true
-	earned += 1
+	var coins = a.get("coins",1)
+	earned += coins
 	game.record("token",earned)
 	if game.journal.mode=="human":
-		balance += 1
+		balance += coins
 		var file = ConfigFile.new()
 		file.set_value("wallet","tokens",balance)
 		if file.save(wallet_path)!=OK:
@@ -199,7 +215,8 @@ func collect(a,origin=null):
 	var d = game.distance
 	var prize = game.health.resolve(game.bonus_pool.reward(game.cfg,d),d,game.cfg)
 	if origin!=null:
-		game.hud.fly_coin(origin)
+		for i in coins:
+			game.hud.fly_coin(origin)
 	if prize>=0:
 		pending.append([prize,origin])
 
