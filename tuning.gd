@@ -5,6 +5,23 @@ const SPEC = {
 	"b_enter":["进入失衡阈值",.70,.1,1,.01],
 	"b_safe":["回稳需低于",.55,.01,1,.01],
 	"b_warn":["落点预警阈值",.55,.01,1,.01],
+	"b_slide":["30C 倒地滑行 · 开关",1,0,1,1],
+	"b_mass":["滑行 · 质量影响",1,0,2,.05],
+	"b_velocity":["滑行 · 相对速度倍率",1,0,2,.05],
+	"b_normal":["来向 → 接触法线权重",.24,0,1,.01],
+	"b_resist":["倒地抗冲击系数",.92,.3,3,.01],
+	"b_drag":["地面减速度 · 米/秒²",9,1,30,.25],
+	"b_limit":["滑行上限 · 米",2.2,.1,5,.05],
+	"b_min_hit":["轻晃上限 · 米/秒",1.08,0,3,.01],
+	"b_pause_hit":["停顿门槛 · 米/秒",2.2,0,6,.1],
+	"b_pause":["撞击停顿 · 秒",.07,0,.4,.01],
+	"b_interrupt":["起身中断 · 米/秒",4.4,.1,12,.1],
+	"b_lock":["连续受控上限 · 秒",.88,.1,2,.01],
+	"b_grace":["滑行后保护 · 秒",.35,0,2,.01],
+	"b_sample":["滑行采样间距 · 米",.025,.005,.08,.005],
+	"b_smear":["擦痕间隔 · 米",.14,.05,.4,.01],
+	"b_chest":["身体触地宽度 · 米",.44,.16,.65,.01],
+	"b_feedback":["滑行反馈强度",1,0,2,.05],
 	"b_fall":["补救失败摔倒 · 开关",1,0,1,1],
 	"b_intro":["免摔距离 · 米",0,0,100,1],
 	"b_drop":["扑倒 · 秒",.28,.1,1,.01],
@@ -306,7 +323,7 @@ func setup(font):
 	graph.default_color = Color("16e8bd")
 	right.add_child(note)
 	filter_box = CheckBox.new()
-	filter_box.text = "只看失衡、补救与摔倒"
+	filter_box.text = "只看失衡、摔倒与滑行"
 	filter_box.toggled.connect(filter_balance)
 	right.add_child(filter_box)
 	balance_stats = Label.new()
@@ -334,6 +351,10 @@ func refresh_stats():
 	balance_stats.text = "落点 %.2f   上一步 %.2f   失手 %d 次" % [b.preview.get("risk",0.),s.get("risk",0.),b.failures]
 	if not s.is_empty():
 		balance_stats.text += "\n横跨 %.2f  交叉 %.2f  急转 %.2f  冲击 %.2f"%[s.wide,s.cross,s.turn,s.force]
+
+	var hit = get_parent().fall.slide.last_hit
+	if hit!="":
+		balance_stats.text += "\n"+hit
 
 func redraw(_v):
 	var v = {}

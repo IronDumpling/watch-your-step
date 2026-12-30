@@ -1,6 +1,7 @@
 extends RefCounted
 
-enum { WALK, DROP, WAIT, CRAWL, RISE }
+enum { WALK, DROP, WAIT, CRAWL, RISE, SLIDE }
+var slide = preload("res://slide.gd").new()
 var state = WALK
 var pending = false
 var event = 0
@@ -28,6 +29,7 @@ func phase(i,t):
 	return smoothstep(0.,PLANT,t) if i==lead or i==3-lead else smoothstep(.52,1.,t)
 
 func setup(g):
+	slide.setup(g)
 	g.add_child(marker)
 	marker.hide()
 	for i in 4:
@@ -58,7 +60,7 @@ func busy():
 	return active() and not waiting()
 
 func label():
-	return ["","扑倒","爬一步","爬行","起身"][state]
+	return ["","扑倒","爬一步","爬行","起身","滑行"][state]
 
 func request(sign_x):
 	pending = true
@@ -81,6 +83,7 @@ func begin(g):
 		return false
 	pending = false
 	state = DROP
+	slide.reset()
 	g.recoil.pending_hold = 0.
 	g.aim.hide()
 	g.gathering = 0.
@@ -161,7 +164,10 @@ func overlap(g,a,q):
 func advance(g,dt,charge_dt):
 	var c = g.cfg
 	age += dt
+	slide.grace = maxf(0.,slide.grace-dt)
 	match state:
+		SLIDE:
+			slide.advance(g,dt)
 		DROP:
 			var t = minf(1.,age/c.b_drop)
 			weight = smoothstep(0,.86,t)
@@ -173,7 +179,8 @@ func advance(g,dt,charge_dt):
 			if t>=1 and not g.dead:
 				touch(g,[2,3])
 				state = WAIT
-				g.stride.landed(g)
+				if not g.dead and not slide.begin_pending(g):
+					g.stride.landed(g)
 		WAIT:
 			var release = g.stride.tick(g,charge_dt)
 			pose(g,0.)
@@ -224,8 +231,8 @@ func pose(g,t):
 			var u = phase(2+i,t)
 			var trailing = start.lerp(goal,u)+Vector3.BACK*.29
 			foot = g.keep_inside(g.jump_foot(trailing,i))+Vector3.UP*g.cfg.b_lift*sin(PI*u)
-		elif state==RISE:
-			var u = smoothstep(.23*i,.74+.23*i,t)
+		elif state==RISE or (state==SLIDE and slide.resume==RISE):
+			var u = smoothstep(.23*i,.74+.23*i,t if state==RISE else slide.rise_age/g.cfg.b_stand)
 			foot = back.lerp(foot,u)+Vector3.UP*.12*sin(PI*u)
 		else:
 			foot = back
@@ -234,7 +241,7 @@ func pose(g,t):
 	var p = center+Vector3.UP*(g.cfg.b_low+.008*sin(h.time*5.))
 	if state==DROP:
 		p = start.lerp(p,weight)
-	elif state==RISE:
+	elif state==RISE or state==SLIDE:
 		p = g.body.position.lerp(p,weight)
 	g.body.position = p
 	g.body.rotation = Vector3.ZERO
@@ -257,8 +264,12 @@ func pose(g,t):
 		h.neck.rotation.x += .15*swing
 		h.pack.rotation.z -= side*.15*swing
 		g.body.rotation.y = -side*roll*.56*reach
+	if state==SLIDE:
+		slide.lean(g)
 	h.solve_legs()
 	g.follow_player()
+	if state==SLIDE:
+		g.cam.position.z += slide.camera_lag(g)
 	if state==CRAWL:
 		# Ease camera travel across the pull instead of pinning the hips on screen.
 		g.cam.position.z += lerpf(start.z,goal.z,smoothstep(.29,1.,t))-center.z

@@ -170,7 +170,7 @@ func collide():
 				if game.swing>=0 and on_landing_path(a):
 					raised_this_step = true
 					contact_point = game.target
-				resolve_contact(a,contact_point,t)
+				resolve_contact(a,contact_point,t,p)
 				break
 
 # Direct landings use current timers. Swept contacts use time within the frame.
@@ -181,12 +181,21 @@ func impact_factor(a,phase=-1.):
 		return game.cfg.emp_impact
 	return game.cfg.clock_impact if slowed else 1.
 
-func resolve_contact(a,point,phase=-1.):
+func resolve_contact(a,point,phase=-1.,player=null):
 	if a.paid:
 		return
 	game.hero.collision(a)
 	var factor = impact_factor(a,phase)
-	game.impact.contact(game,a,factor)
+	if game.fall.active() and game.cfg.b_slide:
+		var step = maxf(.00001,frame_seconds)
+		var speed = (a.node.position-a.before)/step
+		var player_speed = (game.body.position-previous_body)/step if previous_body!=null else Vector3.ZERO
+		# Displacements already include EMP and clock time. Do not scale twice.
+		var force = game.fall.slide.hit(game,a,point,game.body.position if player==null else player,speed-player_speed)
+		game.impact.pulse(game,force*game.cfg.b_feedback,a.node.position.x-a.before.x)
+		game.sound.play(a.impact_sound)
+	else:
+		game.impact.contact(game,a,factor)
 	if not game.fall.active():
 		game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
 		game.balance.contact(game,a,factor)

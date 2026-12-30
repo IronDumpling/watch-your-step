@@ -557,7 +557,7 @@ func status():
 	if game.fall.active():
 		label = game.fall.label()
 		stride = game.fall.length
-		scale_px = length/cfg.b_max
+		scale_px = length/(cfg.b_limit if game.fall.state==game.fall.SLIDE else cfg.b_max)
 		base = length
 	words(label,583,649,17,GOLD if balancing or game.charge>=1 else MUTED,110)
 	words("%.2f 米"%stride,706,649,19,WHITE,105)
