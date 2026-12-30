@@ -641,15 +641,14 @@ func activate():
 		blink("42bfff")
 	elif held==VACUUM:
 		vacuum_left = cfg.vac_seconds
-		sweep()
 	feedback_time = 1.0 if held==13 else 0.0
 	held = 0
 
 func in_fan(p):
 	return suction.contains(p)
 
-func sweep():
-	ground.clean(in_fan,suction.collect)
+func sweep(seconds):
+	suction.drain(seconds)
 
 func land():
 	var raised = movers.landing(target,0,true)
@@ -965,7 +964,8 @@ func advance(delta):
 	movers.advance_clock(delta,dt)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
-		sweep()
+		sweep(minf(delta,vacuum_left))
+		vacuum_left = maxf(0,vacuum_left-delta)
 	exits(dt)
 	run_dog(dt)
 	recoil.settle(self,delta)
@@ -989,8 +989,6 @@ func advance(delta):
 		else:
 			feet[side].position = keep_inside(origin.lerp(target,smoothstep(0,1,swing)))+Vector3.UP*.43*sin(PI*swing)
 		pose(swing)
-		if vacuum_left>0:
-			sweep()
 		if jump:
 			update_marker()
 		resolve_movers(dt)
@@ -1012,15 +1010,10 @@ func advance(delta):
 		resolve_movers(dt)
 		if dead:
 			return
-		if vacuum_left>0:
-			sweep()
 		if not recoil.begin(self):
 			preview()
 			if force_step:
 				step()
-	if vacuum_left>0:
-		sweep()
-		vacuum_left = maxf(0,vacuum_left-delta)
 	suction.tick(delta)
 	if not dead:
 		sweeper.tick(movers.electric_dt)

@@ -72,7 +72,7 @@ func run():
 	assert(g.ground.touch(clean,p)!="" and clean.amount>0)
 	g.shoes.land(0,p)
 	assert(g.dead)
-	g.sweep()
+	g.sweep(g.cfg.vac_clear)
 	assert(g.ground.at(p)==null)
 	print("PASS trails: visibility, colour, transfer, damage and vacuum")
 	quit()

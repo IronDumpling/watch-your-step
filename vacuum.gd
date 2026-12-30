@@ -66,7 +66,47 @@ func contains(p):
 	var distance = d.length()
 	return absf(p.x)<=game.width_at(-p.z)*.5 and distance<=game.cfg.vac_range and -d.z>=distance*cos(deg_to_rad(game.cfg.vac_angle*.5))
 
-# Logical removal is immediate. Only the detached visual finishes the flight.
+# Work in mirrored coordinates (side, forward). The nearest point on the
+# sector is on either the outer arc or the radial edge when outside its angle.
+func overlaps(patch, intake, radius, edge):
+	var p = patch.node.global_position
+	var half = patch.size*.5
+	var forward = intake.z-p.z
+	if forward < -half.y or forward > radius+half.y:
+		return false
+	var width = game.width_at(-p.z)*.5
+	var side = absf(p.x-intake.x)
+	if patch.round:
+		var center = Vector2(side,forward)
+		var nearest = center.limit_length(radius)
+		if forward*edge.x < side*edge.y:
+			nearest = edge*clampf(center.dot(edge),0.,radius)
+		var x = intake.x+signf(p.x-intake.x)*nearest.x
+		return absf(x)<=width and center.distance_squared_to(nearest)<=half.x*half.x+0.000001
+	# For a rectangular track, its innermost x gives the widest valid depth interval.
+	var left = maxf(-width,p.x-half.x)
+	var right = minf(width,p.x+half.x)
+	if left>right:
+		return false
+	var dx = absf(clampf(intake.x,left,right)-intake.x)
+	var near = maxf(forward-half.y,dx*edge.y/edge.x)
+	return near<=forward+half.y and dx*dx+near*near<=radius*radius+0.000001
+
+func drain(seconds):
+	var intake = origin()
+	var angle = deg_to_rad(game.cfg.vac_angle*.5)
+	var edge = Vector2(sin(angle),maxf(0.,cos(angle)))
+	var units = seconds*game.cfg.pile_mass/game.cfg.vac_clear
+	for patch in game.ground.patches.duplicate():
+		if not overlaps(patch,intake,game.cfg.vac_range,edge):
+			continue
+		var total = patch.suction_fraction+units
+		var whole = floori(total+0.000001)
+		patch.suction_fraction = maxf(0.,total-whole)
+		if whole>0:
+			game.ground.reduce(patch,whole,collect)
+
+# Only an exhausted patch becomes a harmless flying visual.
 func collect(node):
 	node.reparent(game,true)
 	pulled.append({"node":node,"start":node.position,"size":node.scale,"age":0.0})

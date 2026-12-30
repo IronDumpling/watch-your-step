@@ -33,7 +33,7 @@ func carrier(stamp: Callable, size: Vector2, loss: int, stain = null):
 	return c
 
 func register(node, amount, size, reason, tint, round_shape = false):
-	var patch = {"node":node, "amount":amount, "initial":amount, "size":size, "reason":reason,
+	var patch = {"node":node, "amount":amount, "initial":amount, "suction_fraction":0.0, "size":size, "reason":reason,
 		"tint":tint, "round":round_shape, "height":node.scale.y}
 	# Real deposits are always visible. Scanner overlays are drawn separately by the HUD.
 	patches.append(patch)
@@ -51,14 +51,20 @@ func remove(patch):
 	patches.erase(patch)
 	patch.node.queue_free()
 
-func clean(inside: Callable, collect = Callable()):
+func clean(inside: Callable):
 	for patch in patches.duplicate():
 		if inside.call(patch.node.global_position):
-			if collect.is_valid():
-				patches.erase(patch)
-				collect.call(patch.node)
-			else:
-				remove(patch)
+			remove(patch)
+
+func reduce(patch, units, collect = Callable()):
+	patch.amount = maxi(0,patch.amount-units)
+	patch.node.scale.y = patch.height*(.18+.82*patch.amount/float(patch.initial))
+	if patch.amount==0:
+		if collect.is_valid():
+			patches.erase(patch)
+			collect.call(patch.node)
+		else:
+			remove(patch)
 
 func contains(patch,pos):
 	var d = pos-patch.node.global_position
@@ -101,11 +107,7 @@ func touch(c, pos):
 			if take>0:
 				c.tint = c.tint.lerp(patch.tint,float(take)/(c.amount+take))
 			c.amount += take
-			patch.amount -= take
-			if patch.amount==0:
-				remove(patch)
-			else:
-				patch.node.scale.y = patch.height*(.18+.82*patch.amount/float(patch.initial))
+			reduce(patch,take)
 			refresh(c)
 		return reason
 	c.last_source = -1

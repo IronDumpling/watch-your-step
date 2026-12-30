@@ -54,6 +54,49 @@ func run():
 	var size = pile.scale.x
 	g.held = g.VACUUM
 	g.activate()
+	var patch = g.ground.at(p)
+	var full = patch.amount
+	assert(g.dirty_landing())
+	var angle = deg_to_rad(g.cfg.vac_angle*.5)
+	var edge = Vector2(sin(angle),cos(angle))
+	var test_patch = {"node":Node3D.new(),"round":true,"size":Vector2.ONE}
+	g.add_child(test_patch.node)
+	for sign_x in [-1,1]:
+		test_patch.node.position = origin+Vector3(sign_x,0,-.3)
+		assert(not g.in_fan(test_patch.node.position))
+		assert(g.suction.overlaps(test_patch,origin,4.,edge))
+		test_patch.node.position.z = origin.z
+		assert(not g.suction.overlaps(test_patch,origin,4.,edge))
+	test_patch.node.position = origin+Vector3.FORWARD*4.49
+	assert(g.suction.overlaps(test_patch,origin,4.,edge))
+	test_patch.node.position.z -= .02
+	assert(not g.suction.overlaps(test_patch,origin,4.,edge))
+	test_patch.round = false
+	test_patch.size = Vector2(.1,.4)
+	test_patch.node.position = origin+Vector3.FORWARD*4.15
+	assert(g.suction.overlaps(test_patch,origin,4.,edge))
+	test_patch.size = Vector2(.4,.1)
+	assert(not g.suction.overlaps(test_patch,origin,4.,edge))
+	test_patch.node.free()
+	for fps in [30,60,120]:
+		patch.amount = full
+		patch.suction_fraction = 0.
+		for i in int(fps*.2):
+			g.advance(1./fps)
+		g.target = p
+		assert(patch.amount==full/2 and g.dirty_landing())
+		assert(pile.scale.y<patch.height)
+	pile.position.z -= 8.
+	g.advance(.1)
+	assert(patch.amount==full/2)
+	pile.position.z += 8.
+	g.vacuum_left = .1
+	g.advance(.2)
+	g.target = p
+	assert(patch.amount==full/4 and g.dirty_landing())
+	g.held = g.VACUUM
+	g.activate()
+	g.sweep(.1)
 	assert(not g.dirty_landing() and is_instance_valid(pile))
 	g.suction.tick(g.cfg.vac_pull*.5)
 	assert(pile.scale.x<size and pile.position.z>p.z)
@@ -62,7 +105,7 @@ func run():
 	g.vacuum_left = 0
 	g.suction.tick(.01)
 	assert(not g.suction.wind.visible)
-	print("PASS partial rim, grazing, split landing, intake, narrow roads, pull and expiry")
+	print("PASS gradual drain, 30/60/120 fps, pause, expiry, arc/side/track overlap, partial rim, grazing, split landing, intake, narrow roads, pull and expiry")
 	g.free()
 	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
 		await capture()
