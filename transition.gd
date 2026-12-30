@@ -30,6 +30,12 @@ func begin():
 
 func collect():
 	tracks.clear()
+	# Launched models are no longer world actors. Scale their camera-space
+	# pivot once, preserving the tumble and squash at the point of interruption.
+	for flight in g.movers.fx.flights:
+		var pivot = flight.pivot
+		if is_instance_valid(pivot) and pivot.visible and not pivot.is_queued_for_deletion():
+			tracks.append([pivot,pivot.basis,0.0])
 	for n in g.get_children():
 		if not n is Node3D or n==g.body or n in g.feet or n in g.legs or n in g.park.feet:
 			continue
@@ -47,11 +53,11 @@ func collect():
 					child.material_override = original.duplicate()
 					terrain.append([child,original])
 				else:
-					tracks.append([child,child.scale,delay])
+					tracks.append([child,child.basis,delay])
 		else:
-			tracks.append([n,n.scale,delay])
+			tracks.append([n,n.basis,delay])
 
-func world(t):
+func world(t,leaving=false):
 	# Keep the road continuous while props grow from their own origins.
 	var ground = smoothstep(0,.55,t)
 	for entry in terrain:
@@ -61,8 +67,14 @@ func world(t):
 		if not is_instance_valid(n):
 			continue
 		var f = smoothstep(entry[2],entry[2]+.68,t)
+		if leaving:
+			# Shrink nearby objects before zooming. Stagger distant props slightly.
+			var delay = entry[2]*.28
+			f = 1.-smoothstep(.045+delay,.55+delay,1.-t)
+		else:
+			f -= .045*sin(f*TAU)
 		n.visible = f>0
-		n.scale = entry[1]*maxf(.001,f-.045*sin(f*TAU))
+		n.basis = entry[1]*maxf(.001,f)
 
 func display(alpha):
 	g.hud.position.y = 76*(1-alpha)
@@ -151,11 +163,11 @@ func leave(quick):
 	var card_y = menu.card.position.y
 	var animate = func(t):
 		menu.card.position.y = card_y-52*smoothstep(0,.5,t)
-		var f = smoothstep(0,1,t)
-		var out = smoothstep(0,.43,t)
+		var f = smoothstep(.34,1,t)
+		var out = smoothstep(0,.28,t)
 		menu.card.modulate.a = 1-out
 		display(1-out)
-		world(1-smoothstep(.03,.93,t))
+		world(1.-t,true)
 		g.cam.position = pos.lerp(dest,f)
 		g.cam.rotation_degrees.x = lerpf(pitch,-51 if quick else -28,f)
 		g.cam.size = lerpf(size,g.cfg.zoom if quick else 3.8,f)
@@ -173,7 +185,7 @@ func leave(quick):
 			for bare in g.shoes.bare:
 				bare.stain.get_parent().visible = out>.6
 		g.align_legs()
-	await menu.create_tween().tween_method(animate,0.0,1.0,.18 if quick else .65).finished
+	await menu.create_tween().tween_method(animate,0.0,1.0,.18 if quick else .80).finished
 	var tree = g.get_tree()
 	var next = load("res://Main.tscn").instantiate()
 	next.menu.arrival = "restart" if quick else "home"
