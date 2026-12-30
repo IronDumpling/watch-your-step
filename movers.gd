@@ -99,12 +99,14 @@ func overlaps(a,q,p,low,high,radius):
 	return (p.x-q.x)*(p.x-q.x)+z*z<=r*r
 
 func body_overlap(a,q,p,low):
-	return overlaps(a,q,p,low,p.y+game.crown_height,game.cfg.body_radius)
+	return overlaps(a,q,p,low,p.y+lerpf(game.crown_height,game.cfg.b_top,game.fall.weight),game.cfg.body_radius)
 
 func sole_overlap(a,q,p):
 	return overlaps(a,q,p,p.y,p.y+.08,0.0)
 
 func on_landing_path(a):
+	if game.fall.active():
+		return false
 	var duration = game.stride_duration()
 	var remaining = duration*(1.0-maxf(0,game.swing))
 	var time = remaining-minf(remaining,game.slow_left)*(1-game.cfg.slow)
@@ -161,7 +163,7 @@ func collide():
 				low += rise
 				p.y += rise+game.torso_height(phase,0)-lerpf(game.torso_height(previous_phase,0),game.torso_height(game.swing,0),t)
 			var q = a.before.lerp(a.node.position,t)
-			if body_overlap(a,q,p,low):
+			if body_overlap(a,q,p,low) or game.fall.overlap(game,a,q):
 				# Removing a moving platform early must not expose a planned
 				# landing to the deposit underneath it.
 				var contact_point = q
@@ -185,8 +187,9 @@ func resolve_contact(a,point,phase=-1.):
 	game.hero.collision(a)
 	var factor = impact_factor(a,phase)
 	game.impact.contact(game,a,factor)
-	game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
-	game.balance.contact(game,a,factor)
+	if not game.fall.active():
+		game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
+		game.balance.contact(game,a,factor)
 	collect(a,game.cam.unproject_position(point))
 	launch(a)
 

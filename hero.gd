@@ -198,6 +198,8 @@ func animate(t,title=false):
 		var spread = .116+.012*sin(time*3.)+.39*windup+wave*(1.12 if bounce else .73)+hit*.95+dirty*.46
 		var arm = arms[i]
 		spread = lerpf(spread,deg_to_rad(g.cfg.b_arm)+signum*(.6*tilt+.2*wobble),unsteady)
+		arm[0].basis = Basis.IDENTITY
+		arm[1].basis = Basis.IDENTITY
 		arm[0].rotation = Vector3(-.57*windup+.64*counter*wave-.12+hit*.38,0,signum*spread)
 		arm[1].rotation.x = .17+.21*windup+.31*wave+.32*dirty
 		if launching:

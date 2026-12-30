@@ -554,15 +554,20 @@ func status():
 	var balancing = game.cfg.b_mode==2 and game.balance.unstable
 	if balancing and not game.recoil.active:
 		label = "补救 · "+("双脚" if shoe.kind==9 else ("右脚" if game.side else "左脚"))
+	if game.fall.active():
+		label = game.fall.label()
+		stride = game.fall.length
+		scale_px = length/cfg.b_max
+		base = length
 	words(label,583,649,17,GOLD if balancing or game.charge>=1 else MUTED,110)
 	words("%.2f 米"%stride,706,649,19,WHITE,105)
 	box(x,662,length,10,Color("415d70"),5)
-	if shoe.bonus()>0:
+	if shoe.bonus()>0 and not game.fall.active():
 		box(x+base,662,length-base,10,Color("98712d"),5)
 	box(x,662,minf(stride*scale_px,base),10,GOLD if f>.94 and game.slow_left<=0 else MINT,5)
-	if stride>cfg.max_step:
+	if stride>cfg.max_step and not game.fall.active():
 		box(x+base,662,(stride-cfg.max_step)*scale_px,10,GOLD,5)
-	if shoe.bonus()>0:
+	if shoe.bonus()>0 and not game.fall.active():
 		draw_line(Vector2(x+base,660),Vector2(x+base,674),WHITE,2)
 
 func _draw():
@@ -584,6 +589,8 @@ func _draw():
 	equipment()
 	var msg = game.feedback if game.feedback_time>0 else ""
 	draw_wallet()
+	if msg=="" and game.fall.waiting():
+		msg = "鼠标选方向，按住空格蓄力，松开爬一步起身"
 	if msg=="" and game.cfg.b_mode==2 and game.balance.notice_left>0:
 		msg = game.balance.notice
 	if msg=="" and zone_left>0:

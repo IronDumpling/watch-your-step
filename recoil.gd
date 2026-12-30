@@ -86,7 +86,7 @@ func advance(g,dt):
 	# never mask this separate ground contact.
 	if not g.ground.at(g.feet[0].position) and not g.ground.at(g.feet[1].position):
 		g.sound.play("land")
-	g.shoes.land(g.side,destination,false,true)
+	g.land_on_floor(destination,false,true)
 	g.aim.visible = not g.dead
 
 func settle(g,dt):

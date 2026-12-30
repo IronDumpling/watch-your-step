@@ -20,7 +20,7 @@ func input(g,down):
 	if down==held:
 		return "duplicate"
 	held = down
-	if g.swing>=0 or g.recoil.active:
+	if g.swing>=0 or g.recoil.active or g.fall.busy():
 		if down:
 			queue.append({"time":0.0,"released":false})
 			return "queued"

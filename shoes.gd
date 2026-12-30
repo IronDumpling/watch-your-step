@@ -47,7 +47,7 @@ func height_after(seconds):
 
 func advance(dt):
 	lift_elapsed = minf(lift_duration,lift_elapsed+dt)
-	lift = height_after(0)
+	lift = height_after(0)*(1.-game.fall.weight)
 	for pair in stilts:
 		pair[0].scale.y = maxf(.001,lift)
 		pair[1].position.y = lift
@@ -153,7 +153,7 @@ func fling(t,model,start,side):
 	model.rotation.z = -side*t*TAU
 	model.scale = Vector3.ONE*maxf(.01,1.0-t*t*t)
 
-func land(side,p,raised=false,both=false):
+func land(side,p,raised=false,both=false,event=0,standing=false,spent=false):
 	var contacts = carriers if kind else bare
 	var reason = ""
 	var dirty_side = side
@@ -162,20 +162,23 @@ func land(side,p,raised=false,both=false):
 	elif kind==9 or both:
 		# Both soles transfer independently, but a jump only costs one durability.
 		for i in 2:
-			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i))
+			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i),event)
 			if hit!="":
 				reason = hit
 				dirty_side = i
 	else:
-		reason = game.ground.touch(contacts[side],p)
+		reason = game.ground.touch(contacts[side],p,event)
+	if spent:
+		return true
 	if reason!="":
 		game.hero.soiled(dirty_side)
 		game.sound.play("splat")
 	if not kind:
 		if reason!="":
 			game.damage(reason)
-		return
-	remaining -= 1
+		return reason!=""
+	if not standing:
+		remaining -= 1
 	if reason!="":
 		if saved_hits>0:
 			saved_hits -= 1
@@ -188,3 +191,4 @@ func land(side,p,raised=false,both=false):
 		game.feedback = NAMES[kind]+"已磨损，恢复光脚"
 		game.feedback_time = 1.25
 		discard(false)
+	return reason!=""

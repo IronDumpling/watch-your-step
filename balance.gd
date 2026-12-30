@@ -108,8 +108,13 @@ func settle(g,s,active):
 		tries -= 1
 		result = "retry"
 		if tries<=0:
-			# 29B stops here. No fall, extra damage, forced movement or input lock.
 			failures += 1
+			if c.b_mode==2 and c.b_fall and g.distance>=c.b_intro:
+				g.fall.request(direction)
+				unstable = false
+				notice_left = 0.
+				report(g,s,"fall")
+				return
 			result = "would_fall"
 			tries = int(c.b_tries)
 			message(g,"还没站稳，再调整一步")

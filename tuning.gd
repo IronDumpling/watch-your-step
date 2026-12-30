@@ -5,6 +5,28 @@ const SPEC = {
 	"b_enter":["进入失衡阈值",.70,.1,1,.01],
 	"b_safe":["回稳需低于",.55,.01,1,.01],
 	"b_warn":["落点预警阈值",.55,.01,1,.01],
+	"b_fall":["补救失败摔倒 · 开关",1,0,1,1],
+	"b_intro":["免摔距离 · 米",0,0,100,1],
+	"b_drop":["扑倒 · 秒",.28,.1,1,.01],
+	"b_shift":["侧扑偏移 · 米",.16,0,.35,.01],
+	"b_shake":["摔倒震动强度",.77,0,1,.01],
+	"b_top":["撑地头顶高出骨盆 · 米",.68,.45,1,.01],
+	"b_low":["撑地骨盆高度 · 米",.39,.31,.48,.01],
+	"b_palm":["手掌前伸 · 米",.48,.34,.65,.01],
+	"b_hand_x":["手掌侧距 · 米",.19,.12,.34,.01],
+	"b_hand_size":["掌印宽 · 米",.14,.08,.25,.01],
+	"b_knee":["膝盖前伸 · 米",.15,.04,.24,.01],
+	"b_knee_x":["膝盖侧距 · 米",.13,.08,.24,.01],
+	"b_knee_size":["膝印宽 · 米",.16,.08,.25,.01],
+	"b_loss":["手膝每次留污量",3,1,30,1],
+	"b_min":["短爬最短 · 米",.20,.05,.6,.01],
+	"b_max":["短爬最长 · 米",.65,.2,1.2,.01],
+	"b_angle":["短爬转向 · 度",55,0,85,1],
+	"b_twist":["爬行转肩 · 度",16,0,28,1],
+	"b_sway":["爬行重心侧移 · 米",.085,0,.16,.005],
+	"b_lift":["爬行手脚抬高 · 米",.16,.04,.25,.01],
+	"b_crawl":["短爬 · 秒",.24,.1,1,.01],
+	"b_stand":["起身 · 秒",.48,.1,1,.01],
 	"b_tries":["补救步数",1,1,5,1],
 	"b_wide":["横跨起算 · 米",.65,0,2,.01],
 	"b_wide_end":["横跨满值 · 米",1.15,.01,3,.01],
@@ -229,6 +251,8 @@ func setup(font):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	if not cfg.has_section_key("game","rise_version") and is_equal_approx(cfg.get_value("game","b_stand",-1.),.32):
+		cfg.erase_section_key("game","b_stand")
 	if not cfg.has_section_key("game","hit_pause"):
 		var old_defaults = {"bike_mass":.9,"dog":30,"walker_start":33,"bird":28,"crossing":25}
 		for key in old_defaults:
@@ -282,7 +306,7 @@ func setup(font):
 	graph.default_color = Color("16e8bd")
 	right.add_child(note)
 	filter_box = CheckBox.new()
-	filter_box.text = "只看失衡与补救步"
+	filter_box.text = "只看失衡、补救与摔倒"
 	filter_box.toggled.connect(filter_balance)
 	right.add_child(filter_box)
 	balance_stats = Label.new()
@@ -335,7 +359,7 @@ func cancel():
 	hide()
 
 func save():
-	for pair in [["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
+	for pair in [["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
 		if inputs[pair[0]].value>=inputs[pair[1]].value:
 			note.text = SPEC[pair[0]][0]+" 必须小于满值"
 			return
@@ -344,6 +368,7 @@ func save():
 		return
 	var cfg = ConfigFile.new()
 	cfg.set_value("game","speed_curve_version",1)
+	cfg.set_value("game","rise_version",1)
 	cfg.set_value("game","sweeper_on",enabled.button_pressed)
 	cfg.set_value("game","push_on",push_enabled.button_pressed)
 	for key in inputs:
