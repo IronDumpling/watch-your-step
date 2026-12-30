@@ -11,8 +11,10 @@ const SPEC = {
 	"bird_mass":["鸟类重量",.1,.1,6,.1],
 	"dog_mass":["狗重量",.4,.1,6,.1],
 	"walker_mass":["行人重量",.7,.1,6,.1],
-	"bike_mass":["自行车重量",.9,.1,6,.1],
+	"bike_mass":["自行车重量",1.2,.1,6,.1],
 	"car_mass":["汽车重量",3,.1,10,.1],
+	"shake_px":["碰撞震动上限 · 像素",7,0,15,.5],
+	"hit_pause":["等重碰撞停顿 · 秒",.08,0,.25,.01],
 	"push_distance":["标准击退距离 · 米",1,.1,2.5,.05],
 	"push_time":["击退时间 · 秒",.35,.18,.8,.01],
 	"push_gravity":["击退重力 · 米/秒²",25,6,36,1],
@@ -22,7 +24,7 @@ const SPEC = {
 	"heart_spacing":["生命类最小间距 · 米",30,0,120,1],
 	"scan_unlock":["探测器解锁 · 米",10,0,100,1],
 	"scan_ahead":["事件触发预警距离 · 米",12,4,24,1],
-	"walker_start":["行人首次横穿 · 米",33,5,150,1],
+	"walker_start":["行人首次横穿 · 米",39,5,150,1],
 	"walker_gap":["行人间隔 · 米",19,9,90,1],
 	"walker_speed":["行人速度 · 米/秒",1.45,.7,4,.05],
 	"scan_time":["探测持续 · 现实秒",12,1,40,.5],
@@ -68,7 +70,7 @@ const SPEC = {
 	"narrow_start":["首次收窄 · 米",12,3,100,1],
 	"narrow_len":["窄路长度 · 米",5,2,10,1],
 	"narrow_gap":["收窄起点间隔 · 米",24,12,80,1],
-	"crossing":["首次自行车横穿 · 米",25,5,100,1],
+	"crossing":["首次自行车横穿 · 米",48,5,100,1],
 	"cross_gap":["自行车间隔 · 米",11,6,60,1],
 	"bike_speed":["车速 · 米/秒",3.2,1.5,7,.1],
 	"smear":["脏车辙宽度 · 米",.54,.3,.8,.02],
@@ -119,12 +121,14 @@ const SPEC = {
 	"slow":["闹钟环境倍率",.25,.1,.9,.05],
 	"clock_charge":["闹钟蓄力倍率",.7,.3,1,.05],
 	"duration":["子弹时间 · 现实秒",6,1,30,.5],
-	"bird":["鸟首次出现 · 米",28,0,100,1],
+	"bird":["鸟首次出现 · 米",42,0,100,1],
 	"period":["鸟间隔 · 米",9,2,40,1],
 	"flight":["鸟投放前秒数",1.25,.5,4,.05],
 	"fall":["鸟粪下落秒数",.4,.2,2,.05],
 	"radius":["鸟袭半径",.92,.4,1.5,.02],
-	"dog":["狗首次出现 · 米",30,0,120,1],
+	"dog":["狗首次出现 · 米",25,0,120,1],
+	"dog_cross":["每几只狗横穿一次 · 0 关闭",2,0,10,1],
+	"dog_ahead":["横穿狗前方距离 · 米",3,1,6,.5],
 	"repeat":["狗间隔 · 米",12,2,40,1],
 	"speed":["狗速度 · 米/秒",1.65,.6,4,.05],
 	"precision":["踩狗奖励半径",.36,.12,.55,.02],
@@ -133,10 +137,13 @@ const SPEC = {
 const PATH = "user://tuning.cfg"
 var values = {}
 var inputs = {}
-var enabled = CheckBox.new()
-var push_enabled = CheckBox.new()
-var graph = Line2D.new()
-var note = Label.new()
+var enabled
+var push_enabled
+var graph
+var note
+
+func developer_build():
+	return OS.has_feature("editor") and not OS.has_feature("template")
 
 func curve(t,v):
 	var a = pow(t,v.ease_in)
@@ -149,6 +156,17 @@ func button(parent,title,callback):
 	parent.add_child(b)
 
 func setup(font):
+	hide()
+	if not developer_build():
+		# Never load the editor's local overrides into a distributed game.
+		values = {"sweeper_on":true,"push_on":true}
+		for key in SPEC:
+			values[key] = float(SPEC[key][1])
+		return
+	enabled = CheckBox.new()
+	push_enabled = CheckBox.new()
+	graph = Line2D.new()
+	note = Label.new()
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 18
@@ -169,6 +187,11 @@ func setup(font):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	if not cfg.has_section_key("game","hit_pause"):
+		var old_defaults = {"bike_mass":.9,"dog":30,"walker_start":33,"bird":28,"crossing":25}
+		for key in old_defaults:
+			if is_equal_approx(cfg.get_value("game",key,-1.),old_defaults[key]):
+				cfg.erase_section_key("game",key)
 	if not cfg.has_section_key("game","container_share") and cfg.get_value("game","max_lives",0)==3:
 		cfg.erase_section_key("game","max_lives")
 	# Migrate only the previous default pair. Preserve custom tuning and future saves.

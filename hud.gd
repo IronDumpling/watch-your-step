@@ -218,7 +218,12 @@ func forecast():
 			forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
 		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-b.lead()-d)
 		notices.append(["自行车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
-	if game.dog or game.next_dog-d<=range_m:
+	if game.dog_dir!=0 and (game.dog or game.next_dog-d<=range_m):
+		var route = game.dog_route_start()
+		notices.append(["狗  "+("左 → 右" if game.dog_dir>0 else "右 → 左"),"横穿中" if game.dog else "%.1f 米"%maxf(0,game.next_dog-d),cyan])
+		if not game.dog:
+			forecast_line(route,Vector3(-route.x,0,route.z),cyan)
+	elif game.dog or game.next_dog-d<=range_m:
 		var p = game.dog.position if game.dog else Vector3(game.dog_x,0,-game.next_dog-6)
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
 		notices.append(["狗  "+where+"迎面","已出现" if game.dog else "%.1f 米"%maxf(0,game.next_dog-d),cyan])
@@ -542,7 +547,7 @@ func status():
 		if size>.01:
 			icon(p.x,p.y,size,full)
 	var label = "弹跳" if shoe.kind==9 else ("右脚" if game.side else "左脚")
-	if game.recoil.active:
+	if game.recoil.active and game.recoil.duration>0:
 		label = "击退"
 	elif game.charge>=1 and game.slow_left<=0:
 		label = "即将起跳" if shoe.kind==9 else "即将迈步"

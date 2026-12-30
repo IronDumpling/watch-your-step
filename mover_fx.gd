@@ -118,6 +118,8 @@ func launch(a):
 	throw_model([a.node],center,size,false,a.mass)
 
 func launch_player():
+	game.impact.pulse(game,1.)
+	game.sound.play("hit_sweeper")
 	for f in flights:
 		f.pivot.queue_free()
 	flights.clear()
@@ -152,7 +154,7 @@ func throw_model(parts,center,size,player,mass=1.0):
 	var destination = Vector3(0 if player else side*height*minf(.38,.29*viewport.x/viewport.y),height*.055,-height*.42)
 	flights.append({"pivot":pivot,"from":pivot.position,"to":destination,"age":0.0,
 		"flight":.38 if player else game.cfg.launch_time*clampf(pow(mass/game.cfg.player_mass,.18),.68,1.4),
-		"player":player,"side":side,"zoom":scale_factor,"height":height,"hit":false})
+		"player":player,"mass":mass,"side":side,"zoom":scale_factor,"height":height,"hit":false})
 	game.sound.play("launch")
 
 func fly(dt):
@@ -177,6 +179,7 @@ func fly(dt):
 		pivot.basis = (spin*turn*view).scaled(Vector3(1+.15*squash,1-.14*squash,1-.55*squash)*zoom)
 		if t>=1 and not f.hit:
 			f.hit = true
+			game.impact.pulse(game,.86 if f.player else minf(.38,.08+.12*f.mass/game.cfg.player_mass),f.side)
 			game.sound.play("bonk")
 		if slide>=1:
 			flights.erase(f)

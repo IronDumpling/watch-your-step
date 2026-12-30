@@ -28,7 +28,7 @@ func add_controller(controller,electric=false):
 	controllers.append([controller,electric])
 
 func register(node,label,radius,bottom,top,path:Callable,options={}):
-	var a = {"node":node,"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
+	var a = {"node":node,"impact_sound":options.get("impact_sound","hit_default"),"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
 		"path":path,"before":node.position,"paid":false,"interrupt":options.get("interrupt",Callable()),"marker":null,
 		"automatic":options.get("automatic",true),"electric":options.get("electric",false),"air":options.get("air",false),
 		"half_length":options.get("half_length",0.0),"carrier":null,"sample":null}
@@ -168,6 +168,7 @@ func collide():
 func resolve_contact(a,point):
 	if a.paid:
 		return
+	game.impact.contact(game,a)
 	game.recoil.contact(game.cfg,a.mass)
 	collect(a,game.cam.unproject_position(point))
 	launch(a)

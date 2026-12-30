@@ -45,6 +45,7 @@ func run():
 		g.next_dog = 0
 		g.run_dog(0)
 		var dog = g.dog
+		var dog_dir = g.dog_dir
 		assert(outside(g,dog))
 		for i in 190:
 			g.run_dog(.02)
@@ -57,7 +58,10 @@ func run():
 			if g.dog:
 				g.run_dog(.02)
 				if not g.dog:
-					assert(g.below_screen(dog,.62,1.14))
+					if dog_dir:
+						assert(outside(g,dog) and dog.position.x*dog_dir>=g.side_edge())
+					else:
+						assert(g.below_screen(dog,.62,1.14))
 			if g.car.node:
 				g.car.tick(.02)
 				seen = seen or not outside(g,car)

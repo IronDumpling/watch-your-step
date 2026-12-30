@@ -49,29 +49,24 @@ func crossing(g):
 func paws(g):
 	if not g.dog:
 		return
-	var pos = g.dog.position
-	if g.dog_entry>0:
-		pos.z = -g.next_dog-6
-	var trail = g.trail_z
+	var progress = maxf(0,(g.dog.position-g.dog_route_start()).dot(g.dog_axis()))
+	var trail = g.dog_trail-progress
 	var pair = g.dog_pair
 	var stride = g.dog_stride
-	var x = pos.x
-	while minf(stride,trail-pos.z)<=HORIZON*g.cfg.speed:
-		var step = stride<=trail-pos.z
-		var travel = stride if step else trail-pos.z
-		var z = pos.z+travel
-		var t = g.dog_entry+travel/g.cfg.speed
-		var limit = g.road_limit(-z)
-		x = clampf(x,-limit,limit)
-		if step:
+	while minf(stride,trail)<=HORIZON*g.cfg.speed:
+		var t = g.dog_entry+minf(stride,trail)/g.cfg.speed
+		var center = g.dog_future(t)
+		if stride<=trail:
 			for i in [[0,3],[1,2]][pair]:
 				var foot = g.paws[i]
-				sample(t,Vector3(x,0,z)+foot.stain.position,foot)
+				var p = g.dog_paw(center,foot)
+				if absf(p.x)<=g.width_at(-p.z)*.5:
+					sample(t,p,foot)
 			pair = 1-pair
 			stride += .35
 		else:
-			var p = Vector3(x,0,trail-.86)
-			if absf(x)<=g.road_limit(-p.z) and not g.objects.any(func(n):return n.global_position.distance_to(p)<1):
+			var p = center-g.dog_axis()*.86
+			if g.dog_drop_allowed(p):
 				sample(t,p)
 			trail += g.cfg.trail
 

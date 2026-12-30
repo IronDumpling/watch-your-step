@@ -193,7 +193,7 @@ func run():
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("user://barrier.png")
 		assert(g.recoil.active)
-		g.advance(g.cfg.push_time)
+		g.advance(g.recoil.hold+g.cfg.push_time+.0001)
 		assert(not g.recoil.active and g.furthest==1 and g.distance==0)
 		g.sweeper.front = -.01
 		g.reward(9)

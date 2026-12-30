@@ -27,6 +27,7 @@ var target = Vector3.ZERO
 var rows = []
 var objects = []
 var next_row = -5
+var impact = preload("res://impact.gd").new()
 var recoil = preload("res://recoil.gd").new()
 var furthest = 0.0
 var distance = 0.0:
@@ -61,11 +62,13 @@ var walker = preload("res://pedestrian.gd").new()
 var next_dog
 var dog_entry = 0.0
 var bird_start_x
-var dog_start_z
+var dog_number = 0
+var dog_dir = 0
+var dog_extra = 0.0
 var dog_called = false
 var departing = []
 const DOG_ENTRY = 1.6
-var trail_z
+var dog_trail
 
 var last_charge = 0.0
 var feedback = ""
@@ -296,6 +299,10 @@ func _ready():
 	pose(0)
 	add_child(menu)
 	menu.setup(self)
+	RenderingServer.frame_pre_draw.connect(render_impact)
+
+func render_impact():
+	impact.render(self)
 
 func width_at(d):
 	return course.width_for(cfg,d)
@@ -554,7 +561,7 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and not e.echo:
-		if e.keycode==KEY_F1 and e.pressed:
+		if e.keycode==KEY_F1 and e.pressed and panel.developer_build():
 			if panel.visible:
 				panel.cancel()
 			else:
@@ -563,7 +570,7 @@ func _input(e):
 			return
 		if panel.visible:
 			return
-		if e.keycode==KEY_F2 and e.pressed:
+		if e.keycode==KEY_F2 and e.pressed and panel.developer_build():
 			show_input = not show_input
 			get_viewport().set_input_as_handled()
 			return
@@ -671,9 +678,7 @@ func land():
 	var dirty = dirty_landing()
 	if shoes.kind==9:
 		jump_center = target
-	if dirty and not raised:
-		sound.play("splat")
-	else:
+	if not dirty and not raised:
 		sound.play("clack" if shoes.kind==4 else ("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step")))
 	var base = feet[1-side].position if shoes.kind!=9 else (jump_starts[0]+jump_starts[1])*.5
 	var traveled = target.distance_to(base)
@@ -801,7 +806,7 @@ func aerial(dt):
 		clock = 0
 		bird_start_x = -side_edge()
 		bird = group(self,Vector3(bird_start_x,cfg.bird_height,body.position.z))
-		movers.register(bird,"飞鸟",cfg.bird_radius,-cfg.bird_thickness*.5,cfg.bird_thickness*.5,bird_future,{"mass":cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
+		movers.register(bird,"飞鸟",cfg.bird_radius,-cfg.bird_thickness*.5,cfg.bird_thickness*.5,bird_future,{"impact_sound":"hit_bird","mass":cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
 		sound.cue("bird",-1,bird)
 		warning = group(self,Vector3(body.position.x,0,body.position.z))
 		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
@@ -834,6 +839,10 @@ func aerial(dt):
 		clear_attack()
 
 func plan_dog():
+	dog_number += 1
+	dog_dir = 0
+	if cfg.dog_cross>0 and dog_number%int(cfg.dog_cross)==0:
+		dog_dir = 1 if dogs.randi()%2 else -1
 	var edge = road_limit(next_dog+6)
 	dog_x = dogs.randf_range(-edge,edge)
 
@@ -842,14 +851,32 @@ func interrupt_dog():
 	next_dog = distance+cfg.repeat
 	plan_dog()
 
+# Contact spacing and deposits use distance along the same path in either direction.
+func dog_axis():
+	return Vector3.RIGHT*dog_dir if dog_dir else Vector3.BACK
+
+func dog_route_start():
+	if dog_dir:
+		var d = next_dog+cfg.dog_ahead
+		return Vector3(-dog_dir*width_at(d)*.5,0,-d)
+	return Vector3(dog_x,0,-next_dog-6)
+
+func dog_paw(center,foot):
+	var offset = dog.basis*foot.stain.position
+	return center+Vector3(offset.x,0,offset.z)
+
+func dog_drop_allowed(p):
+	return absf(p.x)<=road_limit(-p.z) and not objects.any(func(n):return n.global_position.distance_to(p)<1)
+
 func dog_contacts(old_pos):
-	var travel = dog.position.z-old_pos.z
+	var travel = (dog.position-old_pos).dot(dog_axis())
 	while dog_stride<=travel:
 		var center = old_pos.lerp(dog.position,dog_stride/maxf(.00001,travel))
 		for i in [[0,3],[1,2]][dog_pair]:
 			var foot = paws[i]
-			var offset = foot.stain.position
-			movers.touch(foot,center+Vector3(offset.x,0,offset.z))
+			var p = dog_paw(center,foot)
+			if absf(p.x)<=width_at(-p.z)*.5:
+				movers.touch(foot,p)
 		dog_pair = 1-dog_pair
 		dog_stride += .35
 	dog_stride -= travel
@@ -858,23 +885,23 @@ func dog_future(t):
 	var p = dog.position
 	if dog_entry>0:
 		var left = maxf(0,dog_entry-t)
-		var extra = -next_dog-6-DOG_ENTRY*cfg.speed-dog_start_z
-		p.z = -next_dog-6-left*cfg.speed-extra*pow(left/DOG_ENTRY,2)
+		p = dog_route_start()-dog_axis()*(left*cfg.speed+dog_extra*pow(left/DOG_ENTRY,2))
 		t = maxf(0,t-dog_entry)
-	p.z += t*cfg.speed
-	var limit = road_limit(-p.z)
-	p.x = clampf(p.x,-limit,limit)
-	return p
+	p += dog_axis()*t*cfg.speed
+	return p if dog_dir or t==0 else keep_inside(p)
 
 func run_dog(dt):
 	if not dog and distance>=next_dog:
 		dog_entry = DOG_ENTRY
 		dog_called = false
 		var top = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(Vector2.ZERO),cam.project_ray_normal(Vector2.ZERO))
-		dog_start_z = minf(top.z-1.2,-next_dog-6-DOG_ENTRY*cfg.speed)
-		dog = group(self,Vector3(dog_x,0,dog_start_z))
-		sound.cue("dog",dog_x/maxf(.5,road_limit(next_dog+6)),dog)
-		trail_z = -next_dog-6+1.4
+		var start = dog_route_start()
+		var span = side_edge()-absf(start.x) if dog_dir else start.z-top.z+1.2
+		dog_extra = maxf(0,span-DOG_ENTRY*cfg.speed)
+		dog = group(self,start-dog_axis()*(DOG_ENTRY*cfg.speed+dog_extra))
+		dog.rotation.y = dog_dir*PI*.5
+		sound.cue("dog",clampf(dog.position.x/maxf(.5,road_limit(-start.z)),-1,1),dog)
+		dog_trail = width_at(-start.z)*.5+.86 if dog_dir else 1.4
 		paws.clear()
 		dog_stride = 0
 		dog_pair = 0
@@ -889,20 +916,18 @@ func run_dog(dt):
 			for j in [-1,1]:
 				var foot = part(dog,Vector3(i*.18,.17,j*.28),Vector3(.15,.32,.16),"fff1de")
 				paws.append(ground.carrier(ground.paw,Vector2(.27,.28),int(cfg.paw_loss),foot))
-		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
+		movers.register(dog,"狗狗",cfg.precision,0,.94,dog_future,{"impact_sound":"hit_dog","mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)
+			dog.position = dog_future(elapsed)
 			dog_entry -= elapsed
 			dt -= elapsed
-			var remaining = dog_entry/DOG_ENTRY
-			var extra = -next_dog-6-DOG_ENTRY*cfg.speed-dog_start_z
-			dog.position.z = -next_dog-6-dog_entry*cfg.speed-extra*remaining*remaining
 			if dog_entry>0:
 				for i in 4:
-					paws[i].stain.rotation.x = sin((dog.position.z+next_dog+6)*-TAU/.7)*(.6 if i in [0,3] else -.6)
+					paws[i].stain.rotation.x = sin(dog.position.dot(dog_axis())*-TAU/.7)*(.6 if i in [0,3] else -.6)
 				return
-		if not dog_called and dog.position.z>=body.position.z-3:
+		if not dog_called and (dog_dir!=0 or dog.position.z>=body.position.z-3):
 			dog_called = true
 			sound.cue("dog",dog.position.x/maxf(.5,road_limit(-dog.position.z)),dog)
 		var old_pos = dog.position
@@ -912,19 +937,16 @@ func run_dog(dt):
 			var phase = TAU*(dog_stride/.7)+PI*(dog_pair+(1 if i in [1,2] else 0))
 			paws[i].stain.rotation.x = sin(phase)*.6
 			paws[i].stain.position.y = .17+.08*(1-cos(phase))
-		if dog.position.z>=trail_z:
-			var p = Vector3(dog.position.x,0,trail_z-.86)
-			trail_z += cfg.trail
-			var allowed = absf(p.x)<=road_limit(-p.z) and not ground.at(p)
-			for n in objects:
-				if n.global_position.distance_to(p)<1:
-					allowed = false
-			if allowed:
+		var travel = (dog.position-dog_route_start()).dot(dog_axis())
+		while travel>=dog_trail:
+			var p = dog.position-dog_axis()*(travel-dog_trail+.86)
+			dog_trail += cfg.trail
+			if dog_drop_allowed(p) and not ground.at(p):
 				for row in rows:
 					if absf(row.position.z-p.z)<=.5:
 						spawn_item(row,p.x,1).global_position = p
 						break
-		if below_screen(dog,.62,1.14):
+		if (dog_dir and dog.position.x*dog_dir>=side_edge()) or below_screen(dog,.62,1.14):
 			movers.remove(dog)
 			dog.queue_free()
 			interrupt_dog()
@@ -932,6 +954,7 @@ func run_dog(dt):
 func _process(delta):
 	if menu.visible or panel.visible:
 		return
+	impact.tick(delta)
 	movers.fx.fly(delta)
 	if dead:
 		return

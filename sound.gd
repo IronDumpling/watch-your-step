@@ -25,7 +25,6 @@ func _ready():
 	synth("snap",[[0,.10,890,106,.4,.72],[.06,.18,260,70,.35,.48]])
 	synth("hop",[[0,.155,235,740,.29,.04],[.06,.13,360,990,.13,0]])
 	synth("land",[[0,.17,175,53,.6,.33],[.028,.09,480,109,.24,.42]])
-	synth("splat",[[0,.2,252,48,.46,.67],[.025,.092,235,620,.27,.18],[.11,.145,360,90,.37,.14],[.19,.1,480,148,.27,.28]])
 	synth("drop",[[0,.09,570,185,.25,.16],[.05,.075,211,95,.2,.5]])
 	synth("heal",[[0,.17,523,523,.3,0],[.09,.2,659,659,.3,0],[.18,.32,1046,1046,.27,0]])
 	synth("hurt",[[0,.18,392,261,.34,.04],[.13,.24,247,123,.38,.025]])
@@ -35,8 +34,8 @@ func _ready():
 	synth("tap",[[0,.085,680,420,.27,.015]])
 	synth("end",[[.23,.22,392,392,.24,0],[.4,.23,311,311,.24,0],[.58,.41,196,147,.3,0]])
 
-	synth("launch",[[0,.23,185,1140,.29,.33],[.04,.2,310,1600,.09,.68]])
-	synth("bonk",[[0,.14,215,61,.52,.28],[.03,.12,640,285,.21,.08]])
+	synth("launch",[[0,.23,185,1140,.12,.33],[.04,.2,310,1600,.05,.68]])
+	synth("bonk",[[0,.14,215,61,.32,.28],[.03,.12,640,285,.13,.08]])
 	synth("short",[[0,.26,1120,83,.31,.44],[.045,.057,2700,360,.24,.81],[.14,.085,1660,173,.24,.75],[.22,.22,193,62,.24,.31]])
 	synth("spark",[[0,.055,2200,320,.17,.78],[.068,.04,1380,140,.13,.76]])
 	synth("restart",[[0,.18,78,370,.32,.1],[.095,.17,235,565,.12,.17]])
@@ -44,6 +43,7 @@ func _ready():
 		for side in range(-4,5):
 			clips[id+str(side)] = stereo_clip(clips[id],side*.25)
 	build_motor()
+	build_impacts()
 
 	for id in ["bell","bird","dog","shoe"]:
 		var path = "res://audio/"+id+".wav"
@@ -51,6 +51,30 @@ func _ready():
 		var source = AudioStreamWAV.load_from_file(path) if FileAccess.file_exists(path) else load(path)
 		for side in range(-4,5) if id in ["dog","shoe"] else [-4,4]:
 			clips[id+str(side)] = stereo_clip(source,side*.25)
+
+func build_impacts():
+	# The first transient describes the surface. The later bonk belongs to the screen.
+	synth("hit_default",[[0,.115,240,58,.64,.24],[.008,.08,525,180,.24,.62]])
+	synth("hit_bird",[[0,.065,930,360,.34,.72],[.014,.09,520,1080,.21,.07],[.064,.1,680,230,.21,.87]])
+	synth("hit_dog",[[0,.099,268,84,.56,.16],[.015,.13,338,525,.21,.08],[.04,.066,780,285,.12,.75]])
+	synth("hit_walker",[[0,.14,190,58,.66,.23],[.008,.065,630,140,.29,.78],[.062,.105,148,81,.31,.31]])
+	synth("hit_bike",[[0,.14,230,76,.61,.36],[.004,.23,1330,1270,.32,.04],[.008,.14,2080,2050,.19,.12],
+		[.047,.061,570,235,.28,.75],[.078,.27,940,932,.18,.08],[.123,.07,1770,830,.18,.66],
+		[.132,.23,1840,1829,.11,.02],[.158,.055,1010,732,.1,.8]])
+	synth("hit_car",[[0,.32,133,37,.73,.13],[.003,.11,935,98,.44,.84],[.018,.24,249,68,.33,.18],
+		[.064,.23,431,163,.24,.62],[.146,.14,151,57,.26,.34],
+		[.073,.32,318,292,.15,.08],[.143,.064,830,450,.14,.91],[.19,.12,220,110,.19,.54]])
+	synth("hit_sweeper",[[0,.35,111,38,.75,.17],[.01,.19,730,86,.43,.79],[.065,.19,304,81,.37,.16],[.12,.26,670,140,.24,.58]])
+	synth("fall",[[0,.16,198,55,.5,.39],[.036,.26,126,46,.62,.16],[.084,.22,410,110,.22,.97],[.155,.14,157,87,.21,.47]])
+	# Compression, irregular wet bubbles, sticky stretch and a final suction pop.
+	var wet = [[0,.17,178,48,.57,.24],[.005,.15,490,93,.32,.93],[.029,.14,292,72,.33,.12],
+		[.104,.24,129,445,.34,.4],[.185,.19,184,698,.28,.17],[.245,.15,195,540,.26,.18],
+		[.335,.095,545,146,.44,.09],[.343,.10,745,270,.18,.83],[.366,.081,360,880,.19,.04]]
+	for i in 37:
+		var at = rng.randf_range(.009,.34)
+		var hz = rng.randf_range(310.,1910.)
+		wet.append([at,rng.randf_range(.018,.061),hz,hz*rng.randf_range(.29,1.85),rng.randf_range(.09,.2),.24])
+	synth("splat",wet)
 
 # Constant power with some signal in both ears, even at the road edges.
 func stereo_clip(source,pan):
@@ -190,7 +214,7 @@ func play(id,foot=false,source=null):
 	cursor = (cursor+1)%voices.size()
 	foot = foot or id in ["step","shoe","land","hop","clack","snap"]
 	voice.set_meta("foot",foot)
-	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" else 1.0
+	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" or id.begins_with("hit_") else 1.0
 	voice.stream = clips[id]
 	voice.set_meta("source",source)
 	mix_voice(voice)

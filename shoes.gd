@@ -165,6 +165,8 @@ func land(side,p,raised=false,both=false):
 				reason = hit
 	else:
 		reason = game.ground.touch(contacts[side],p)
+	if reason!="":
+		game.sound.play("splat")
 	if not kind:
 		if reason!="":
 			game.damage(reason)

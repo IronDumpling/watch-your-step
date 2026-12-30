@@ -9,6 +9,7 @@ var screen = ""
 var back_to = "home"
 var card
 var sensitivity = 1.0
+var shake = true
 var reduced_flash = false
 var time = 0.0
 var showcase
@@ -32,6 +33,7 @@ func setup(root):
 	game.sound.steps = file.get_value("options","steps",.72)
 	game.sound.muted = file.get_value("options","muted",false)
 	sensitivity = file.get_value("options","aim",1.0)
+	shake = file.get_value("options","shake",true)
 	reduced_flash = file.get_value("options","reduce",false)
 	stage.setup(game)
 	if arrival=="restart":
@@ -67,7 +69,7 @@ func setup(root):
 
 func save():
 	var file = ConfigFile.new()
-	for pair in [["master",game.sound.master],["steps",game.sound.steps],["muted",game.sound.muted],["aim",sensitivity],["reduce",reduced_flash]]:
+	for pair in [["master",game.sound.master],["steps",game.sound.steps],["muted",game.sound.muted],["aim",sensitivity],["reduce",reduced_flash],["shake",shake]]:
 		file.set_value("options",pair[0],pair[1])
 	file.save(FILE)
 
@@ -160,6 +162,8 @@ func toggle(title,y,initial,key):
 		if key=="mute":
 			game.sound.muted=v
 			game.sound.update_volume()
+		elif key=="shake":
+			shake=v
 		else:
 			reduced_flash=v
 		save()
@@ -284,7 +288,7 @@ func open(page):
 		button("设置",267,settings,false,226,174)
 		button("重新开始",338,restart)
 		button("返回主菜单",409,home)
-		word("Esc 继续游戏     ·     F1 开发者调参",38,506,380,36,17)
+		word("Esc 继续游戏     ·     F1 开发者调参" if game.panel.developer_build() else "Esc 继续游戏",38,506,380,36,17)
 	elif page=="settings":
 		word("游戏设置",38,22,360,65,36)
 		slider("音效总音量",106,game.sound.master,0,1,"master")
@@ -292,7 +296,7 @@ func open(page):
 		slider("瞄准灵敏度",270,sensitivity,.3,2,"aim")
 		toggle("静音",348,game.sound.muted,"mute")
 		toggle("减弱闪屏",398,reduced_flash,"reduce")
-		word("自动保存到本机",38,451,362,30,16,TEAL)
+		toggle("碰撞镜头震动",444,shake,"shake")
 		button("返回",494,back,true,38,174)
 		button("退出游戏",494,get_tree().quit,false,226,174)
 	elif page=="over":

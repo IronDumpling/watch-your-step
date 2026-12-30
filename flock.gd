@@ -58,7 +58,7 @@ func start():
 		if j==0:
 			game.sound.cue("bird",-direction,bird)
 		birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
-		game.movers.register(bird,"迁徙鸟",game.cfg.flock_radius,-game.cfg.flock_thickness*.5,game.cfg.flock_thickness*.5,future.bind(birds.back()),{"mass":game.cfg.bird_mass,"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
+		game.movers.register(bird,"迁徙鸟",game.cfg.flock_radius,-game.cfg.flock_thickness*.5,game.cfg.flock_thickness*.5,future.bind(birds.back()),{"impact_sound":"hit_bird","mass":game.cfg.bird_mass,"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
 
 func interrupt(node):
 	for b in birds:
