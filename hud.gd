@@ -468,10 +468,10 @@ func advance_ui(dt):
 	advance_pickups(dt)
 	equip_time = maxf(0,equip_time-dt)
 	zone_left = maxf(0,zone_left-dt)
-	var current = int(game.distance/30)
-	if current!=zone:
+	var current = game.course.chapter(game.distance)
+	if current>zone:
 		zone = current
-		zone_left = 1.7
+		zone_left = game.cfg.zone_notice
 
 func sprite(id,center,r,alpha=1.0):
 	draw_texture_rect(items[id],Rect2(center-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(1,1,1,alpha))
@@ -577,7 +577,7 @@ func _draw():
 	var msg = game.feedback if game.feedback_time>0 else ""
 	draw_wallet()
 	if msg=="" and zone_left>0:
-		msg = "%02d   %s"%[zone+1,game.course.NAMES[game.course.environment(game.distance)]]
+		msg = "%02d   %s"%[zone+1,game.course.NAMES[zone%game.course.NAMES.size()]]
 	if msg!="":
 		var w = game.font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+38
 		box(26,146,w,39,INK,19)

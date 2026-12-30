@@ -12,6 +12,9 @@ func run():
 	g.journal.run_seed = 407
 	root.add_child(g)
 	g.set_process(false)
+	# Exercise post-tutorial payouts in this short fixture.
+	g.cfg.first_item = 0
+	g.cfg.intro_span = 0
 	g.journal.close_run(g,"fixture")
 	g.sound.muted = true
 	g.pose(0)

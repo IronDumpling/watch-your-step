@@ -54,9 +54,9 @@ func lighting(weight):
 
 func follow():
 	var d = maxf(0,-game.body.position.z)
-	var period = game.course.LENGTH*game.course.NAMES.size()
+	var period = game.course.zone_length*game.course.NAMES.size()
 	var local = fposmod(d,period)
-	var blend = maxf(1.0-smoothstep(game.course.LENGTH-6,game.course.LENGTH+1,local),smoothstep(period-6,period,local))
+	var blend = maxf(1.0-smoothstep(game.course.zone_length-6,game.course.zone_length+1,local),smoothstep(period-6,period,local))
 	lighting(blend)
 	for i in 2:
 		var p = game.feet[i].position
@@ -152,7 +152,7 @@ func verge(row,d,side,width,narrow):
 	if crossing(d):
 		return
 	# Five-metre groves. Mirror a whole park at once so trees cannot clump at block seams.
-	var cycle = game.course.LENGTH*game.course.NAMES.size()
+	var cycle = game.course.zone_length*game.course.NAMES.size()
 	var park_start = maxi(0,floori(float(d)/cycle)*cycle)
 	var local = d-park_start
 	rng.seed = seed_value+park_start*4327

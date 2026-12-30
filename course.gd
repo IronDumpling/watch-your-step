@@ -1,6 +1,7 @@
 extends RefCounted
 
-const LENGTH = 30
+const BLOCK = 30
+var zone_length = 100
 const NAMES = ["晴日公园","枫叶大道","海滨栈道","雪松山口","霓虹街区"]
 const PATHS = ["efd39e","edbd85","efdbaf","c5dfea","9295af"]
 const BANKS = ["83cb78","b0bd64","61cfcd","e0f1f5","414666"]
@@ -26,15 +27,22 @@ var last_item = -1
 var last_heart = -1000
 
 func tier(d):
-	return clampi(floori(d/LENGTH),0,NAMES.size()-1)
+	return clampi(floori(d/BLOCK),0,NAMES.size()-1)
+
+func chapter(d):
+	return maxi(0,floori(float(d)/zone_length))
 
 func environment(d):
-	return maxi(0,floori(d/LENGTH))%NAMES.size()
+	return chapter(d)%NAMES.size()
+
+func random_start(cfg):
+	return cfg.first_item+cfg.intro_span
 
 func pool(cfg,d):
 	var kinds = []
-	if d>=cfg.vac_unlock:
-		kinds.append(6)
+	if d<random_start(cfg):
+		return kinds
+	kinds.append(6)
 	if d>=cfg.clock_unlock:
 		kinds.append(5)
 	if d>=cfg.scan_unlock:
@@ -44,6 +52,8 @@ func pool(cfg,d):
 	return kinds
 
 func reward(cfg,d):
+	if d<random_start(cfg):
+		return -1
 	var choices = pool(cfg,d)
 	if choices.size()>1:
 		choices.erase(last_item)
@@ -70,6 +80,8 @@ func hazard_kind(d):
 func plan_block(game,start):
 	plan.clear()
 	var cfg = game.cfg
+	zone_length = int(cfg.zone_length)
+	var first = int(cfg.first_item)
 	var level = tier(start)
 	var count = int(cfg["piles"+str(level)])+rng.randi_range(-1,1)
 	var loot = int(cfg["loot"+str(level)])+rng.randi_range(0,1)
@@ -77,29 +89,37 @@ func plan_block(game,start):
 	var gifts = []
 	var paired = []
 	var rest = start+rng.randi_range(13,16)
-	for d in range(start,start+LENGTH):
-		if d<3:
+	for d in range(start,start+BLOCK):
+		if d==first:
 			continue
 		var crossing = d>=cfg.crossing and (d-int(cfg.crossing))%int(cfg.cross_gap)==0
-		if not crossing and d>=minf(cfg.scan_unlock,cfg.vac_unlock):
+		if not crossing and d>=random_start(cfg):
 			gifts.append(d)
 		var width = game.width_at(d)
-		if d==4 or d>=start+28 or d in [rest,rest+1]:
+		var local = d%zone_length
+		if d<cfg.first_pile or local>=zone_length-cfg.zone_rest or abs(d-first)<=1:
+			continue
+		if d<first and (d-int(cfg.first_pile))%int(cfg.intro_gap)!=0:
+			continue
+		if d>=random_start(cfg) and (d>=start+BLOCK-2 or d in [rest,rest+1]):
 			continue
 		if game.width_at(d+1)!=width or game.width_at(d-1)!=width:
 			continue
 		candidates.append(d)
-		if width>=4 and not crossing and level>=2:
+		if width>=4 and not crossing and level>=2 and local>=zone_length*cfg.zone_pairs*.01:
 			paired.append(d)
 	shuffle_rows(candidates)
 	shuffle_rows(paired)
 	var occupied = {}
 	var pairs = mini(paired.size(),maxi(0,level-1))
 	var selected = []
-	if start==0:
-		for d in [3,7]:
-			if d in candidates:
-				selected.append(d)
+	# Prefer a clear opening, then more gates and a denser final quarter.
+	for d in [int(cfg.first_pile),int(cfg.first_pile)+int(cfg.intro_gap),first+3]:
+		if d in candidates:
+			selected.append(d)
+	for d in candidates:
+		if d%zone_length>=zone_length*cfg.zone_peak*.01 and rng.randf()<.5:
+			selected.append(d)
 	selected.append_array(paired.slice(0,pairs))
 	selected.append_array(candidates)
 	for d in selected:
@@ -125,9 +145,9 @@ func plan_block(game,start):
 			occupied[d]=2
 			count-=1
 	shuffle_rows(gifts)
-	if start==0 and 4 in gifts:
-		gifts.push_front(4)
 	var drops = {}
+	if first>=start and first<start+BLOCK:
+		drops[first] = true
 	for spacing in [2,1]:
 		for d in gifts:
 			if drops.size()>=loot:
@@ -140,13 +160,18 @@ func plan_block(game,start):
 	var side = 1 if rng.randi()%2 else -1
 	var route = 0.0
 	var snow_pickup = -1
-	if environment(start+LENGTH)==3:
+	# Only offer the pre-snow scanner at the actual entrance, once per cycle.
+	var boundary = (chapter(start)+1)*zone_length
+	if boundary<=start+BLOCK and environment(boundary)==3:
 		for d in drops:
-			if d>=cfg.scan_unlock:
+			if d<boundary and d!=first and d>=cfg.scan_unlock:
 				snow_pickup = maxi(snow_pickup,d)
-	for d in range(start,start+LENGTH):
+	for d in range(start,start+BLOCK):
 		var edge = (game.width_at(d)-1)*.5
-		if occupied.get(d)==2:
+		if d==first:
+			plan[d]=[[0.0,6]]
+			last_item = 6
+		elif occupied.get(d)==2:
 			plan[d]=[[-edge*.86,hazard_kind(d)],[edge*.86,hazard_kind(d)]]
 			route=0
 		elif occupied.has(d):
@@ -156,7 +181,7 @@ func plan_block(game,start):
 			plan[d]=[[x,hazard_kind(d)]]
 			route = -side*minf(.45,edge)
 		elif drops.has(d):
-			var item = 13 if d==snow_pickup else (6 if d==4 and cfg.vac_unlock<=4 else reward(cfg,d))
+			var item = 13 if d==snow_pickup else reward(cfg,d)
 			if item<0:
 				continue
 			last_item = item
@@ -165,7 +190,7 @@ func plan_block(game,start):
 func populate(game,row,d):
 	if d<0:
 		return
-	if d%LENGTH==0:
+	if d%BLOCK==0:
 		plan_block(game,d)
 	for entry in plan.get(d,[]):
 		game.spawn_item(row,entry[0],entry[1])

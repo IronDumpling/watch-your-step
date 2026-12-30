@@ -35,6 +35,7 @@ func run():
 	s.muted = false
 	s.master = 1
 	g.distance = g.traffic.next_crossing-g.cfg.bike_lead+.01
+	g.grow()
 	g.traffic.tick(.01)
 	check_side(s,1)
 	g.distance = g.walker.crossing

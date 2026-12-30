@@ -221,6 +221,7 @@ func _ready():
 	panel.setup(font)
 	journal.setup(panel.values,replay_source)
 	cfg = journal.cfg
+	course.zone_length = int(cfg.zone_length)
 	course.rng.seed = journal.run_seed
 	course.decoration.seed = journal.run_seed+1
 	dogs.seed = journal.run_seed+2
@@ -427,6 +428,8 @@ func align_legs():
 		leg.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(Vector3(.2,a.distance_to(b),.21))
 
 func contact(p):
+	if -p.z<cfg.first_item:
+		return null
 	for n in objects:
 		if n.global_position.distance_to(p)<=.5:
 			return n

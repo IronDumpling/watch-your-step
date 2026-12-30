@@ -90,9 +90,9 @@ func run():
 		assert(pool.reward(g.cfg,44)!=4)
 		assert(pool.reward(g.cfg,45)==4)
 	g.cfg.shoe_chance = 0
-	var row = g.rows.filter(func(r):return r.position.z==-1).front()
+	var row = g.rows.filter(func(r):return r.position.z==-15).front()
 	g.spawn_item(row,0,4)
-	g.target = Vector3(0,0,-1)
+	g.target = Vector3(0,0,-15)
 	g.feet[g.side].position = g.target
 	g.land()
 	assert(g.shoes.kind==4 and g.shoes.remaining==15 and is_equal_approx(g.reach(),2.1))

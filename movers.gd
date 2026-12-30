@@ -198,7 +198,8 @@ func collect(a,origin=null):
 	var prize = game.health.resolve(game.bonus_pool.reward(game.cfg,d),d,game.cfg)
 	if origin!=null:
 		game.hud.fly_coin(origin)
-	pending.append([prize if prize>=0 else game.VACUUM,origin])
+	if prize>=0:
+		pending.append([prize,origin])
 
 func payout():
 	# Never change the footwear or launch origin during a stride.
