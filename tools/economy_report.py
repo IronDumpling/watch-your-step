@@ -1,4 +1,4 @@
-"""Summarize completed economy.01 runs from the Godot runs directory."""
+"""Summarize completed runs by rules version from the Godot runs directory."""
 import argparse
 import csv
 from collections import Counter, defaultdict
@@ -10,12 +10,12 @@ def rows(path):
         yield from csv.DictReader(handle)
 
 
-def report(folder, mode):
+def report(folder, mode, version):
     counts = defaultdict(Counter)
     traffic = defaultdict(Counter)
     runs = 0
     for run in rows(folder / "summary.csv"):
-        if run["version"] != "economy.01" or run["mode"] != mode:
+        if run["version"] != version or run["mode"] != mode:
             continue
         end = float(run["meters"])
         log = folder / (run["run"] + ".csv")
@@ -56,5 +56,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path)
     parser.add_argument("--mode", default="human", choices=["human","custom","simulation"])
+    parser.add_argument("--version", default="impact.02")
     args = parser.parse_args()
-    report(args.runs, args.mode)
+    report(args.runs, args.mode, args.version)

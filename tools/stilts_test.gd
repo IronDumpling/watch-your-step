@@ -36,11 +36,13 @@ func flight(shoe,height,elevation,expected,fps):
 	g.target = Vector3(0,elevation,-.45)
 	g.charge = 0
 	# The marker predicts releasing now, whereas the actual trial stands still.
-	assert(g.movers.fx.targeted(a)==(expected or shoe==9))
+	assert(g.movers.fx.targeted(a)==(shoe==9))
 	g.charge = -1
 	for i in ceili(.35*fps):
 		g.advance(1.0/fps)
-	assert(g.movers.earned==(1 if expected else 0))
+	assert(g.movers.earned==0)
+	if expected:
+		assert(a.paid and not a.strike and g.movers.contacts==1)
 	assert((g.movers.fx.flights.size()==1)==expected)
 	g.free()
 	return true

@@ -145,6 +145,12 @@ func after_push(g):
 	settle(g,evaluate(g,s,impulse,incoming),false)
 	impulse = 0.
 
+func support_scale(g,x):
+	var c = g.cfg
+	if g.swing<0 or g.shoes.kind==9:
+		return c.b_both
+	return c.b_same if (x>0)==(g.side==0) else c.b_opposite
+
 func contact(g,a,factor,risk_scale=1.):
 	var c = g.cfg
 	if c.b_mode==0:
@@ -154,8 +160,7 @@ func contact(g,a,factor,risk_scale=1.):
 	if path.length_squared()<.000000001 or is_zero_approx(delta.x):
 		return
 	var x = path.normalized().x
-	var both = g.swing<0 or g.shoes.kind==9
-	var support = c.b_both if both else (c.b_same if (x>0)==(g.side==0) else c.b_opposite)
+	var support = support_scale(g,x)
 	var value = minf(c.b_hit_cap,c.b_hit*a.mass/c.player_mass*factor*absf(x)*support)*risk_scale
 	if value<=0:
 		return

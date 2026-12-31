@@ -58,7 +58,7 @@ func spawn_item(row,x,k):
 		game.park.shade(n,1.1,1.0)
 	return n
 
-func reward(k,screen_origin=null):
+func reward(k,screen_origin=null,strike=false):
 	game.record("pickup",k)
 	var animate = screen_origin!=null
 	game.feedback = ""
@@ -84,7 +84,7 @@ func reward(k,screen_origin=null):
 			game.hud.release_item(game.held,game.hud.ACTIVE_SLOT,"swap")
 		game.held = k
 	if animate:
-		game.hud.fly_item(k,screen_origin)
+		game.hud.fly_item(k,screen_origin,strike)
 	if k not in [3,11]:
 		game.sound.play("get")
 	game.feedback_time = 1.3 if game.feedback!="" else 0

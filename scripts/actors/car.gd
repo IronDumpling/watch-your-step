@@ -69,7 +69,7 @@ func build(direction=0,d=0,bend=false):
 			m.disc(wheel,Vector3(side*.142,.072,0),.033,.013,"d0b992")
 			wheels.append(wheel)
 			tires.append(game.ground.moving_carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),rubber,Vector3(-.28,0,0),Vector3(.081,.271,.181)))
-	var actor = game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"lateral":side!=0,"impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
+	var actor = game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"lateral":side!=0,"profile":"car","impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
 	if turning or not side:
 		actor.axis_at = axis_at
 

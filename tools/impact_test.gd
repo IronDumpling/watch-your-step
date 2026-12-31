@@ -38,7 +38,7 @@ func run():
 	g.aim.hide()
 	g.feet[g.side].position = g.target
 	g.land()
-	assert(not g.car.node and fx.flights.size()==1 and g.movers.earned==1)
+	assert(not g.car.node and fx.flights.size()==1 and g.movers.earned==3)
 	var count = g.ground.patches.size()
 	g.car.tick(.5)
 	assert(g.ground.patches.size()==count)

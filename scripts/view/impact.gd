@@ -8,7 +8,7 @@ var amplitude = 0.0
 var direction = 1.0
 var applied = false
 
-func pulse(g,strength,side=0.0):
+func pulse(g,strength,side=0.0,length_scale=1.):
 	if not g.menu.shake or g.cfg.shake_px<=0:
 		return
 	strength = clampf(strength,0.,1.)
@@ -17,16 +17,17 @@ func pulse(g,strength,side=0.0):
 		return
 	amplitude = strength
 	age = 0.
-	duration = lerpf(.075,.23,strength)
+	duration = lerpf(.075,.23,strength)*length_scale
 	direction = signf(side) if absf(side)>.001 else -direction
 
 func contact(g,a,factor=1.,strike=false):
 	var weight = a.mass/g.cfg.player_mass
 	var strength = clampf(.09+.48*weight,.1,1.)
-	pulse(g,strength*sqrt(factor),a.node.position.x-a.before.x)
-	if strike:
-		duration *= .68
-	g.sound.play(a.impact_sound,false,null,1.14 if strike else .88)
+	pulse(g,strength*sqrt(factor),a.node.position.x-a.before.x,g.cfg.strike_shake if strike else g.cfg.bump_shake)
+
+func audio(g,a,strike):
+	g.sound.play(a.impact_sound,false,null,1.14 if strike else .88,g.cfg.hit_material)
+	g.sound.play("strike_pop" if strike else "bump_thud",false,null,1.,g.cfg.strike_volume if strike else g.cfg.bump_volume)
 
 func fall(g):
 	pulse(g,g.cfg.b_shake)

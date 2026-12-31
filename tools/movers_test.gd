@@ -105,7 +105,7 @@ func run():
 	for a in g.movers.actors.duplicate():
 		assert(g.movers.landing(a.node.position,0,true))
 		g.movers.landing(a.node.position,0,true)
-	assert(g.movers.earned==3 and g.movers.pending.size()==3)
+	assert(g.movers.earned==4 and g.movers.pending.size()==3)
 	assert(g.movers.actors.is_empty() and g.movers.fx.flights.size()==3)
 	assert(not g.canine.dog and not g.walker.actor and not g.traffic.bike)
 	g.movers.payout()
@@ -124,9 +124,9 @@ func run():
 	g.single_bird.clock = g.cfg.flight-g.cfg.jump_time*.5
 	g.single_bird.bird.position = g.single_bird.bird_future(0)
 	g.advance(g.cfg.jump_time*.5)
-	assert(g.movers.earned==2 and g.movers.pending.size()==1 and g.hud.in_transit==2)
+	assert(g.movers.earned==3 and g.movers.pending.size()==1 and g.hud.in_transit==3)
 	g.advance(g.cfg.jump_time*.5)
-	assert(g.movers.earned==2 and g.movers.pending.is_empty())
+	assert(g.movers.earned==3 and g.movers.pending.is_empty())
 	g.free()
 
 	g = fixture()
@@ -138,7 +138,7 @@ func run():
 	for a in g.movers.actors:
 		g.movers.collect(a)
 		g.movers.collect(a)
-	assert(g.movers.earned==18 and g.movers.pending.size()==9)
+	assert(g.movers.earned==27 and g.movers.pending.size()==9)
 	g.free()
 	print("PASS ground landing, single rewards, walking under birds, spring jump, flock paths")
 

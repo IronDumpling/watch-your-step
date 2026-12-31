@@ -134,12 +134,20 @@ func tick(dt):
 	dirty_left = maxf(0,dirty_left-dt)
 	settle_left = maxf(0,settle_left-dt)
 
-func collision(a,strike=false):
+var pitch_hit = 0.
+var brace_side = 0
+
+func collision(a,strike=false,factor=1.):
 	attacking = strike
 	var weight = clampf(a.mass/g.cfg.player_mass,.1,3.)
-	impulse = .12+.88*weight/3.
-	impact_left = .34
-	lean = 0. if attacking else clampf((a.node.position.x-a.before.x)/maxf(.001,g.movers.frame_seconds)*.42,-1.,1.)
+	var delta = a.node.position-a.before
+	var direction = Vector2(delta.x,delta.z).normalized()
+	var style = g.cfg.get("pose_"+a.get("profile",""),1.)
+	impulse = clampf((.19+.81*sqrt(weight/3.))*sqrt(factor)*style,0.,1.25)
+	impact_left = g.cfg.hit_pose_time
+	lean = 0. if attacking else direction.x*g.balance.support_scale(g,direction.x)
+	pitch_hit = 0. if attacking else direction.y
+	brace_side = 1-g.side if g.swing>=0 else int(lean>0)
 
 func landed():
 	heel = g.side if g.shoes.kind==0 else -1
@@ -176,7 +184,7 @@ func animate(t,title=false):
 	if airborne and not g.recovery.active:
 		windup = g.last_charge*(1.-smoothstep(0,.52,t))
 	var full = smoothstep(.92,1.,windup)*sin(time*52.)
-	var hit = impulse*pow(impact_left/.34,1.6) if not home else 0.
+	var hit = impulse*pow(impact_left/g.cfg.hit_pose_time,1.6) if not home else 0.
 	var dirty = smoothstep(0.,.5,dirty_left) if not home else 0.
 	var spring = sin(PI*settle_left/.155)
 	var side = 1 if g.side else -1
@@ -187,12 +195,18 @@ func animate(t,title=false):
 	var stance = g.feet[0].position.distance_to(g.feet[1].position)
 	var lower = .11*smoothstep(.55,1.4,stance)*windup
 	pelvis.position = Vector3(shift,.011*sin(time*3.)-.059*spring+.006*full-lower,.05*windup)
-	chest.rotation = Vector3(-.35*windup+.14*wave+.36*hit+.13*dirty-.093*spring,.14*side*wave,-shift*.75-lean*hit*.29)
+	chest.rotation = Vector3(-.35*windup+.14*wave+(.22+.38*pitch_hit)*hit+.13*dirty-.093*spring,.14*side*wave,-shift*.75)
+	var lateral = clampf(lean*hit,-1.,1.)
+	var recoil_pose = hit if not attacking else 0.
+	pelvis.position.x += lateral*g.cfg.hit_brace
+	pelvis.position.y -= absf(lateral)*.09
+	chest.rotation.z -= lateral*deg_to_rad(g.cfg.hit_lean)
+	chest.rotation.y += lateral*deg_to_rad(g.cfg.hit_twist)
 	if attacking and hit>0:
 		# Local pose only: the rebound cannot change effective reach or the next contact.
-		var rebound = 1.-impact_left/.34
-		pelvis.position.y += (.09+.06*impulse)*sin(TAU*(rebound-.26))*sin(PI*rebound)
-		chest.rotation.x -= .62*hit
+		var rebound = 1.-impact_left/g.cfg.hit_pose_time
+		pelvis.position.y += g.cfg.hit_rebound*.16*impulse*sin(TAU*(rebound-.26))*sin(PI*rebound)
+		chest.rotation.x -= .62*hit*g.cfg.hit_rebound
 	chest.rotation.z -= tilt
 	if g.recovery.active:
 		chest.rotation.x += g.recovery.axis.z*deg_to_rad(g.cfg.b_lean)*unsteady
@@ -204,9 +218,10 @@ func animate(t,title=false):
 	for i in 2:
 		var signum = i*2-1
 		var counter = 1. if bounce or i!=g.side else -1.
-		var spread = .116+.012*sin(time*3.)+.39*windup+wave*(1.12 if bounce else .73)+hit*.95+dirty*.46
+		var spread = .116+.012*sin(time*3.)+.39*windup+wave*(1.12 if bounce else .73)+hit*.46+dirty*.46
 		var arm = arms[i]
 		spread = lerpf(spread,deg_to_rad(g.cfg.b_arm)+signum*(.6*tilt+.2*wobble),unsteady)
+		spread += deg_to_rad(g.cfg.hit_arm)*(recoil_pose-.48*signum*lateral)
 		arm[0].basis = Basis.IDENTITY
 		arm[1].basis = Basis.IDENTITY
 		arm[0].rotation = Vector3(-.57*windup+.64*counter*wave-.12+hit*.38,0,signum*spread)
@@ -225,6 +240,8 @@ func animate(t,title=false):
 			roll += -.36*sin(TAU*t)+.18*smoothstep(.84,1.,t)
 		elif i==heel and not home:
 			roll += .18*smoothstep(.08,.155,settle_left)
+		if i!=brace_side and not airborne:
+			roll += absf(lateral)*.4
 		skin.rotation.x = roll
 		skin.position.y = .19*maxf(0,sin(roll))
 	solve_legs()

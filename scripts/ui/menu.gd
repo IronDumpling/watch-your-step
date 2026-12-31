@@ -228,7 +228,7 @@ func reference():
 		word("失衡时用鼠标修正，双环重合按空格。",38,141,374,27,17)
 	var lines = [[11,"金色容器扩容无上限，红心填空心"],[8,"雨靴防污，步数耗尽后脱鞋"],[4,"高跷鞋增高、加大步幅，能顶到低飞的鸟"],[9,"弹簧鞋双脚跳跃，每跳消耗一次耐久"],[5,"闹钟减慢时间，满蓄后可等待"],[6,"吸尘器逐渐吸净污物，吸完再踩"],[13,"探测器显示污迹并预测移动路线"],[12,"EMP 让汽车和扫地车短路"]]
 	for i in lines.size():
-		var y = 172+i*39
+		var y = 168+i*35
 		var icon = TextureRect.new()
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.position = Vector2(38,y)
@@ -236,6 +236,8 @@ func reference():
 		icon.texture = game.hud.items[lines[i][0]]
 		card.add_child(icon)
 		word(lines[i][1],87,y,325,34,17)
+	word("金圈亮起时松开空格，主动踩中有金币。",38,450,374,21,16)
+	word("站立、侧擦受撞冲击更重，只给基础道具。",38,471,374,21,16)
 	button("返回",494,back,true)
 
 func swap_cards(previous,closing):

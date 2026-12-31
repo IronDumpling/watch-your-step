@@ -56,6 +56,9 @@ func _ready():
 			clips[id+str(side)] = stereo_clip(source,side*.25)
 
 func build_impacts():
+	synth("aim_tick",[[0,.052,1020,1550,.17,.04]])
+	synth("strike_pop",[[0,.065,350,1470,.38,.12],[.032,.13,1590,2010,.25,.02],[.043,.06,2960,2730,.105,.05]])
+	synth("bump_thud",[[0,.19,137,44,.52,.19],[.042,.24,414,69,.39,.89],[.104,.12,232,80,.2,.66]])
 	# The first transient describes the surface. The later bonk belongs to the screen.
 	synth("hit_default",[[0,.115,240,58,.64,.24],[.008,.08,525,180,.24,.62]])
 	synth("hit_bird",[[0,.065,930,360,.34,.72],[.014,.09,520,1080,.21,.07],[.064,.1,680,230,.21,.87]])
@@ -190,7 +193,7 @@ func mix_motor():
 		motor_source = source
 
 func mix_voice(voice):
-	var gain = master*(steps if voice.get_meta("foot",false) else 1.0)
+	var gain = master*voice.get_meta("gain",1.)*(steps if voice.get_meta("foot",false) else 1.0)
 	if voice.has_meta("source"):
 		var source = voice.get_meta("source")
 		if not is_instance_valid(source):
@@ -210,12 +213,13 @@ func update_volume():
 	for voice in voices:
 		mix_voice(voice)
 
-func play(id,foot=false,source=null,pitch=1.):
+func play(id,foot=false,source=null,pitch=1.,gain=1.):
 	if muted or master<=0:
 		return
 	var voice = voices[cursor]
 	cursor = (cursor+1)%voices.size()
 	foot = foot or id in ["step","shoe","land","hop","clack","snap"]
+	voice.set_meta("gain",gain)
 	voice.set_meta("foot",foot)
 	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" or id.begins_with("hit_") else 1.0
 	voice.pitch_scale *= pitch

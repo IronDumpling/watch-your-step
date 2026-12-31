@@ -64,21 +64,60 @@ func electricity(dt):
 func world_time(seconds):
 	return seconds-minf(seconds,game.slow_left)*(1-game.cfg.slow)
 
+var cue_wait = 0.
+var bursts = []
+
 func targeted(a):
-	if a.paid or (game.charge<0 and game.swing<0):
-		return false
-	if game.movers.on_landing_path(a):
-		return true
-	var remaining = game.stride_duration()*(1-maxf(0,game.swing))
-	for i in range(1,21):
-		var t = i/20.0
-		var stance = game.predict_stance(t,remaining*t)
-		var q = game.movers.future(a,world_time(remaining*t))
-		if game.movers.body_overlap(a,q,stance[0],stance[1]):
-			return true
-	return false
+	return game.movers.predict_strike(a)
+
+# World-space sparks stay on the target. Dust carries the incoming momentum.
+func burst(a,strike,factor):
+	var cfg = game.cfg
+	game.hud.teach("strike" if strike else "bump")
+	var size = (cfg.strike_fx if strike else cfg.bump_fx)*lerpf(.72,1.22,clampf(a.mass/3.,0.,1.))*sqrt(factor)
+	if size<=0:
+		return
+	var center = a.node.position+Vector3.UP*(a.bottom+a.top)*.5 if strike else game.body.position
+	if not strike:
+		center.y = game.foot_level()+.12
+	var node = game.group(game,center)
+	var delta = a.node.position-a.before
+	var drift = Vector3(delta.x,0,delta.z).normalized()
+	var count = (8 if strike else 7) if not game.menu.reduced_flash else 4
+	for i in count:
+		var color = ("ffcd34" if i%2 else "fff6cd") if strike else ("e4bb8f" if i%2 else "eedbcc")
+		var bit = game.part(node,Vector3.ZERO,Vector3.ONE,color,0 if strike else 1)
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if strike:
+			bit.material_override = bit.material_override.duplicate()
+			bit.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bit.scale = Vector3.ONE*.001
+	bursts.append({"root":node,"strike":strike,"age":0.,"size":size,"dir":drift})
+
+func animate_bursts(dt):
+	for b in bursts.duplicate():
+		b.age += dt
+		var t = minf(1.,b.age/game.cfg.hit_fx_time)
+		if t>=1.:
+			b.root.queue_free()
+			bursts.erase(b)
+			continue
+		var count = b.root.get_child_count()
+		for i in count:
+			var bit = b.root.get_child(i)
+			var angle = TAU*i/count+.17
+			var axis = Vector3(cos(angle),0,sin(angle))
+			var fade = maxf(.001,sin(PI*sqrt(t)))*b.size
+			if b.strike:
+				axis = game.cam.basis*Vector3(cos(angle),sin(angle),0)
+				bit.position = axis*b.size*(.19+.92*sqrt(t))+game.cam.basis.z*.23
+				bit.basis = Basis(Quaternion(Vector3.UP,axis.normalized())).scaled_local(Vector3(.085,.42 if i%2 else .27,.085)*fade)
+			else:
+				bit.position = ((axis*.45+b.dir*.74)*sqrt(t)+Vector3.UP*t*(.18+.12*(i%3)))*b.size
+				bit.scale = Vector3(.38,.27,.38)*fade
 
 func markers(dt):
+	cue_wait = maxf(0.,cue_wait-dt)
 	var ground_lock = false
 	for a in game.movers.actors:
 		var show = targeted(a)
@@ -86,9 +125,9 @@ func markers(dt):
 		if not a.marker:
 			if not show:
 				continue
-			var diameter = maxf(.98,2*a.radius+.24)
+			var base_size = maxf(.98,2*a.radius+.24)
 			var y = a.bottom-.085 if a.air else .055
-			var ring = game.part(a.node,Vector3.UP*y,Vector3(diameter,.19,diameter+2*a.half_length),game.GOLD,3)
+			var ring = game.part(a.node,Vector3.UP*y,Vector3(base_size,.19,base_size+2*a.half_length),game.GOLD,3)
 			ring.mesh.inner_radius = .453
 			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var mat = ring.material_override.duplicate()
@@ -97,8 +136,21 @@ func markers(dt):
 			mat.albedo_color = Color("ffcf38",0)
 			ring.material_override = mat
 			a.marker = ring
+		if show and not a.get("locked",false):
+			a.lock_age = 0.
+			if game.charge>=0 and cue_wait<=0. and not a.get("cued",false):
+				game.sound.play("aim_tick",false,null,1.,game.cfg.aim_volume)
+				cue_wait = game.cfg.aim_repeat
+				a.cued = true
+		if game.charge<0:
+			a.cued = false
+		a.locked = show
+		a.lock_age = a.get("lock_age",0.)+dt
+		var zoom = lerpf(game.cfg.aim_size,1.,smoothstep(0.,game.cfg.aim_snap,a.lock_age))
+		var diameter = maxf(.98,2*a.radius+.24)
+		a.marker.scale = Vector3(diameter*zoom,.19,(diameter+2*a.half_length)*zoom)
 		var material = a.marker.material_override
-		var alpha = move_toward(material.albedo_color.a,.94 if show else 0,dt*(11 if show else 7))
+		var alpha = move_toward(material.albedo_color.a,.94 if show else 0,dt*(1.5/game.cfg.aim_snap if show else 1./game.cfg.aim_fade))
 		material.albedo_color.a = alpha
 		a.marker.visible = alpha>0
 	game.ring.visible = not ground_lock
@@ -118,7 +170,7 @@ func launch(a):
 	var size = maxf(a.top-a.bottom,2*(a.radius+a.half_length))
 	if a.node.has_node("Glide"):
 		size = game.art.GULL.z
-	throw_model([a.node],center,size,false,a.mass)
+	throw_model([a.node],center,size,false,a.mass,a.get("strike",false))
 
 func launch_player():
 	game.impact.pulse(game,1.)
@@ -137,7 +189,7 @@ func launch_player():
 		shadow.hide()
 	throw_model(parts,game.body.position+Vector3.UP*.26,2.36,true)
 
-func throw_model(parts,center,size,player,mass=1.0):
+func throw_model(parts,center,size,player,mass=1.0,strike=false):
 	var pivot = game.group(game.cam,game.cam.to_local(center))
 	for n in parts:
 		n.reparent(pivot,true)
@@ -150,10 +202,11 @@ func throw_model(parts,center,size,player,mass=1.0):
 	var destination = Vector3(0 if player else side*height*minf(.38,.29*viewport.x/viewport.y),height*.055,-height*.42)
 	flights.append({"pivot":pivot,"from":pivot.position,"to":destination,"age":0.0,
 		"flight":.38 if player else game.cfg.launch_time*clampf(pow(mass/game.cfg.player_mass,.18),.68,1.4),
-		"player":player,"mass":mass,"side":side,"zoom":scale_factor,"height":height,"hit":false})
+		"player":player,"strike":strike,"mass":mass,"side":side,"zoom":scale_factor,"height":height,"hit":false})
 	game.sound.play("launch")
 
 func fly(dt):
+	animate_bursts(dt)
 	for f in flights.duplicate():
 		f.age += dt
 		var flight = f.flight
@@ -171,10 +224,15 @@ func fly(dt):
 		if not f.player:
 			yaw *= clampf(game.cfg.player_mass/maxf(.01,f.mass),.35,1.65)
 		var spin = Basis(Vector3.BACK,f.side*(.16*t+.27*slide))
+		if not f.player and not f.strike:
+			spin = spin*Basis(Vector3.BACK,f.side*TAU*game.cfg.bump_roll*t)
 		var pitch = .12 if f.player else .37
 		var turn = Basis(Vector3.RIGHT,(TAU+pitch)*t)*Basis(Vector3.UP,yaw*t)
 		var view = Basis(Vector3.RIGHT,game.cam.rotation.x*t)
 		pivot.basis = (spin*turn*view).scaled(Vector3(1+.15*squash,1-.14*squash,1-.55*squash)*zoom)
+		if f.strike and t<.43:
+			var crush = game.cfg.strike_squash*sin(PI*t/.43)
+			pivot.basis = pivot.basis.scaled(Vector3(1.+crush*.42,1.-crush,1.+crush*.3))
 		if t>=1 and not f.hit:
 			f.hit = true
 			game.impact.pulse(game,.86 if f.player else minf(.38,.08+.12*f.mass/game.cfg.player_mass),f.side)

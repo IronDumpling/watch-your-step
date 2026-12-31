@@ -116,7 +116,7 @@ func tick(dt,launch=false):
 		var strides = floori(approach/.35)
 		dog_stride = approach-strides*.35
 		dog_pair = strides%2
-		game.movers.register(dog,"狗狗",game.cfg.precision,0,game.art.DOG.y,dog_future,{"impact_sound":"hit_dog","mass":game.cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
+		game.movers.register(dog,"狗狗",game.cfg.precision,0,game.art.DOG.y,dog_future,{"profile":"dog","impact_sound":"hit_dog","mass":game.cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
 	if dog:
 		if dog_entry>0:
 			var elapsed = minf(dt,dog_entry)

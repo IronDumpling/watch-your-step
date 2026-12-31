@@ -35,7 +35,7 @@ func add_controller(controller,electric=false):
 	controllers.append([controller,electric])
 
 func register(node,label,radius,bottom,top,path:Callable,options={}):
-	var a = {"node":node,"coins":options.get("coins",1),"push_scale":options.get("push_scale",1.),"impact_sound":options.get("impact_sound","hit_default"),"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
+	var a = {"node":node,"profile":options.get("profile",""),"coins":options.get("coins",1),"push_scale":options.get("push_scale",1.),"impact_sound":options.get("impact_sound","hit_default"),"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
 		"path":path,"before":node.position,"paid":false,"interrupt":options.get("interrupt",Callable()),"marker":null,
 		"automatic":options.get("automatic",true),"electric":options.get("electric",false),"air":options.get("air",false),
 		"lateral":options.get("lateral",false),"half_length":options.get("half_length",0.0),"carrier":null,"sample":null}
@@ -161,6 +161,42 @@ func trace(a):
 func in_stride():
 	return game.swing>=0 and not game.fall.active() and not game.recovery.active and not game.recoil.active
 
+# Forecast and swept collision classify the first contact with the same actor.
+func contact_kind(a,q,p,low,phase,moving,stepping,landing_hit,initial):
+	if stepping and phase>0. and game.stride_rise(phase)<=0.:
+		var foot = game.keep_inside(moving.lerp(game.target,smoothstep(0.,1.,phase)))+Vector3.UP*.43*sin(PI*phase)
+		var forward = game.target-moving
+		forward.y = 0.
+		if forward.dot(q-moving)>0. and sole_overlap(a,q,foot):
+			return 1
+	if not body_overlap(a,q,p,low):
+		return -1
+	if not stepping or phase<=0.:
+		return 0
+	var rise = game.stride_rise(phase)
+	var aerial = rise>0. and q.y+a.bottom>p.y+game.crown_height-rise
+	return int(aerial or (landing_hit and not initial))
+
+func predict_strike(a):
+	if a.paid or (game.charge<0 and game.swing<0) or game.fall.active() or game.recovery.active or game.recoil.active:
+		return false
+	var start = maxf(0.,game.swing)
+	var remaining = game.stride_duration()*(1.-start)
+	var moving = game.origin if game.swing>=0 else game.feet[game.side].position
+	var landing_hit = on_landing_path(a)
+	if body_overlap(a,a.node.position,game.body.position,game.foot_level()):
+		return false
+	var samples = maxi(1,ceili((1.-start)*24))
+	for i in range(1,samples+1):
+		var fraction = float(i)/samples
+		var seconds = remaining*fraction
+		var q = future(a,fx.world_time(seconds))
+		var stance = game.predict_stance(fraction,seconds)
+		var kind = contact_kind(a,q,stance[0],stance[1],lerpf(start,1.,fraction),moving,true,landing_hit,false)
+		if kind>=0:
+			return kind==1
+	return landing_hit
+
 func collide():
 	var floor_now = game.foot_level()
 	var span = maxf(0,game.swing-previous_phase) if previous_phase>=0 else 0.0
@@ -170,6 +206,8 @@ func collide():
 			continue
 		var start = previous_body-a.before
 		var end = game.body.position-a.node.position
+		var landing_hit = (game.swing>=0 or game.recovery.active) and on_landing_path(a)
+		var initial = body_overlap(a,a.before,previous_body,previous_floor)
 		var stepping = in_stride() and span>0.
 		var steps = maxi(1,maxi(ceili(start.distance_to(end)/.09),ceili(span*20)))
 		for i in range(steps+1):
@@ -183,25 +221,11 @@ func collide():
 				low += arc
 				p.y += arc+game.torso_height(phase,0)-lerpf(game.torso_height(previous_phase,0),game.torso_height(game.swing,0),t)
 			var q = a.before.lerp(a.node.position,t)
-			var foot_hit = false
-			if stepping and phase>0. and game.stride_rise(phase)<=0. and i>0:
-				var foot = game.keep_inside(game.origin.lerp(game.target,smoothstep(0.,1.,phase)))+Vector3.UP*.43*sin(PI*phase)
-				var forward = game.target-game.origin
-				forward.y = 0.
-				foot_hit = forward.dot(q-game.origin)>0. and sole_overlap(a,q,foot)
-			if foot_hit or body_overlap(a,q,p,low) or game.fall.overlap(game,a,q):
-				# Removing a moving platform early must not expose a planned
-				# landing to the deposit underneath it.
-				var contact_point = q
-				var rise = game.stride_rise(phase) if stepping and phase>0. else 0.
-				var strike = foot_hit or (rise>0. and q.y+a.bottom>p.y+game.crown_height-rise)
-				if (game.swing>=0 or game.recovery.active) and on_landing_path(a):
+			var how = contact_kind(a,q,p,low,phase,game.origin,stepping and i>0,landing_hit,initial)
+			if how>=0 or game.fall.overlap(game,a,q):
+				if landing_hit:
 					raised_this_step = true
-					contact_point = game.target
-					# The torso can reach a tall target before the stepping foot.
-					# Preserve that hit only if the same target is on the actual landing path.
-					strike = strike or (stepping and phase>0. and not body_overlap(a,a.before,previous_body,previous_floor))
-				resolve_contact(a,contact_point,t,p,strike)
+				resolve_contact(a,game.target if landing_hit else q,t,p,how==1)
 				break
 
 # Direct landings use current timers. Swept contacts use time within the frame.
@@ -218,8 +242,10 @@ func resolve_contact(a,point,phase=-1.,player=null,strike=false):
 	var profile = "strike_" if strike else "bump_"
 	var cfg = game.cfg
 	var risk = cfg[profile+"risk"]*.01
-	game.hero.collision(a,strike)
 	var factor = impact_factor(a,phase)
+	game.hero.collision(a,strike,factor)
+	fx.burst(a,strike,factor)
+	game.impact.audio(game,a,strike)
 	if game.fall.active() and game.cfg.b_slide:
 		var step = maxf(.00001,frame_seconds)
 		var speed = (a.node.position-a.before)/step
@@ -227,7 +253,6 @@ func resolve_contact(a,point,phase=-1.,player=null,strike=false):
 		# Displacements already include EMP and clock time. Do not scale twice.
 		var force = game.fall.slide.hit(game,a,point,game.body.position if player==null else player,speed-player_speed)
 		game.impact.pulse(game,force*game.cfg.b_feedback,a.node.position.x-a.before.x)
-		game.sound.play(a.impact_sound)
 	else:
 		game.impact.contact(game,a,factor,strike)
 	if not game.fall.active():
@@ -248,11 +273,9 @@ func launch(a):
 	game.radar.reset()
 	fx.launch(a)
 
-# Round a fractional coin stochastically. Neither this roll nor the item gate
-# consumes the course or prize generator, so level placement remains reproducible.
-func coin_count(base,percent):
-	var units = int(base)*int(percent)
-	return floori(units*.01)+int(units%100>0 and payout_rng.randi_range(0,99)<units%100)
+func coin_count(a,strike):
+	var prefix = "strike_" if strike else "bump_"
+	return int(game.cfg.get(prefix+a.get("profile",""),a.get("coins",1) if strike else 0))
 
 func collect(a,origin=null,strike=true):
 	if a.paid:
@@ -261,7 +284,7 @@ func collect(a,origin=null,strike=true):
 	contacts += 1
 	a.strike = strike
 	var prefix = "strike_" if strike else "bump_"
-	var coins = coin_count(a.get("coins",1),game.cfg[prefix+"coins"])
+	var coins = coin_count(a,strike)
 	earned += coins
 	game.record("token",earned)
 	if game.journal.mode=="human" and coins>0:
@@ -275,13 +298,14 @@ func collect(a,origin=null,strike=true):
 	var prize = -1
 	if chance>=100 or (chance>0 and payout_rng.randi_range(0,99)<chance):
 		prize = game.rewards.collision_prize(d,not strike and game.cfg.bump_basic>0,a.get("label",""))
-	last_contact = "%s · %s   +%d 金币   %s"%["主动" if strike else "被动",a.get("label","目标"),coins,"获得道具" if prize>=0 else "无道具"]
+	var item_name = game.hud.ACTIVES.get(prize,{3:"红心",4:"高跷鞋",8:"雨靴",9:"弹簧鞋",11:"生命容器"}.get(prize,"无道具"))
+	last_contact = "%s · %s   +%d 金币   %s"%["主动" if strike else "被动",a.get("label","目标"),coins,item_name]
 	if game.encounter:
 		game.encounter.show_contact(last_contact)
 	game.record("contact","%s %s coins=%d prize=%d"%[prefix,a.get("label","目标"),coins,prize])
 	if origin!=null:
 		for i in coins:
-			game.hud.fly_coin(origin)
+			game.hud.fly_coin(origin,strike)
 	if prize>=0:
 		pending.append([prize,origin,prefix])
 
@@ -291,5 +315,5 @@ func payout():
 		return
 	for entry in pending:
 		game.record("award",entry[2]+str(entry[0]))
-		game.reward(entry[0],entry[1])
+		game.rewards.reward(entry[0],entry[1],entry[2]=="strike_")
 	pending.clear()

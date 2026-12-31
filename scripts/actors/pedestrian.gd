@@ -26,7 +26,7 @@ func build():
 	edge = game.side_edge()
 	step_index = -10
 	actor = game.group(game,Vector3(-direction*maxf(half+1+RUN_IN,edge),0,-crossing))
-	game.movers.register(actor,"行人",.40,0,game.art.WALKER.y,future,{"impact_sound":"hit_walker","mass":game.cfg.walker_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
+	game.movers.register(actor,"行人",.40,0,game.art.WALKER.y,future,{"profile":"walker","impact_sound":"hit_walker","mass":game.cfg.walker_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
 	actor.rotation.y = -direction*PI*.5
 	legs.clear()
 	arms.clear()

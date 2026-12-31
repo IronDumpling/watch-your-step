@@ -1,8 +1,45 @@
 extends PanelContainer
 
 const SPEC = {
-	"strike_coins":["主动 · 金币比例 %",100,0,300,5],
-	"bump_coins":["被动 · 金币比例 %",50,0,300,5],
+	"strike_dog":["狗 · 主动金币",1,0,15,1],
+	"bump_dog":["狗 · 被动金币",0,0,15,1],
+	"pose_dog":["狗 · 姿势幅度",0.65,0,3,.05],
+	"strike_walker":["行人 · 主动金币",1,0,15,1],
+	"bump_walker":["行人 · 被动金币",0,0,15,1],
+	"pose_walker":["行人 · 姿势幅度",1.65,0,3,.05],
+	"strike_bike":["自行车 · 主动金币",2,0,15,1],
+	"bump_bike":["自行车 · 被动金币",0,0,15,1],
+	"pose_bike":["自行车 · 姿势幅度",1.25,0,3,.05],
+	"strike_bird":["鸟 · 主动金币",3,0,15,1],
+	"bump_bird":["鸟 · 被动金币",0,0,15,1],
+	"pose_bird":["鸟 · 姿势幅度",0.8,0,3,.05],
+	"strike_car":["汽车 · 主动金币",3,0,15,1],
+	"bump_car":["汽车 · 被动金币",0,0,15,1],
+	"pose_car":["汽车 · 姿势幅度",1.1,0,3,.05],
+	"aim_snap":["金圈收拢 · 秒",.14,.04,.4,.01],
+	"aim_size":["金圈初始放大倍率",1.28,1,2,.02],
+	"aim_fade":["金圈淡出 · 秒",.12,.03,.4,.01],
+	"aim_volume":["金圈提示音量",.55,0,1,.05],
+	"aim_repeat":["瞄准提示最短间隔 · 秒",.45,.1,2,.05],
+	"hit_hint":["首次撞击教学 · 秒（0 关）",2.6,0,6,.1],
+	"hit_reteach":["重复撞击教学 1 开 / 0 关",0,0,1,1],
+	"strike_volume":["主动确认音量",.85,0,1,.05],
+	"bump_volume":["被动冲击音量",.85,0,1,.05],
+	"hit_material":["撞击材质音量",.85,0,1,.05],
+	"strike_fx":["主动金星范围",1,0,2,.05],
+	"bump_fx":["被动扬尘范围",1,0,2,.05],
+	"hit_fx_time":["撞击特效时长 · 秒",.32,.12,.65,.01],
+	"strike_shake":["主动震动时长倍率",.68,.2,2,.05],
+	"bump_shake":["被动震动时长倍率",1.18,.2,2,.05],
+	"strike_pop":["主动奖励弹出倍率",1.28,.6,2,.05],
+	"strike_squash":["主动压扁幅度",.38,0,.7,.02],
+	"bump_roll":["被动翻滚 · 圈",.52,0,1.5,.02],
+	"hit_pose_time":["受撞动作时长 · 秒",.40,.15,.8,.01],
+	"hit_lean":["被撞肩膀侧倾 · 度",36,0,65,1],
+	"hit_twist":["被撞扭身 · 度",24,0,60,1],
+	"hit_brace":["受撞支撑侧移 · 米",.12,0,.24,.01],
+	"hit_arm":["受撞挥臂 · 度",38,0,85,1],
+	"hit_rebound":["主动踩下回弹倍率",1,0,2,.05],
 	"strike_item":["主动 · 道具概率 %",100,0,100,5],
 	"bump_item":["被动 · 道具概率 %",100,0,100,5],
 	"bump_basic":["被动基础池  1 开 / 0 关",1,0,1,1],
@@ -469,7 +506,7 @@ func setup(font,saved={}):
 func focus_collision():
 	filter_box.button_pressed = false
 	await get_tree().process_frame
-	scroll.scroll_vertical = int(inputs.strike_coins.get_parent().position.y)
+	scroll.scroll_vertical = int(inputs.strike_dog.get_parent().position.y)
 
 func filter_balance(on):
 	exercise_list.visible = not on

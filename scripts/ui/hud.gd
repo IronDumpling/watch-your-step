@@ -14,6 +14,10 @@ var coin
 
 func setup(root):
 	game = root
+	if game.cfg.hit_reteach==0 and FileAccess.file_exists(LESSON_PATH):
+		lessons.load(LESSON_PATH)
+		for key in lessons.get_section_keys("seen") if lessons.has_section("seen") else []:
+			learned[key] = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	heart = game.heart_shape()
@@ -357,29 +361,29 @@ func wallet_center():
 func visible_balance():
 	return game.movers.wallet_total()-in_transit
 
-func fly_coin(origin):
+func fly_coin(origin,strike=false):
 	in_transit += 1
-	add_pickup(COIN,origin,wallet_center())
+	add_pickup(COIN,origin,wallet_center(),strike)
 
-func fly_item(kind,origin):
+func fly_item(kind,origin,strike=false):
 	var dest = ACTIVE_SLOT
 	if kind in game.shoes.TYPES:
 		dest = SHOE_SLOT
 	elif kind in [3,11]:
 		var count = game.health.hp if kind==3 else game.health.capacity
 		dest = heart_position(count-1)
-	add_pickup(kind,origin,dest)
+	add_pickup(kind,origin,dest,strike)
 
 func heart_position(index):
 	return Vector2(470+22*(0 if game.health.capacity>5 else index),642)
 
-func add_pickup(kind,origin,dest):
+func add_pickup(kind,origin,dest,strike=false):
 	# Stagger arrivals at the same slot, including simultaneous contacts.
 	var delay = 0.0
 	for flight in pickups:
 		if flight.dest==dest:
 			delay = maxf(delay,.085-flight.age)
-	pickups.append({"kind":kind,"origin":origin,"dest":dest,"age":-delay})
+	pickups.append({"pop":game.cfg.strike_pop if strike else 1.,"kind":kind,"origin":origin,"dest":dest,"age":-delay})
 
 func release_item(kind,slot,action):
 	# Replacing or using an incoming item redirects it from its current position.
@@ -444,7 +448,7 @@ func pickup_position(flight,age):
 	var coin_flight = flight.kind==COIN
 	var dest = wallet_center() if coin_flight else flight.dest
 	var side = -1 if coin_flight else 1
-	var peak = flight.origin+Vector2(side*42,-minf(98,flight.origin.y*.67))
+	var peak = flight.origin+Vector2(side*42,-minf(98,flight.origin.y*.67))*flight.get("pop",1.)
 	if age<POP_TIME:
 		return flight.origin.lerp(peak,1-pow(1-age/POP_TIME,2))
 	var t = smoothstep(0,1,(age-FLIGHT_START)/FLY_TIME)
@@ -489,7 +493,34 @@ func draw_wallet():
 	words(text,0,7,20,GOLD.lerp(WHITE,pop))
 	draw_set_transform(Vector2.ZERO)
 
+const LESSON_PATH = "user://impact_lessons.cfg"
+const LESSONS = {
+	"aim":"按住空格瞄准，出现金圈时松开踩目标",
+	"strike":"主动命中！获得金币，冲击更轻",
+	"bump":"被撞了！瞄准金圈主动踩中，能减轻冲击"
+}
+var lessons = ConfigFile.new()
+var learned = {}
+var lesson = ""
+var lesson_left = 0.
+
+func teach(key):
+	if game.cfg.hit_hint<=0 or game.journal.mode in ["simulation","replay","practice"]:
+		return
+	if learned.has(key):
+		return
+	learned[key] = true
+	lesson = key
+	lesson_left = game.cfg.hit_hint
+
 func advance_ui(dt):
+	if not game.recovery.active and not game.fall.active():
+		lesson_left = maxf(0.,lesson_left-dt)
+		if game.cfg.hit_hint>0 and lesson_left<=0 and not learned.has("aim") and game.journal.mode in ["human","custom"]:
+			for a in game.movers.actors:
+				if a.get("profile","")=="dog" and game.body.position.distance_to(a.node.position)<game.reach()+2.:
+					teach("aim")
+					break
 	advance_pickups(dt)
 	equip_time = maxf(0,equip_time-dt)
 	zone_left = maxf(0,zone_left-dt)
@@ -623,6 +654,11 @@ func _draw():
 		msg = "鼠标选方向，按住空格蓄力，松开爬一步起身"
 	if msg=="" and game.cfg.b_mode==2 and game.balance.notice_left>0:
 		msg = game.balance.notice
+	if msg=="" and lesson_left>0 and not game.fall.active():
+		msg = LESSONS[lesson]
+		if game.cfg.hit_reteach==0 and not lessons.has_section_key("seen",lesson):
+			lessons.set_value("seen",lesson,true)
+			lessons.save(LESSON_PATH)
 	if msg=="" and zone_left>0:
 		msg = "%02d   %s"%[zone+1,game.course.NAMES[zone%game.course.NAMES.size()]]
 	if msg!="":

@@ -39,7 +39,7 @@ func build(row):
 	game.sound.cue("bell",-direction,bike)
 	if direction<0:
 		bike.rotation.y = PI
-	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,game.art.BIKE.y,future,{"impact_sound":"hit_bike","mass":game.cfg.bike_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
+	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,game.art.BIKE.y,future,{"profile":"bike","impact_sound":"hit_bike","mass":game.cfg.bike_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
 	var m = game.art
 	var rear = Vector3(-.57,.33,0)
 	var front = Vector3(.57,.33,0)

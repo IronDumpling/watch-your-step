@@ -39,7 +39,7 @@ func tick(dt):
 		clock = 0
 		bird_start_x = -game.side_edge()
 		bird = game.group(game,Vector3(bird_start_x,game.cfg.bird_height,game.body.position.z))
-		game.movers.register(bird,"飞鸟",game.cfg.bird_radius,-game.cfg.bird_thickness*.5,game.cfg.bird_thickness*.5,bird_future,{"impact_sound":"hit_bird","coins":2,"mass":game.cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
+		game.movers.register(bird,"飞鸟",game.cfg.bird_radius,-game.cfg.bird_thickness*.5,game.cfg.bird_thickness*.5,bird_future,{"profile":"bird","impact_sound":"hit_bird","mass":game.cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
 		game.sound.cue("bird",-1,bird)
 		warning = game.group(game,Vector3(game.body.position.x,0,game.body.position.z))
 		game.part(warning,Vector3.UP*.06,Vector3(game.cfg.radius*2,.28,game.cfg.radius*2),game.RED,3)
