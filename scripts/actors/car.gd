@@ -6,6 +6,7 @@ var next_at
 var wheels = []
 var tires = []
 var lights = []
+var indicators = []
 var side = 0
 var junction_d = 0
 var last_cross = -1
@@ -17,8 +18,9 @@ func setup(root):
 	game = root
 	next_at = game.cfg.car_start
 
-func build(direction=0,d=0):
+func build(direction=0,d=0,bend=false):
 	side = direction
+	turning = direction!=0 and bend
 	junction_d = d
 	var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))
 	node = game.group(game,Vector3(0,0,top.z-game.art.CAR.z*.5-.1))
@@ -26,14 +28,18 @@ func build(direction=0,d=0):
 		node.position = Vector3(-side*(game.side_edge()+1.55),0,-d)
 		node.rotation.y = side*PI*.5
 	next_z = side*node.position.x if side else node.position.z
+	progress = next_z
 	wheels.clear()
 	tires.clear()
 	lights.clear()
+	indicators.clear()
 	var m = game.art
 	var cab = m.joint(node,"Cab",Vector3(0,.581,0))
 	m.solid(cab,Vector3.ZERO,Vector3(1.377,.643,2.85),.197,"14b5b7")
 	m.solid(cab,Vector3(0,.444,-.157),Vector3(1.235,.696,1.855),.168,"213956")
-	m.solid(cab,Vector3(0,.795,-.304),Vector3(1.271,.148,1.568),.073,"fff0bf")
+	m.solid(cab,Vector3(0,.795,-.304),Vector3(1.271,.148,1.568),.073,"ebc588")
+	m.solid(cab,Vector3(0,.867,-.31),Vector3(.87,.016,.69),.008,"41687a")
+	m.solid(cab,Vector3(0,.876,-.05),Vector3(.76,.006,.047),.003,"7498a0")
 	for end in [-1,1]:
 		m.solid(cab,Vector3(0,-.211,end*1.404),Vector3(1.321,.161,.192),.08,m.INK)
 		m.solid(cab,Vector3(0,-.216,end*1.483),Vector3(.344,.097,.033),.015,m.MILK)
@@ -45,6 +51,9 @@ func build(direction=0,d=0):
 	for side in [-1,1]:
 		m.solid(cab,Vector3(side*.609,.5,-.126),Vector3(.05,.437,.086),.024,m.TEAL)
 		m.solid(cab,Vector3(side*.685,.342,.49),Vector3(.23,.144,.156),.064,"ffbd16")
+		if turning and side==-self.side:
+			for end in [-1,1]:
+				indicators.append(m.ball(cab,Vector3(side*.56,.08,end*1.436),Vector3(.145,.13,.1),"ffac16"))
 		m.solid(cab,Vector3(side*.69,.196,-.12),Vector3(.029,.047,.162),.014,m.MILK)
 		m.solid(cab,Vector3(side*.409,.047,-1.418),Vector3(.201,.162,.073),.036,"fa4634")
 		lights.append(m.ball(cab,Vector3(side*.431,.092,1.403),Vector3(.26,.26,.132),"fff59e"))
@@ -55,37 +64,68 @@ func build(direction=0,d=0):
 			m.disc(wheel,Vector3(side*.142,.072,0),.033,.013,"d0b992")
 			wheels.append(wheel)
 			tires.append(game.ground.moving_carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),rubber,Vector3(-.28,0,0),Vector3(.081,.271,.181)))
-	game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"lateral":side!=0,"impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
+	var actor = game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"lateral":side!=0,"impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
+	if turning:
+		actor.axis_at = axis_at
 
 func stamp(n,tint):
-	n.rotation.y = 0. if side else PI*.5
+	n.rotation.y = PI*.5
 	game.ground.tread(n,tint)
 
-func future(t):
-	if side:
-		return node.position+Vector3.RIGHT*side*game.cfg.car_speed*t
-	var p = node.position+Vector3.BACK*game.cfg.car_speed*t
-	p.x = game.road.lane(game.cfg,-p.z)
-	return p
+var turning = false
+var progress = 0.
+const RADIUS = 2.1
 
-# The live pass and non-mutating detector pass visit identical contact points.
+# Signed distance from the virtual centre of the intersection on entry.
+# The quarter circle is tangent to both roads. Use path length throughout.
+func route(u):
+	if not side:
+		return Vector3(game.road.lane(game.cfg,-u),0,u)
+	if not turning or u<=-RADIUS:
+		return Vector3(side*u,0,-junction_d)
+	var angle = minf(PI*.5,(u+RADIUS)/RADIUS)
+	var exit_length = maxf(0.,u+RADIUS-RADIUS*PI*.5)
+	var z = -junction_d+RADIUS*(1.-cos(angle))+exit_length
+	return Vector3(side*RADIUS*(sin(angle)-1.)+game.road.lane(game.cfg,-z)*smoothstep(0.,2.,exit_length),0,z)
+
+func yaw_at(u):
+	if not side:
+		return 0.
+	return side*(PI*.5-clampf((u+RADIUS)/RADIUS,0.,PI*.5) if turning else PI*.5)
+
+func axis_at(p):
+	var center = Vector3(-side*RADIUS,0,-junction_d+RADIUS)
+	var radial = p-center
+	var angle = atan2(maxf(0.,side*radial.x),maxf(0.,-radial.z))
+	return Vector3(side*cos(angle),0,sin(angle))
+
+func cursor():
+	return progress if side else node.position.z
+
+func future(t):
+	return route(cursor()+game.cfg.car_speed*t)
+
+# Both passes use the same rigid transform. Forecasting never rotates a live carrier.
 func roll(radar=null):
 	var step = game.ground.WHEEL_STEP
 	var z = next_z
 	var delay = game.movers.delay()
-	var current = node.position.x*side if side else node.position.z
+	var current = cursor()
 	var limit = current
 	if radar:
 		limit += (radar.HORIZON-delay)*game.cfg.car_speed
 	while z+step*.5<=limit+.00001:
+		var u = z+step*.5
+		var center = route(u)
+		var yaw = yaw_at(u)
+		var basis = Basis(Vector3.UP,yaw)
 		for i in wheels.size():
 			var wheel = wheels[i].position
-			var p = Vector3(wheel.x+game.road.lane(game.cfg,-z),0,z+step*.5+wheel.z)
-			if side:
-				p = Vector3(side*(z+step*.5+wheel.z),0,-junction_d-side*wheel.x)
+			var p = center+basis*Vector3(wheel.x,0,wheel.z)
 			if radar:
-				radar.sample(delay+(z+step*.5-current)/game.cfg.car_speed,p,tires[i])
+				radar.sample(delay+(u-current)/game.cfg.car_speed,p,tires[i],yaw)
 			else:
+				tires[i].yaw = yaw
 				game.movers.touch(tires[i],p)
 		z += step
 	if not radar:
@@ -96,16 +136,44 @@ func interrupt():
 	if not side:
 		next_at = game.distance+game.cfg.car_gap
 	side = 0
+	turning = false
+
+func can_turn(d):
+	var c = game.cfg
+	if c.width<4:
+		return false
+	for j in range(3,10):
+		if game.road.kind(c,d-j)!=game.road.FULL:
+			return false
+	return true
+
+# Shared trigger selection for the detector and actual entry. A long lead
+# can begin in the preceding section, particularly with custom short gaps.
+func upcoming(ahead):
+	var c = game.cfg
+	var r = game.road
+	if not c.road_on or not c.road_car or not c.road_junction:
+		return {}
+	var start = maxi(0,r.section(c,game.distance))
+	for i in range(start,start+2+ceili((ahead+c.road_lead)/c.narrow_gap)):
+		var d = r.junction(c,i)
+		if d-c.road_lead>game.distance+ahead:
+			break
+		if d<c.road_car_start or d<=last_cross or d<=game.distance or r.kind(c,d)!=r.JUNCTION:
+			continue
+		var index = int(i/c.road_every)
+		var bend = c.road_route==2 or (c.road_route==0 and index%2==0)
+		return {"d":d,"side":1 if index%4 in [0,1] else -1,"turn":bend and can_turn(d)}
+	return {}
 
 func tick(dt):
 	if not node:
 		var c = game.cfg
 		var r = game.road
-		var i = r.section(c,game.distance+c.road_lead)
-		var d = r.junction(c,i)
-		if c.road_car and d>=c.road_car_start and d>last_cross and r.kind(c,d)==r.JUNCTION and game.distance>=d-c.road_lead and game.distance<d:
-			last_cross = d
-			build(1 if int(i/c.road_every)%2 else -1,d)
+		var entry = upcoming(0.)
+		if not entry.is_empty():
+			last_cross = entry.d
+			build(entry.side,entry.d,entry.turn)
 		elif game.distance>=next_at:
 			for j in range(-7,14):
 				if r.divided(r.kind(c,game.distance+j)):
@@ -115,12 +183,16 @@ func tick(dt):
 			return
 	for light in lights:
 		light.material_override = game.paint("495276" if game.stop_left>0 else "fff59e")
-	node.position = future(dt)
-	node.get_node("Cab").position.y = .581+.018*sin(node.position.z*4.)
+	progress = cursor()+dt*game.cfg.car_speed
+	node.position = route(progress)
+	for lamp in indicators:
+		lamp.visible = game.stop_left<=0 and absf(yaw_at(progress))>.01 and fposmod(progress,1.65)<.94
+	node.rotation.y = yaw_at(progress)
+	node.get_node("Cab").position.y = .581+.018*sin(progress*4.)
 	for wheel in wheels:
 		wheel.rotation.x += dt*game.cfg.car_speed/.307
 	roll()
-	if (side and side*node.position.x>game.side_edge()+1.55) or game.below_screen(node,game.art.CAR.z*.5,game.art.CAR.y):
+	if (side and not turning and side*node.position.x>game.side_edge()+1.55) or game.below_screen(node,game.art.CAR.z*.5,game.art.CAR.y):
 		game.movers.remove(node)
 		node.queue_free()
 		interrupt()

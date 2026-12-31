@@ -51,11 +51,7 @@ func impulse(c,mass,relative,normal):
 func hit(g,a,q,p,relative):
 	var f = g.fall
 	var c = g.cfg
-	var normal = p-q
-	if a.get("lateral",false):
-		normal.x -= clampf(normal.x,-a.half_length,a.half_length)
-	else:
-		normal.z -= clampf(normal.z,-a.half_length,a.half_length)
+	var normal = g.movers.contact_offset(a,q,p)
 	var kick = impulse(c,a.mass,relative,normal)
 	var strength = kick.length()
 	var feedback = clampf(strength/c.b_interrupt,.08,1.)
@@ -175,6 +171,11 @@ func advance(g,dt):
 		sample_index += 1
 		if g.dead:
 			return
+	# A hard stop should release control immediately. Glancing hits can
+	# continue along a rail, but never spend the remaining distance in place.
+	if not done and paused<dt and constrained(g,anchor,anchor+heading*spacing).is_equal_approx(anchor):
+		done = true
+		remaining = 0.
 	var next = constrained(g,anchor,anchor+heading*maxf(0.,d-(sample_index-1)*spacing))
 	if done and not next.is_equal_approx(anchor):
 		sample(g,next)

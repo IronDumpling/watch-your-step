@@ -45,7 +45,25 @@ func dog_route_start():
 	if dog_dir:
 		var d = next_dog+game.cfg.dog_ahead
 		return Vector3(-dog_dir*game.width_at(d)*.5,0,-d)
-	return Vector3(dog_x,0,-next_dog-6)
+	return on_route(Vector3(dog_x,0,-next_dog-6))
+
+# Choose the same branch before and after entry. A longitudinal path
+# interpolates its lateral position on solid ground, never over a gap.
+func on_route(p):
+	if dog_dir:
+		return p
+	p.x = dog_x
+	var c = game.cfg
+	var road = game.road
+	var d = -p.z
+	for offset in [0,-1,1,-2,2,-3,3]:
+		var row = floori(d+.5)+offset
+		if road.kind(c,row) in [road.FULL,road.JUNCTION]:
+			continue
+		var lane = road.project(c,Vector3(dog_x,0,-row),.38,dog_x)
+		p.x = lerpf(lane.x,dog_x,smoothstep(.9,3.,absf(d-row)))
+		break
+	return p
 
 func dog_paw(center,foot):
 	var offset = dog.basis*foot.stain.position
@@ -73,7 +91,7 @@ func dog_future(t):
 		p = dog_route_start()-dog_axis()*(left*game.cfg.speed+dog_extra*pow(left/DOG_ENTRY,2))
 		t = maxf(0,t-dog_entry)
 	p += dog_axis()*t*game.cfg.speed
-	return p if dog_dir or t==0 else game.road.project(game.cfg,p,.38,dog_x)
+	return on_route(p)
 
 func tick(dt):
 	if not dog and game.distance>=next_dog:
@@ -83,7 +101,7 @@ func tick(dt):
 		var start = dog_route_start()
 		var span = game.side_edge()-absf(start.x) if dog_dir else start.z-top.z+1.2
 		dog_extra = maxf(0,span-DOG_ENTRY*game.cfg.speed)
-		dog = game.group(game,start-dog_axis()*(DOG_ENTRY*game.cfg.speed+dog_extra))
+		dog = game.group(game,on_route(start-dog_axis()*(DOG_ENTRY*game.cfg.speed+dog_extra)))
 		dog.rotation.y = dog_dir*PI*.5
 		game.sound.cue("dog",clampf(dog.position.x/maxf(.5,game.road_limit(-start.z)),-1,1),dog)
 		dog_trail = game.width_at(-start.z)*.5+.86 if dog_dir else 1.4

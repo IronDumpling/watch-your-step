@@ -9,6 +9,7 @@ var arms = []
 var tips = []
 var barrier
 var stripe
+var second_stripe
 var speed = 0.0
 var span = 0.0
 var gap = 0.0
@@ -71,6 +72,8 @@ func build():
 		for j in 8:
 			block(barrier,(j-3.5)*.118,y,.06,.046,.19,.024,INK).rotation.z = -.32
 	stripe = block(vehicle,0,.034,0,1,.034,.065,"ff5028")
+	second_stripe = block(vehicle,0,.034,0,1,.034,.065,"ff5028")
+	second_stripe.hide()
 	for side in [-1,1]:
 		var arm = game.group(vehicle,Vector3.ZERO)
 		arms.append(arm)
@@ -114,10 +117,19 @@ func animate(dt):
 		extension = smoothstep(0,1,minf((phase-cfg.narrow_len)/leaving,(cfg.narrow_gap-phase)/approach))
 	if front<cfg.narrow_start-.5:
 		extension = smoothstep(0,maxf(.001,travel(cfg.fold_seconds)),cfg.narrow_start-.5-front)
-	var split = game.road.divided(game.road.kind(cfg,front))
+	var decks = game.road.spans(cfg,front)
+	var split = decks.size()>1
+	for distance in [front-phase,front-phase+cfg.narrow_gap]:
+		if distance>=cfg.narrow_start-.5 and game.road.divided(game.road.kind(cfg,distance+.1)):
+			if distance<=front and phase<=cfg.narrow_len+speed*cfg.fold_seconds or distance>front and distance-front<travel(cfg.fold_seconds):
+				extension = 1.
 	span = cfg.width if split else lerpf(narrow,cfg.width,extension)
 	barrier.scale = Vector3(span,lerpf(.035,1.0,1-smoothstep(.45,3.2,gap)),1)
-	stripe.scale.x = game.width_at(front)
+	second_stripe.visible = split
+	for j in decks.size():
+		var line = stripe if j==0 else second_stripe
+		line.scale.x = decks[j].y-decks[j].x
+		line.position.x = (decks[j].x+decks[j].y)*.5-vehicle.position.x
 	for i in 2:
 		var side = i*2-1
 		var length = span*.5-.63
@@ -130,6 +142,12 @@ func animate(dt):
 		var size = clampf((span-1.45)*.49,.36,1.04)
 		outer.position = Vector3(side*(span*.5-size*.48),0,size*.48)
 		outer.scale = Vector3(size,1,size)
+		if split:
+			var deck = decks[i]
+			var offset = minf(.45,(deck.y-deck.x)*.25)
+			brushes[i].position.x = (deck.x+deck.y)*.5-side*offset
+			outer.position.x = (deck.x+deck.y)*.5+side*offset
+			outer.scale = Vector3(offset*2.,1.,offset*2.)
 	for i in 4:
 		brushes[i].rotation.y += dt*(12 if i%2 else -12)
 		tires[i].rotation.x -= dt*speed/.295

@@ -144,12 +144,12 @@ func draw_sweeper():
 	for x in [50,72]:
 		draw_circle(Vector2(x,122),5,MINT)
 	words("暂停" if game.stop_left>0 else "%.1f 米"%car.gap,82,119,18,WHITE,86)
-	var half_road = game.width_at(car.front)*.5
-	var a = game.cam.unproject_position(Vector3(-half_road,.04,-car.front))
-	var b = game.cam.unproject_position(Vector3(half_road,.04,-car.front))
-	if a.y<606:
-		draw_line(a,b,Color("6b281ebb"),6,true)
-		draw_dashed_line(a,b,color,4,11,true,true)
+	for deck in game.road.spans(game.cfg,car.front):
+		var a = game.cam.unproject_position(Vector3(deck.x,.04,-car.front))
+		var b = game.cam.unproject_position(Vector3(deck.y,.04,-car.front))
+		if a.y<606:
+			draw_line(a,b,Color("6b281ebb"),6,true)
+			draw_dashed_line(a,b,color,4,11,true,true)
 
 func forecast_line(a,b,color):
 	var start = game.cam.unproject_position(a)
@@ -177,6 +177,7 @@ func forecast():
 			var half = Vector2(0,game.cfg.smear*.777*360/game.cam.size)
 			if mark[3]:
 				half = Vector2(half.y/.777,0)
+			half = Vector2(half.x,half.y/.777).rotated(-mark[4])*Vector2(1,.777)
 			draw_line(center-half,center+half,Color("ac52f690"),6)
 			continue
 		var r = 13 if mark[1] else 4
@@ -193,13 +194,24 @@ func forecast():
 		var lift = Vector3.UP*(.08 if not a.air else 0.0)
 		var p = a.node.position+lift
 		var tint = pink if a.air else MINT
-		for i in 3:
-			var q = game.movers.future(a,i+1)+lift
-			forecast_line(p,q,tint)
+		var samples = 12 if a.has("axis_at") else 3
+		for i in samples:
+			var q = game.movers.future(a,(i+1)*3./samples)+lift
+			if samples==3 or i%4==3:
+				forecast_line(p,q,tint)
+			else:
+				draw_dashed_line(game.cam.unproject_position(p),game.cam.unproject_position(q),tint,3,11)
 			p = q
 	var car = game.car
+	var entry = {} if car.node else car.upcoming(range_m)
 	if car.node:
-		notices.append(["汽车  横穿" if car.side else "汽车  迎面","短路中" if game.stop_left>0 else "行驶中",MINT])
+		notices.append(["汽车  转入" if car.turning else ("汽车  横穿" if car.side else "汽车  迎面"),"短路中" if game.stop_left>0 else "行驶中",MINT])
+	elif not entry.is_empty() and entry.d-game.cfg.road_lead<=maxf(d,car.next_at):
+		var incoming = "左侧" if entry.side>0 else "右侧"
+		notices.append(["汽车  "+incoming+("转入" if entry.turn else "横穿"),"%.1f 米"%maxf(0.,entry.d-game.cfg.road_lead-d),MINT])
+		forecast_line(Vector3(-entry.side*4,.1,-entry.d),Vector3(0 if entry.turn else entry.side*4,.1,-entry.d),MINT)
+		if entry.turn:
+			forecast_line(Vector3(0,.1,-entry.d),Vector3(0,.1,3-entry.d),MINT)
 	elif car.next_at-d<=range_m:
 		notices.append(["汽车  迎面","%.1f 米"%maxf(0,car.next_at-d),MINT])
 		forecast_line(Vector3(0,.1,-car.next_at-5),Vector3(0,.1,-car.next_at),MINT)
@@ -224,12 +236,12 @@ func forecast():
 		if not game.canine.dog:
 			forecast_line(route,Vector3(-route.x,0,route.z),cyan)
 	elif game.canine.dog or game.canine.next_dog-d<=range_m:
-		var p = game.canine.dog.position if game.canine.dog else Vector3(game.canine.dog_x,0,-game.canine.next_dog-6)
+		var p = game.canine.dog.position if game.canine.dog else game.canine.dog_route_start()
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
 		notices.append(["狗  "+where+"迎面","已出现" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
 		for i in range(0 if game.canine.dog else 6):
-			var a = game.keep_inside(p+Vector3.BACK*i)
-			var end_point = game.keep_inside(a+Vector3.BACK)
+			var a = game.canine.on_route(p+Vector3.BACK*i)
+			var end_point = game.canine.on_route(p+Vector3.BACK*(i+1))
 			if -a.z<d-.6:
 				break
 			forecast_line(a,end_point,cyan)
@@ -287,6 +299,9 @@ func draw_scan():
 			var vertical = patch.size.x>patch.size.y
 			var half = Vector2(radius.x,0) if vertical else Vector2(0,radius.y)
 			var along = Vector2(0,radius.y) if vertical else Vector2(radius.x,0)
+			if patch.has("angle"):
+				half = Vector2(half.x,half.y/.777).rotated(-patch.angle)*Vector2(1,.777)
+				along = Vector2(along.x,along.y/.777).rotated(-patch.angle)*Vector2(1,.777)
 			draw_line(center-half,center+half,Color("ff573e75"),along.length()*2)
 			for edge in [half,-half]:
 				draw_line(center+edge-along,center+edge+along,Color("ff592e"),3)

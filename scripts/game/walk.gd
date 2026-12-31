@@ -319,6 +319,8 @@ func grow():
 				part(row,Vector3(i*(width-span)*.5,.05,-.4),Vector3(span,.1,.2),"ff862f")
 			if zone==0:
 				continue
+			if road.kind(cfg,j-1)==road.JUNCTION or road.kind(cfg,j+1)==road.JUNCTION or road.kind(cfg,j+2)==road.JUNCTION:
+				continue
 			var scenery = group(row,Vector3.ZERO)
 			course.scenery(self,scenery,j,i,edge)
 			if scenery.get_child_count():
@@ -361,7 +363,9 @@ func predict_stance(fraction,seconds):
 	return [p,low]
 
 func pose(t):
-	body.position = keep_inside((feet[0].position+feet[1].position)*.5)
+	body.position = (feet[0].position+feet[1].position)*.5
+	if shoes.kind!=9 or (swing<0 and not recovery.active):
+		body.position = keep_inside(body.position)
 	body.position.y = foot_level()+torso_height(t,maxf(charge,0))+shoes.lift
 	var sway = .08+deg_to_rad(cfg.stilt_sway)*shoes.lift/cfg.stilt_lift
 	body.rotation.z = 0.0 if shoes.kind==9 else (sway if side else -sway)*sin(t*PI)

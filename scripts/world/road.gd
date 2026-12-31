@@ -104,7 +104,7 @@ static func crossing(c,d):
 
 static func lane(c,d):
 	# Ease longitudinal vehicles toward offset decks before the entrance.
-	for i in range(-3,4):
+	for i in [0,-1,1,-2,2,-3,3]:
 		var row = floori(d+.5)+i
 		if kind(c,row) in [LEFT,RIGHT]:
 			var s = spans(c,row)[0]

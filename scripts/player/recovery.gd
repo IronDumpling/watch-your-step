@@ -160,7 +160,7 @@ func advance(g,dt,slow_dt,world_dt):
 		if both or i==g.side:
 			var end = g.jump_foot(g.target,i) if both else g.target
 			var p = starts[i].lerp(end,smoothstep(0.,1.,t))
-			g.feet[i].position = g.keep_inside(p)+Vector3.UP*g.cfg.b_foot_up*sin(PI*t)
+			g.feet[i].position = (p if both else g.keep_inside(p))+Vector3.UP*g.cfg.b_foot_up*sin(PI*t)
 	g.pose(t)
 	mark(g)
 	g.resolve_movers(world_dt)

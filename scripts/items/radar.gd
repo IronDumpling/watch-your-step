@@ -18,9 +18,9 @@ func seconds(g,t):
 	# Simulation seconds to wall time, including clock expiry mid-flight.
 	return t+minf(g.slow_left,t/g.cfg.slow)*(1-g.cfg.slow)
 
-func sample(t,p,carrier=null):
+func sample(t,p,carrier=null,yaw=0.):
 	if t<=HORIZON:
-		contacts.append([t,Vector3(p.x,0,p.z),carrier])
+		contacts.append([t,Vector3(p.x,0,p.z),carrier,yaw])
 
 func crossing(g):
 	if g.car.node:
@@ -104,6 +104,6 @@ func update(g,delta):
 				continue
 		state[1]=-1
 		if state[0]>0:
-			marks.append([p,false,is_equal_approx(c.size.x,g.ground.WHEEL_STEP) or is_equal_approx(c.size.y,g.ground.WHEEL_STEP),c.size.y<c.size.x])
+			marks.append([p,false,is_equal_approx(c.size.x,g.ground.WHEEL_STEP) or is_equal_approx(c.size.y,g.ground.WHEEL_STEP),c.size.y<c.size.x,event[3]])
 			state[0]=maxi(0,state[0]-c.loss)
 	contacts.clear()

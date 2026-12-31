@@ -90,7 +90,8 @@ func begin(g):
 	length = 0.
 	landed = false
 	start = g.body.position
-	center = g.keep_inside(Vector3(start.x+direction*g.cfg.b_shift,0,-g.distance))
+	var landing = g.road.project(g.cfg,Vector3(start.x,0,-g.distance),.5,g.target.x if g.road.divided(g.road.kind(g.cfg,g.distance)) and absf(g.target.z+g.distance)<.01 else start.x)
+	center = g.road.project(g.cfg,landing+Vector3.RIGHT*direction*g.cfg.b_shift,.5,landing.x)
 	points = supports(g,center)
 	feet = [g.feet[0].position,g.feet[1].position]
 	g.record("fall",direction)

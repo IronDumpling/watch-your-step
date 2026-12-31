@@ -91,17 +91,19 @@ func begin_frame():
 
 # Upright volumes with rounded ends along the road. A landing uses the
 # sole point; body contacts include the player's horizontal radius.
+func contact_offset(a,q,p):
+	var axis = Vector3.RIGHT if a.get("lateral",false) else Vector3.BACK
+	if a.has("axis_at"):
+		axis = a.axis_at.call(q)
+	var offset = p-q
+	return offset-axis*clampf(offset.dot(axis),-a.half_length,a.half_length)
+
 func overlaps(a,q,p,low,high,radius):
 	if high<q.y+a.bottom or low>q.y+a.top:
 		return false
-	var x = absf(p.x-q.x)
-	var z = absf(p.z-q.z)
-	if a.get("lateral",false):
-		x = maxf(0,x-a.half_length)
-	else:
-		z = maxf(0,z-a.half_length)
+	var offset = contact_offset(a,q,p)
 	var r = a.radius+radius
-	return x*x+z*z<=r*r
+	return offset.x*offset.x+offset.z*offset.z<=r*r
 
 func body_overlap(a,q,p,low):
 	return overlaps(a,q,p,low,p.y+lerpf(game.crown_height,game.cfg.b_top,game.fall.weight),game.cfg.body_radius)

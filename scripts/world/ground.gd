@@ -82,6 +82,8 @@ func contains(patch,pos):
 	var d = pos-patch.node.global_position
 	if patch.round:
 		return d.x*d.x+d.z*d.z<=.25
+	if patch.has("angle"):
+		d = d.rotated(Vector3.UP,-patch.angle)
 	return absf(d.x)<=patch.size.x*.5 and absf(d.z)<=patch.size.y*.5
 
 func at(pos,event=0):
@@ -140,7 +142,8 @@ func support(p) -> Array:
 			var k = row.get_meta("deck")
 			if k==game.road.JUNCTION or game.road.contains(game.cfg,p):
 				return [row,0.]
-			if k==game.road.BRIDGE or game.road.divided(k) or game.course.environment(-row.position.z)==2:
+			var zone = game.course.environment(-row.position.z)
+			if k==game.road.BRIDGE or (game.road.divided(k) and (absf(p.x)<=game.cfg.width*.5 or zone in [2,3])):
 				return []
 			return [row,-.02] if absf(p.x)<12 else []
 		for span in row.get_meta("surfaces",[]):
@@ -179,7 +182,10 @@ func touch(c, pos,event=0):
 	node.rotation.y += c.yaw
 	node.scale.y = .35+.65*amount/float(c.loss)
 	var size = Vector2(c.size.y,c.size.x) if absf(sin(c.yaw))>.5 else c.size
-	register(node,amount,size,"踩到了沾粪的印迹",c.tint).event = event
+	var patch_mark = register(node,amount,size,"踩到了沾粪的印迹",c.tint)
+	patch_mark.event = event
+	if not is_zero_approx(sin(c.yaw*2.)):
+		patch_mark.angle = c.yaw-(PI*.5 if absf(sin(c.yaw))>.5 else 0.)
 	c.amount -= amount
 	refresh(c)
 	return ""

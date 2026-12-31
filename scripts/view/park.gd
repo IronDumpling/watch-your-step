@@ -130,6 +130,7 @@ func tile(row,d,side,width):
 	n.position = Vector3(side*span*.5,0 if path else -.02,0)
 	n.set_meta("terrain",true)
 	row.add_child(n)
+	return n
 
 func crossing(d):
 	for pair in [[game.cfg.crossing,game.cfg.cross_gap],[game.cfg.walker_start,game.cfg.walker_gap]]:
@@ -149,7 +150,7 @@ func verge(row,d,side,width,narrow):
 	var edge = width*.5
 	tile(row,d,side,width)
 	prop(row,"curb",1 if narrow else (2 if d%2 else 0),Vector3(side*(edge+.11),0,0))
-	if crossing(d):
+	if crossing(d) or game.road.kind(game.cfg,d-1)==game.road.JUNCTION or game.road.kind(game.cfg,d+1)==game.road.JUNCTION:
 		return
 	# Five-metre groves. Mirror a whole park at once so trees cannot clump at block seams.
 	var cycle = game.course.zone_length*game.course.NAMES.size()
