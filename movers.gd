@@ -62,13 +62,13 @@ func remove(node):
 			actors.erase(a)
 			return
 
-func advance_clock(delta,dt):
+func advance_clock(delta,dt,world=1.):
 	emp_at_start = game.stop_left
 	slow_at_start = game.slow_left
 	frame_seconds = delta
 	var frozen = minf(delta,game.stop_left)
 	game.stop_left -= frozen
-	electric_dt = delta-frozen-maxf(0,minf(delta,game.slow_left)-frozen)*(1-game.cfg.slow)
+	electric_dt = (delta-frozen-maxf(0,minf(delta,game.slow_left)-frozen)*(1-game.cfg.slow))*world
 	for a in actors:
 		if a.automatic:
 			a.node.position = a.path.call(electric_dt if a.electric else dt)
@@ -107,6 +107,8 @@ func sole_overlap(a,q,p):
 func on_landing_path(a):
 	if game.fall.active():
 		return false
+	if game.recovery.active:
+		return sole_overlap(a,future(a,maxf(0.,game.recovery.duration-game.recovery.age)*game.recovery.world),game.target)
 	var duration = game.stride_duration()
 	var remaining = duration*(1.0-maxf(0,game.swing))
 	var time = remaining-minf(remaining,game.slow_left)*(1-game.cfg.slow)
@@ -167,7 +169,7 @@ func collide():
 				# Removing a moving platform early must not expose a planned
 				# landing to the deposit underneath it.
 				var contact_point = q
-				if game.swing>=0 and on_landing_path(a):
+				if (game.swing>=0 or game.recovery.active) and on_landing_path(a):
 					raised_this_step = true
 					contact_point = game.target
 				resolve_contact(a,contact_point,t,p)
@@ -197,6 +199,8 @@ func resolve_contact(a,point,phase=-1.,player=null):
 	else:
 		game.impact.contact(game,a,factor)
 	if not game.fall.active():
+		game.recovery.impact(game,a)
+	if not game.fall.active() and not game.recovery.active:
 		game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
 		game.balance.contact(game,a,factor)
 	collect(a,game.cam.unproject_position(point))

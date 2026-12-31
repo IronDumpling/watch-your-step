@@ -554,6 +554,9 @@ func status():
 	var balancing = game.cfg.b_mode==2 and game.balance.unstable
 	if balancing and not game.recoil.active:
 		label = "补救 · "+("双脚" if shoe.kind==9 else ("右脚" if game.side else "左脚"))
+	if game.recovery.active:
+		label = "回稳 · 第 %d 步"%game.recovery.number
+		stride = game.recovery.step_size
 	if game.fall.active():
 		label = game.fall.label()
 		stride = game.fall.length
@@ -587,8 +590,11 @@ func _draw():
 		box(x,41,6,20,WHITE,3)
 	status()
 	equipment()
+	draw_recovery()
 	var msg = game.feedback if game.feedback_time>0 else ""
 	draw_wallet()
+	if game.recovery.active:
+		msg = "鼠标修正方向，双环重合时按空格 · 每步一次"
 	if msg=="" and game.fall.waiting():
 		msg = "鼠标选方向，按住空格蓄力，松开爬一步起身"
 	if msg=="" and game.cfg.b_mode==2 and game.balance.notice_left>0:
@@ -606,3 +612,46 @@ func _draw():
 			words(game.journal.recent[i],34,429+i*24,14,WHITE)
 	draw_outgoing()
 	draw_pickups()
+
+func draw_recovery():
+	var r = game.recovery
+	if r.active:
+		var p = game.cam.unproject_position(game.target)
+		var radius = r.radius(game)*720./game.cam.size
+		var tint = (MINT if r.exact(game) else WHITE) if r.cued else GOLD
+		var label = "准备" if not r.cued else "SPACE"
+		var thickness = game.cfg.b_line
+		if r.grade!="":
+			label = {"early":"太早了","good":"接住了","perfect":"完美！"}[r.grade]
+			tint = Color("ff6a4e") if r.grade=="early" else MINT
+		draw_set_transform(p,0.,Vector2(1.,.777))
+		draw_arc(Vector2.ZERO,radius,0,TAU,72,Color("34270eb8"),thickness+3,true)
+		draw_arc(Vector2.ZERO,radius,0,TAU,72,tint,thickness,true)
+		if r.cued and r.exact(game) and r.grade=="":
+			for i in 4:
+				var ray = Vector2.RIGHT.rotated(i*PI*.5)
+				draw_line(ray*(radius+9),ray*(radius+20),MINT,4,true)
+		draw_set_transform(Vector2.ZERO)
+		var x = clampf(p.x-47,8,1178)
+		var y = maxf(88,p.y-game.cfg.b_ring*560/game.cam.size-43)
+		var head = game.cam.unproject_position(game.hero.neck.global_position)
+		if absf(head.x-p.x)<91 and absf(head.y-y)<82:
+			x += 106 if p.x>=head.x else -106
+			y += 28
+		var ready = r.cued and r.grade==""
+		box(x,y,94,34,tint if ready else INK,9)
+		words(label,x,y+23,18,INK if ready else tint,94)
+		if ready:
+			draw_polyline(PackedVector2Array([Vector2(x+28,y+25),Vector2(x+28,y+28),Vector2(x+66,y+28),Vector2(x+66,y+25)]),INK,1.5)
+	if r.burst>0. and game.cfg.b_flash>0.:
+		var p = game.cam.unproject_position(r.burst_at)
+		var t = 1.-r.burst/.29
+		var n = 10 if r.perfect else 6
+		for i in n:
+			var ray = Vector2.RIGHT.rotated(TAU*i/n+.24)
+			var a = p+ray*(30.+t*56.)
+			var size = (12. if r.perfect else 8.)*(1.-t)*game.cfg.b_flash
+			var color = GOLD if r.perfect else MINT
+			draw_line(a-ray*size,a+ray*size,color,3,true)
+			if r.perfect:
+				draw_line(a-ray.orthogonal()*size*.55,a+ray.orthogonal()*size*.55,WHITE,2,true)

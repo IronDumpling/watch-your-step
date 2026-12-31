@@ -5,6 +5,36 @@ const SPEC = {
 	"b_enter":["进入失衡阈值",.70,.1,1,.01],
 	"b_safe":["回稳需低于",.55,.01,1,.01],
 	"b_warn":["落点预警阈值",.55,.01,1,.01],
+	"b_chain":["连续回稳 · 开关",1,0,1,1],
+	"b_momentum":["每米/秒步速惯性",.044,0,.2,.002],
+	"b_memory":["保留上一步惯性",.20,0,.9,.05],
+	"b_decay":["惯性半衰期 · 秒",.45,.05,2,.05],
+	"b_follow":["落地后方向修正权重",.25,0,1,.05],
+	"b_force":["每米/秒撞击失衡",.22,0,1,.01],
+	"b_load":["失衡累积上限",1.8,1,4,.05],
+	"b_finish":["站稳剩余值上限",.22,0,.6,.01],
+	"b_good":["普通回稳消减",.44,.1,1.5,.01],
+	"b_perfect":["完美回稳消减",.94,.1,2,.01],
+	"b_support":["站姿风险惩罚",.28,0,.75,.01],
+	"b_penalty":["落点偏差惩罚",.38,0,.8,.01],
+	"b_steer":["鼠标修正 ± 度",47,0,85,1],
+	"b_short":["回稳最短步 · 米",.22,.08,.6,.01],
+	"b_far":["回稳最长步 · 米",.83,.3,1.4,.01],
+	"b_foot_up":["回稳抬脚 · 米",.32,.08,.65,.01],
+	"b_beat":["回稳每步 · 秒",.52,.32,1.2,.01],
+	"b_hectic":["重度失衡加快 · 秒",.09,0,.2,.01],
+	"b_window":["首步判定窗口 · 秒",.25,.08,.45,.01],
+	"b_ease":["每步放宽 · 秒",.06,0,.2,.01],
+	"b_widest":["最宽判定窗口 · 秒",.30,.1,.65,.01],
+	"b_exact":["完美窗口 · 秒",.10,.02,.2,.005],
+	"b_slow":["回稳世界初始倍率",.40,.1,1,.05],
+	"b_faster":["每步恢复世界倍率",.15,0,.5,.05],
+	"b_clock":["闹钟反应时间倍率",1.5,1,3,.1],
+	"b_late":["重合后容错 · 秒",.05,0,.15,.005],
+	"b_band":["判定环内偏移 · 米",.022,0,.05,.001],
+	"b_line":["外环线宽 · 像素",4,2,9,.5],
+	"b_ring":["提示环起始半径 · 米",.89,.55,1.4,.01],
+	"b_flash":["回稳反馈强度",1,0,1.5,.05],
 	"b_slide":["30C 倒地滑行 · 开关",1,0,1,1],
 	"b_mass":["滑行 · 质量影响",1,0,2,.05],
 	"b_velocity":["滑行 · 相对速度倍率",1,0,2,.05],
@@ -44,7 +74,7 @@ const SPEC = {
 	"b_lift":["爬行手脚抬高 · 米",.16,.04,.25,.01],
 	"b_crawl":["短爬 · 秒",.24,.1,1,.01],
 	"b_stand":["起身 · 秒",.48,.1,1,.01],
-	"b_tries":["补救步数",1,1,5,1],
+	"b_tries":["旧版手动补救步数",1,1,5,1],
 	"b_wide":["横跨起算 · 米",.65,0,2,.01],
 	"b_wide_end":["横跨满值 · 米",1.15,.01,3,.01],
 	"b_cross":["交叉起算 · 米",.08,0,1,.01],
@@ -268,6 +298,10 @@ func setup(font):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	if not cfg.has_section_key("game","space_version"):
+		for key in ["b_exact","b_window"]:
+			if is_equal_approx(cfg.get_value("game",key,-1.),.075 if key=="b_exact" else .18):
+				cfg.erase_section_key("game",key)
 	if not cfg.has_section_key("game","rise_version") and is_equal_approx(cfg.get_value("game","b_stand",-1.),.32):
 		cfg.erase_section_key("game","b_stand")
 	if not cfg.has_section_key("game","hit_pause"):
@@ -323,7 +357,7 @@ func setup(font):
 	graph.default_color = Color("16e8bd")
 	right.add_child(note)
 	filter_box = CheckBox.new()
-	filter_box.text = "只看失衡、摔倒与滑行"
+	filter_box.text = "只看失衡、回稳与摔倒"
 	filter_box.toggled.connect(filter_balance)
 	right.add_child(filter_box)
 	balance_stats = Label.new()
@@ -353,6 +387,8 @@ func refresh_stats():
 		balance_stats.text += "\n横跨 %.2f  交叉 %.2f  急转 %.2f  冲击 %.2f"%[s.wide,s.cross,s.turn,s.force]
 
 	var hit = get_parent().fall.slide.last_hit
+	if get_parent().recovery.active:
+		hit = get_parent().recovery.stats()
 	if hit!="":
 		balance_stats.text += "\n"+hit
 
@@ -380,7 +416,10 @@ func cancel():
 	hide()
 
 func save():
-	for pair in [["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
+	if inputs.b_exact.value>inputs.b_window.value or inputs.b_window.value>inputs.b_widest.value or inputs.b_good.value>inputs.b_perfect.value:
+		note.text = "请检查回稳窗口和普通、完美消减的大小顺序"
+		return
+	for pair in [["b_short","b_far"],["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
 		if inputs[pair[0]].value>=inputs[pair[1]].value:
 			note.text = SPEC[pair[0]][0]+" 必须小于满值"
 			return
@@ -389,6 +428,7 @@ func save():
 		return
 	var cfg = ConfigFile.new()
 	cfg.set_value("game","speed_curve_version",1)
+	cfg.set_value("game","space_version",1)
 	cfg.set_value("game","rise_version",1)
 	cfg.set_value("game","sweeper_on",enabled.button_pressed)
 	cfg.set_value("game","push_on",push_enabled.button_pressed)

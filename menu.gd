@@ -223,10 +223,12 @@ func guide():
 func reference():
 	word("随身图鉴",38,22,362,58,34)
 	word("鼠标瞄准，按住空格蓄力，松开迈步。",38,85,374,28,18)
-	word("满蓄会自动出脚。左键使用主动道具。",38,114,374,28,18)
+	word("满蓄自动迈步，左键使用道具。",38,114,374,28,18)
+	if game.cfg.b_chain and game.cfg.b_mode==2:
+		word("失衡时用鼠标修正，双环重合按空格。",38,141,374,27,17)
 	var lines = [[11,"红心回血，金色容器只增加上限"],[8,"雨靴防污，步数耗尽后脱鞋"],[4,"高跷鞋增高、加大步幅，能顶到低飞的鸟"],[9,"弹簧鞋双脚跳跃，每跳消耗一次耐久"],[5,"闹钟减慢时间，满蓄后可等待"],[6,"吸尘器逐渐吸净污物，吸完再踩"],[13,"探测器显示污迹并预测移动路线"],[12,"EMP 让汽车和扫地车短路"]]
 	for i in lines.size():
-		var y = 152+i*41
+		var y = 172+i*39
 		var icon = TextureRect.new()
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.position = Vector2(38,y)

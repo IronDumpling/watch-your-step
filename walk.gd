@@ -21,6 +21,7 @@ var dog_pair = 0
 var legs = []
 var side = 0
 var fall = preload("res://fall.gd").new()
+var recovery = preload("res://recovery.gd").new()
 var balance = preload("res://balance.gd").new()
 var aim = Node3D.new()
 var ring
@@ -688,6 +689,7 @@ func land():
 	if not dirty and not raised:
 		sound.play("clack" if shoes.kind==4 else ("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step")))
 	var base = feet[1-side].position if shoes.kind!=9 else (jump_starts[0]+jump_starts[1])*.5
+	recovery.remember(self,base)
 	var traveled = target.distance_to(base)
 	journal.total_stride += traveled
 	distance = -target.z
@@ -977,7 +979,8 @@ func resolve_movers(dt):
 	aerial(dt)
 	if not dead:
 		movers.collide()
-		movers.payout()
+		if not recovery.active:
+			movers.payout()
 
 func advance(delta):
 	hero.tick(delta)
@@ -985,12 +988,15 @@ func advance(delta):
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
-	var dt = delta-slow_dt*(1.0-cfg.slow)
+	recovery.burst = maxf(0.,recovery.burst-delta)
+	if swing<0 and not recovery.active:
+		recovery.stride_velocity *= pow(.5,delta/cfg.b_decay)
+	var dt = (delta-slow_dt*(1.0-cfg.slow))*recovery.world
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
 	stride.advance(charge_dt)
 	movers.begin_frame()
 	shoes.advance(delta)
-	movers.advance_clock(delta,dt)
+	movers.advance_clock(delta,dt,recovery.world)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep(minf(delta,vacuum_left))
@@ -1000,7 +1006,9 @@ func advance(delta):
 	recoil.settle(self,delta)
 	if recoil.active and (recoil.hold>0 or recoil.duration<=0):
 		hero.animate(0)
-	if fall.active():
+	if recovery.active:
+		recovery.advance(self,delta,slow_dt,dt)
+	elif fall.active():
 		fall.advance(self,delta,charge_dt)
 		if not dead:
 			resolve_movers(dt)
@@ -1009,7 +1017,7 @@ func advance(delta):
 		if dead:
 			return
 		resolve_movers(dt)
-		if not recoil.active and not fall.begin(self) and not recoil.begin(self):
+		if not recoil.active and not fall.begin(self) and not recoil.begin(self) and not recovery.begin(self):
 			stride.landed(self)
 	elif swing>=0:
 		var jump = shoes.kind==9
@@ -1031,7 +1039,7 @@ func advance(delta):
 			if not jump:
 				feet[side].position = target
 			land()
-			if not dead and not fall.begin(self) and not recoil.begin(self):
+			if not dead and not fall.begin(self) and not recoil.begin(self) and not recovery.begin(self):
 				stride.landed(self)
 	else:
 		if gathering>0:
@@ -1043,7 +1051,7 @@ func advance(delta):
 		resolve_movers(dt)
 		if dead:
 			return
-		if not recoil.begin(self):
+		if not recoil.begin(self) and not recovery.begin(self):
 			preview()
 			if force_step:
 				step()

@@ -165,13 +165,13 @@ func face(look,shock,disgust):
 
 func animate(t,title=false):
 	var home = title or (g.menu.visible and g.menu.moving)
-	var airborne = g.swing>=0 and not home
+	var airborne = (g.swing>=0 or g.recovery.active) and not home
 	var bounce = g.shoes.kind==9
 	var wave = sin(PI*t) if airborne else 0.
 	if home:
 		launching = false
 	var windup = 0. if home else maxf(g.charge,0)
-	if airborne:
+	if airborne and not g.recovery.active:
 		windup = g.last_charge*(1.-smoothstep(0,.52,t))
 	var full = smoothstep(.92,1.,windup)*sin(time*52.)
 	var hit = impulse*pow(impact_left/.34,1.6) if not home else 0.
@@ -187,6 +187,8 @@ func animate(t,title=false):
 	pelvis.position = Vector3(shift,.011*sin(time*3.)-.059*spring+.006*full-lower,.05*windup)
 	chest.rotation = Vector3(-.35*windup+.14*wave+.36*hit+.13*dirty-.093*spring,.14*side*wave,-shift*.75-lean*hit*.29)
 	chest.rotation.z -= tilt
+	if g.recovery.active:
+		chest.rotation.x += g.recovery.axis.z*deg_to_rad(g.cfg.b_lean)*unsteady
 	pack.rotation.z = .16*tilt+.059*wobble
 	pack.rotation.x = -.04-.14*spring-.1*wave+.03*sin(time*3.)
 	var glance = smoothstep(.57,1.,sin(time*1.48))

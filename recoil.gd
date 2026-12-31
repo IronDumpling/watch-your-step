@@ -81,6 +81,7 @@ func advance(g,dt):
 	g.jump_center = destination
 	g.target = destination
 	g.record("knock_land",g.distance)
+	g.recovery.stride_velocity = Vector3.ZERO
 	g.balance.after_push(g)
 	# Both feet must transfer contamination. A previous elevated hit must
 	# never mask this separate ground contact.

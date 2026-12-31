@@ -10,6 +10,7 @@ func fixture():
 	root.add_child(g)
 	g.set_process(false)
 	g.cfg.b_fall = 0
+	g.cfg.b_chain = 0
 	g.journal.close_run(g,"fixture")
 	g.journal.replay = true
 	g.sound.muted = true

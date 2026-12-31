@@ -155,6 +155,8 @@ func run():
 	print("PASS car impact normal, clock, EMP and EMP precedence")
 	for both in [false,true]:
 		g = fixture()
+		# Isolate the airborne sweeper barrier from the automatic recovery beat.
+		g.cfg.b_chain = 0
 		g.car.next_at = 0
 		g.car.tick(0)
 		var a = g.movers.actors[0]

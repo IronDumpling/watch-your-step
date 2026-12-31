@@ -97,7 +97,7 @@ func settle(g,s,active):
 			direction = s.dir
 			tries = int(c.b_tries)
 			result = "lean"
-			if not taught:
+			if not taught and not g.recovery.enabled(g):
 				message(g,"下一步，分开双脚" if s.w<0 else "下一步，双脚收近一点")
 				taught = true
 	elif s.risk<safe and (active or s.jump):
