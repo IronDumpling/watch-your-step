@@ -24,6 +24,8 @@ func build(direction=0,d=0,bend=false):
 	junction_d = d
 	var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))
 	node = game.group(game,Vector3(0,0,top.z-game.art.CAR.z*.5-.1))
+	if game.encounter and not side:
+		node.position.z = minf(node.position.z,-game.encounter.center-2.)
 	if side:
 		node.position = Vector3(-side*(game.side_edge()+1.55),0,-d)
 		node.rotation.y = side*PI*.5
@@ -193,6 +195,8 @@ func upcoming(ahead):
 
 func tick(dt):
 	if not node:
+		if game.encounter:
+			return
 		var c = game.cfg
 		var r = game.road
 		var entry = upcoming(0.)

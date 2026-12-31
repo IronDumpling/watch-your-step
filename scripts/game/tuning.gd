@@ -274,7 +274,72 @@ func button(parent,title,callback):
 	b.pressed.connect(callback)
 	parent.add_child(b)
 
-func setup(font):
+const PRACTICE = preload("res://scripts/world/encounter.gd").OPTIONS
+var practice = {"id":-1}
+var controls = {}
+var exercise_list
+
+func practice_fields(list,saved):
+	exercise_list = VBoxContainer.new()
+	list.add_child(exercise_list)
+	for key in PRACTICE:
+		var spec = PRACTICE[key]
+		var row = HBoxContainer.new()
+		exercise_list.add_child(row)
+		var label = Label.new()
+		label.custom_minimum_size.x = 231
+		label.text = spec[0]
+		row.add_child(label)
+		var field
+		if spec.size()==2:
+			field = OptionButton.new()
+			for code in spec[1]:
+				field.add_item(spec[1][code])
+			practice[key] = saved.get(key,spec[1].keys()[0])
+		else:
+			field = SpinBox.new()
+			field.min_value = spec[2]
+			field.max_value = spec[3]
+			field.step = spec[4]
+			practice[key] = saved.get(key,spec[1])
+		field.custom_minimum_size = Vector2(181,39)
+		row.add_child(field)
+		controls[key] = field
+	controls.id.item_selected.connect(show_fields)
+	reset_fields(false)
+
+func show_fields(index):
+	var code = PRACTICE.id[1].keys()[index]
+	var relevant = preload("res://scripts/world/encounter.gd").RELEVANT
+	for key in controls:
+		var matches = not relevant.has(key) or code in relevant[key]
+		controls[key].get_parent().visible = key=="id" or (index>0 and matches)
+	scroll.scroll_vertical = 0
+
+func reset_fields(standard):
+	for key in controls:
+		var spec = PRACTICE[key]
+		if spec.size()==2:
+			controls[key].select(0 if standard else spec[1].keys().find(practice[key]))
+		else:
+			controls[key].value = spec[1] if standard else practice[key]
+	show_fields(controls.id.selected)
+
+func apply_fields():
+	var next = {}
+	for key in controls:
+		var field = controls[key]
+		if field is OptionButton:
+			next[key] = PRACTICE[key][1].keys()[field.selected]
+		else:
+			field.apply()
+			next[key] = field.value
+	if next.id<0:
+		get_tree().remove_meta("practice")
+	else:
+		get_tree().set_meta("practice",next)
+
+func setup(font,saved={}):
 	hide()
 	if not developer_build():
 		# Never load the editor's local overrides into a distributed game.
@@ -327,6 +392,7 @@ func setup(font):
 	enabled.custom_minimum_size.y = 43
 	enabled.button_pressed = cfg.get_value("game","sweeper_on",true)
 	values.sweeper_on = enabled.button_pressed
+	practice_fields(list,saved)
 	list.add_child(enabled)
 	push_enabled.text = "开启重物碰撞击退"
 	push_enabled.button_pressed = cfg.get_value("game","push_on",true)
@@ -379,6 +445,7 @@ func setup(font):
 	hide()
 
 func filter_balance(on):
+	exercise_list.visible = not on
 	for key in inputs:
 		inputs[key].get_parent().visible = not on or key.begins_with("b_")
 	enabled.visible = not on
@@ -410,12 +477,14 @@ func redraw(_v):
 	note.text = "满蓄后 %.2f 秒自动迈步\n普通步幅 %.2f – %.2f 米\n\n左栏滚动查看更多参数\n1 格 = 1 米，方向倍率 1 为原角度" % [v.delay,v.min_step,v.max_step]
 
 func defaults():
+	reset_fields(true)
 	enabled.button_pressed = true
 	push_enabled.button_pressed = true
 	for key in inputs:
 		inputs[key].value = SPEC[key][1]
 
 func cancel():
+	reset_fields(false)
 	get_parent().reconcile_input()
 	enabled.button_pressed = values.sweeper_on
 	push_enabled.button_pressed = values.push_on
@@ -443,6 +512,7 @@ func save():
 	for key in inputs:
 		cfg.set_value("game",key,inputs[key].value)
 	if cfg.save(PATH)==OK:
+		apply_fields()
 		get_parent().journal.close_run(get_parent(),"settings")
 		get_tree().set_meta("play_now",true)
 		get_tree().reload_current_scene()

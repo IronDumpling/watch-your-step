@@ -371,5 +371,7 @@ func restart():
 
 func home():
 	if not moving:
+		if game.encounter:
+			get_tree().remove_meta("practice")
 		game.journal.close_run(game,"home")
 		stage.leave(false)

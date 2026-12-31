@@ -43,6 +43,7 @@ var distance = 0.0:
 		furthest = maxf(furthest,value)
 var panel = preload("res://scripts/game/tuning.gd").new()
 var cfg
+var encounter
 var sweeper = preload("res://scripts/actors/sweeper.gd").new()
 var movers = preload("res://scripts/actors/movers.gd").new()
 var car = preload("res://scripts/actors/car.gd").new()
@@ -210,9 +211,16 @@ func _ready():
 	add_child(sound)
 	font.font_names = ["Microsoft YaHei","Noto Sans CJK SC"]
 	font.font_weight = 700
-	panel.setup(font)
+	if panel.developer_build() and not replay_source and "--encounters" in OS.get_cmdline_user_args() and not get_tree().has_meta("practice_boot"):
+		get_tree().set_meta("practice_boot",true)
+		get_tree().set_meta("practice",{"id":13})
+		get_tree().set_meta("play_now",true)
+	panel.setup(font,get_tree().get_meta("practice",{}))
 	journal.setup(panel.values,replay_source)
 	cfg = journal.cfg
+	if panel.developer_build() and not journal.replay and panel.practice.id>=0:
+		encounter = preload("res://scripts/world/encounter.gd").new()
+		encounter.configure(self,panel.practice)
 	course.zone_length = int(cfg.zone_length)
 	course.rng.seed = journal.run_seed
 	course.decoration.seed = journal.run_seed+1
@@ -265,6 +273,8 @@ func _ready():
 	hud.setup(self)
 	grow()
 	add_child(panel)
+	if encounter:
+		encounter.start(self)
 	if FileAccess.file_exists("user://balance-scores.dat"):
 		scores = FileAccess.open("user://balance-scores.dat",FileAccess.READ).get_var()
 	pose(0)
@@ -489,6 +499,20 @@ func update_overlap():
 		mesh.surface_end()
 
 func _input(e):
+	if encounter and menu.screen=="over" and not menu.moving and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F1:
+		move_child(panel,-1)
+		panel.visible = not panel.visible
+		if not panel.visible:
+			panel.cancel()
+		get_viewport().set_input_as_handled()
+		return
+	if encounter and not panel.visible and not menu.moving and not menu.visible and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_R:
+		get_viewport().set_input_as_handled()
+		get_tree().set_meta("play_now",true)
+		get_tree().call_deferred("reload_current_scene")
+		return
+	if encounter and panel.visible and menu.visible and not (e is InputEventKey and e.keycode==KEY_ESCAPE):
+		return
 	if journal.replay or menu.moving or (dead and not menu.visible):
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
@@ -531,6 +555,8 @@ func _input(e):
 		if e.keycode==KEY_F2 and e.pressed and panel.developer_build():
 			show_input = not show_input
 			get_viewport().set_input_as_handled()
+			return
+		if encounter and encounter.complete:
 			return
 		if not dead and (e.keycode==KEY_SPACE or e.physical_keycode==KEY_SPACE):
 			stride_input(e.pressed)
@@ -660,6 +686,13 @@ func finish(reason,chased=false):
 		return
 	aim.hide()
 	hud.queue_redraw()
+	if encounter:
+		hud.hide()
+		if chased:
+			movers.fx.launch_player()
+		else:
+			show_results()
+		return
 	scores.append(snappedf(furthest,.01))
 	scores.sort()
 	scores.reverse()
@@ -721,7 +754,7 @@ func flap(node,phase):
 	art.flap(node,phase)
 
 func _process(delta):
-	if menu.visible or panel.visible:
+	if menu.visible or panel.visible or (encounter and encounter.complete and not dead):
 		return
 	impact.tick(delta)
 	movers.fx.fly(delta)
@@ -755,6 +788,8 @@ func advance(delta):
 	var dt = (delta-slow_dt*(1.0-cfg.slow))*recovery.world
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
 	stride.advance(charge_dt)
+	if encounter:
+		encounter.tick(self,dt)
 	movers.begin_frame()
 	shoes.advance(delta)
 	movers.advance_clock(delta,dt,recovery.world)

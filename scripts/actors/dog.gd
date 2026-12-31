@@ -34,7 +34,7 @@ func plan_dog():
 
 func interrupt_dog():
 	dog = null
-	next_dog = game.distance+game.cfg.repeat
+	next_dog = 100000 if game.encounter else game.distance+game.cfg.repeat
 	plan_dog()
 
 # Contact spacing and deposits use distance along the same path in either direction.
@@ -93,8 +93,8 @@ func dog_future(t):
 	p += dog_axis()*t*game.cfg.speed
 	return on_route(p)
 
-func tick(dt):
-	if not dog and game.distance>=next_dog:
+func tick(dt,launch=false):
+	if not dog and (launch or (not game.encounter and game.distance>=next_dog)):
 		dog_entry = DOG_ENTRY
 		dog_called = false
 		var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))

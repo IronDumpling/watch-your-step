@@ -30,7 +30,11 @@ func tier(d):
 func chapter(d):
 	return maxi(0,floori(float(d)/zone_length))
 
+var fixed_zone = -1
+
 func environment(d):
+	if fixed_zone>=0:
+		return fixed_zone
 	return chapter(d)%NAMES.size()
 
 func random_start(cfg):
@@ -196,6 +200,9 @@ func placement_x(cfg,d,seed_id,offset):
 	return clampf(offset+(s.x+s.y)*.5,s.x+.5,s.y-.5)
 
 func populate(game,row,d):
+	if fixed_zone>=0:
+		game.encounter.populate(game,row,d)
+		return
 	if d<0:
 		return
 	if d%BLOCK==0:

@@ -11,6 +11,8 @@ static func junction(c,index):
 	return int(c.narrow_start+index*c.narrow_gap+floorf((c.narrow_gap+c.narrow_len)*.5))
 
 static func kind(c,d):
+	if c.has("practice_tiles"):
+		return c.practice_tiles.get(floori(d+.5),FULL)
 	var j = floori(d+.5)
 	if j<c.narrow_start:
 		return FULL

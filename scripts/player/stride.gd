@@ -6,6 +6,8 @@ var queue = []
 
 # Peak distance only changes at a landing, never in mid-swing.
 func pace(g):
+	if g.cfg.has("practice_pace"):
+		return g.cfg.practice_pace
 	var ratio = clampf((g.furthest-g.cfg.pace_start)/g.cfg.pace_span,0.,1.)
 	return lerpf(1.,g.cfg.pace_max,ratio)
 

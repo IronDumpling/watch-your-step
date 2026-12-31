@@ -167,6 +167,8 @@ func touch(c, pos,event=0):
 			var room = maxi(0,int(game.cfg.carry_mass)-c.amount)
 			var take = mini(room,ceili(patch.amount*game.cfg.pick_fraction))
 			if take>0:
+				if game.encounter:
+					game.encounter.pickup(c,patch,p)
 				c.tint = c.tint.lerp(patch.tint,float(take)/(c.amount+take))
 			c.amount += take
 			reduce(patch,take)
@@ -184,6 +186,8 @@ func touch(c, pos,event=0):
 	var size = Vector2(c.size.y,c.size.x) if absf(sin(c.yaw))>.5 else c.size
 	var patch_mark = register(node,amount,size,"踩到了沾粪的印迹",c.tint)
 	patch_mark.event = event
+	if game.encounter:
+		game.encounter.deposit(c,patch_mark,p)
 	if not is_zero_approx(sin(c.yaw*2.)):
 		patch_mark.angle = c.yaw-(PI*.5 if absf(sin(c.yaw))>.5 else 0.)
 	c.amount -= amount

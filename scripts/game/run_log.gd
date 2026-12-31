@@ -42,7 +42,7 @@ func begin():
 	if started:
 		return
 	started = true
-	if replay:
+	if replay or mode=="practice":
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT))
 	events = FileAccess.open(ROOT+id+".csv",FileAccess.WRITE)
@@ -100,7 +100,7 @@ func close_run(g,reason):
 		return
 	event(g,"end",reason)
 	done = true
-	if replay:
+	if replay or mode=="practice":
 		return
 	if events:
 		events.close()
