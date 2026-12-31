@@ -29,6 +29,9 @@ func build(direction=0,d=0,bend=false):
 		node.rotation.y = side*PI*.5
 	next_z = side*node.position.x if side else node.position.z
 	progress = next_z
+	var entry = frame_at(progress)
+	node.position = entry.origin
+	node.rotation.y = entry.basis.get_euler().y
 	wheels.clear()
 	tires.clear()
 	lights.clear()
@@ -65,7 +68,7 @@ func build(direction=0,d=0,bend=false):
 			wheels.append(wheel)
 			tires.append(game.ground.moving_carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),rubber,Vector3(-.28,0,0),Vector3(.081,.271,.181)))
 	var actor = game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"lateral":side!=0,"impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
-	if turning:
+	if turning or not side:
 		actor.axis_at = axis_at
 
 func stamp(n,tint):
@@ -88,22 +91,45 @@ func route(u):
 	var z = -junction_d+RADIUS*(1.-cos(angle))+exit_length
 	return Vector3(side*RADIUS*(sin(angle)-1.)+game.road.lane(game.cfg,-z)*smoothstep(0.,2.,exit_length),0,z)
 
-func yaw_at(u):
+# The centre of each axle follows the guide. Fit the fixed-length wheelbase
+# to its chord instead of sliding an unrotated car sideways across the road.
+func frame_at(u):
+	var half = AXLE
+	var front = route(u+half)
+	var rear = route(u-half)
+	for i in 3:
+		var length = front.distance_to(rear)
+		if absf(length-2.*AXLE)<.0001:
+			break
+		half *= 2.*AXLE/length
+		front = route(u+half)
+		rear = route(u-half)
+	var axis = front-rear
+	var center = (front+rear)*.5
 	if not side:
-		return 0.
-	return side*(PI*.5-clampf((u+RADIUS)/RADIUS,0.,PI*.5) if turning else PI*.5)
+		center.z = u
+	return Transform3D(Basis(Vector3.UP,atan2(axis.x,axis.z)),center)
 
 func axis_at(p):
-	var center = Vector3(-side*RADIUS,0,-junction_d+RADIUS)
-	var radial = p-center
+	if node and p.is_equal_approx(node.position):
+		return node.basis.z.normalized()
+	if not side:
+		return frame_at(p.z).basis.z
+	# Swept and predicted contacts arrive as world positions. Project
+	# along the arc tangent to recover the corresponding chassis direction.
+	var radial = p-Vector3(-side*RADIUS,0,-junction_d+RADIUS)
 	var angle = atan2(maxf(0.,side*radial.x),maxf(0.,-radial.z))
-	return Vector3(side*cos(angle),0,sin(angle))
+	var u = RADIUS*(angle-1.)
+	for i in 3:
+		var pose = frame_at(u)
+		u += (p-pose.origin).dot(pose.basis.z)
+	return frame_at(u).basis.z
 
 func cursor():
 	return progress if side else node.position.z
 
 func future(t):
-	return route(cursor()+game.cfg.car_speed*t)
+	return frame_at(cursor()+game.cfg.car_speed*t).origin
 
 # Both passes use the same rigid transform. Forecasting never rotates a live carrier.
 func roll(radar=null):
@@ -116,12 +142,11 @@ func roll(radar=null):
 		limit += (radar.HORIZON-delay)*game.cfg.car_speed
 	while z+step*.5<=limit+.00001:
 		var u = z+step*.5
-		var center = route(u)
-		var yaw = yaw_at(u)
-		var basis = Basis(Vector3.UP,yaw)
+		var pose = frame_at(u)
+		var yaw = pose.basis.get_euler().y
 		for i in wheels.size():
 			var wheel = wheels[i].position
-			var p = center+basis*Vector3(wheel.x,0,wheel.z)
+			var p = pose*Vector3(wheel.x,0,wheel.z)
 			if radar:
 				radar.sample(delay+(u-current)/game.cfg.car_speed,p,tires[i],yaw)
 			else:
@@ -184,10 +209,11 @@ func tick(dt):
 	for light in lights:
 		light.material_override = game.paint("495276" if game.stop_left>0 else "fff59e")
 	progress = cursor()+dt*game.cfg.car_speed
-	node.position = route(progress)
+	var pose = frame_at(progress)
+	node.position = pose.origin
+	node.rotation.y = pose.basis.get_euler().y
 	for lamp in indicators:
-		lamp.visible = game.stop_left<=0 and absf(yaw_at(progress))>.01 and fposmod(progress,1.65)<.94
-	node.rotation.y = yaw_at(progress)
+		lamp.visible = game.stop_left<=0 and absf(node.rotation.y)>.01 and fposmod(progress,1.65)<.94
 	node.get_node("Cab").position.y = .581+.018*sin(progress*4.)
 	for wheel in wheels:
 		wheel.rotation.x += dt*game.cfg.car_speed/.307
