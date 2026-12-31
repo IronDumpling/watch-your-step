@@ -134,8 +134,12 @@ const SPEC = {
 	"push_time":["击退时间 · 秒",.35,.18,.8,.01],
 	"push_gravity":["击退重力 · 米/秒²",25,6,36,1],
 	"launch_time":["物件撞屏飞行时间 · 秒",.26,.12,.65,.01],
-	"max_lives":["绝对生命上限",5,1,9,1],
-	"heart_chance":["生命类道具概率",.1,0,.5,.01],
+	"health_gap":["首次容器后补给间距 · 米",22,20,100,1],
+	"road_heart":["路面生命权重",.30,0,1,.01],
+	"road_shoe":["路面鞋子权重",.65,0,1,.01],
+	"road_tool":["路面主动道具权重",.05,0,1,.01],
+	"tool_gap":["碰撞获主动道具后路面减供 · 米",25,0,100,1],
+	"heart_chance":["碰撞生命类概率",.05,0,.5,.01],
 	"heart_spacing":["生命类最小间距 · 米",30,0,120,1],
 	"scan_unlock":["探测器解锁 · 米",10,0,100,1],
 	"scan_ahead":["事件触发预警距离 · 米",12,4,24,1],
@@ -146,8 +150,8 @@ const SPEC = {
 	"boot_unlock":["雨靴解锁 · 米",35,0,250,1],
 	"stilt_unlock":["高跷鞋解锁 · 米",45,0,300,1],
 	"spring_unlock":["弹簧鞋解锁 · 米",70,0,300,1],
-	"shoe_chance":["鞋子出现概率",.12,0,.6,.01],
-	"shoe_spacing":["鞋子最小间距 · 米",45,10,200,1],
+	"shoe_chance":["碰撞鞋子概率",.10,0,.5,.01],
+	"shoe_spacing":["鞋子最小间距 · 米",25,10,200,1],
 	"first_pile":["首次静态粪堆 · 米",5,0,30,1],
 	"intro_gap":["教学粪堆间距 · 米",5,2,15,1],
 	"first_item":["首件吸尘器 · 米",15,1,200,1],
@@ -158,8 +162,8 @@ const SPEC = {
 	"zone_rest":["区末静态留白 · 米",5,0,12,1],
 	"zone_notice":["换区提示 · 秒",1.7,0,5,.1],
 	"clock_unlock":["闹钟解锁 · 米",20,0,200,1],
-	"container_share":["容器占生命类比例",.5,0,1,.05],
-	"container_unlock":["生命容器解锁 · 米",10,0,400,1],
+	"container_share":["缺血时容器比例",.2,0,1,.05],
+	"container_unlock":["首次生命容器 · 米",30,0,400,1],
 	"stop_unlock":["EMP 解锁 · 米",120,0,400,1],
 	"stop_seconds":["EMP 持续 · 现实秒",3,1,10,.5],
 	"car_start":["汽车首次迎面驶来 · 米",90,0,400,1],
@@ -172,15 +176,15 @@ const SPEC = {
 	"flock_gap":["鸟群间隔 · 米",65,15,300,1],
 	"flock_warning":["鸟群预警 · 秒",1.6,.7,3,.1],
 	"piles0":["0–29 米   粪堆数 ±1",7,2,18,1],
-	"loot0":["0–29 米   道具数 +0~1",2,1,9,1],
+	"loot0":["0–29 米   候选位 +0~1",2,1,9,1],
 	"piles1":["30–59 米   粪堆数 ±1",10,2,18,1],
-	"loot1":["30–59 米   道具数 +0~1",4,1,9,1],
+	"loot1":["30–59 米   候选位 +0~1",4,1,9,1],
 	"piles2":["60–89 米   粪堆数 ±1",13,2,18,1],
-	"loot2":["60–89 米   道具数 +0~1",5,1,9,1],
+	"loot2":["60–89 米   候选位 +0~1",5,1,9,1],
 	"piles3":["90–119 米   粪堆数 ±1",15,2,18,1],
-	"loot3":["90–119 米   道具数 +0~1",6,1,9,1],
+	"loot3":["90–119 米   候选位 +0~1",6,1,9,1],
 	"piles4":["120+ 米   粪堆数 ±1",17,2,18,1],
-	"loot4":["120+ 米   道具数 +0~1",7,1,9,1],
+	"loot4":["120+ 米   候选位 +0~1",7,1,9,1],
 	"width":["道路宽度 · 格",4,3,6,1],
 	"narrow_width":["窄路宽度 · 格",2,2,5,1],
 	"road_on":["多地形 · 开关",1,0,1,1],
@@ -394,8 +398,11 @@ func setup(font,saved={}):
 		for key in old_defaults:
 			if is_equal_approx(cfg.get_value("game",key,-1.),old_defaults[key]):
 				cfg.erase_section_key("game",key)
-	if not cfg.has_section_key("game","container_share") and cfg.get_value("game","max_lives",0)==3:
-		cfg.erase_section_key("game","max_lives")
+	if not cfg.has_section_key("game","health_gap"):
+		var prior = {"heart_chance":.1,"shoe_chance":.12,"container_share":.5,"shoe_spacing":45,"container_unlock":10}
+		for key in prior:
+			if is_equal_approx(cfg.get_value("game",key,-1.),prior[key]):
+				cfg.erase_section_key("game",key)
 	# Migrate only the previous default pair. Preserve custom tuning and future saves.
 	if not cfg.has_section_key("game","speed_curve_version") and is_equal_approx(cfg.get_value("game","speed_cap",0.0),1.05) and is_equal_approx(cfg.get_value("game","acceleration",0.0),.005):
 		cfg.erase_section_key("game","speed_cap")

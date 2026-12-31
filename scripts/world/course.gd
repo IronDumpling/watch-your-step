@@ -21,7 +21,6 @@ static func width_for(cfg,d):
 	var spans = preload("res://scripts/world/road.gd").spans(cfg,d)
 	return spans.back().y-spans.front().x
 var last_shoe = -1000
-var last_item = -1
 var last_heart = -1000
 
 func tier(d):
@@ -53,21 +52,31 @@ func pool(cfg,d):
 		kinds.append(12)
 	return kinds
 
-func reward(cfg,d,basic=false):
-	if d<random_start(cfg):
+# Columns follow TOOL_IDS. Filter locked items before normalizing the row.
+const TOOL_IDS = [6,5,13,12]
+const WEIGHTS = {
+	"狗狗":[60,25,15,0], "行人":[20,50,30,0], "自行车":[45,15,10,30],
+	"飞鸟":[10,25,55,10], "迁徙鸟":[10,25,55,10], "汽车":[10,30,10,50]
+}
+var intro_slots = []
+var latest_tool = -1000.
+var scanner_row = -1
+
+func tool(cfg,d,basic=false,label=""):
+	var available = pool(cfg,d)
+	var weights = WEIGHTS.get(label,[1,1,1,1])
+	var choices = []
+	var odds = PackedFloat32Array()
+	for i in TOOL_IDS.size():
+		var id = TOOL_IDS[i]
+		if id in available and (not basic or id in [6,13]) and weights[i]>0:
+			choices.append(id)
+			odds.append(weights[i])
+	if choices.is_empty():
 		return -1
-	var choices = pool(cfg,d)
-	if basic:
-		choices = choices.filter(func(kind):return kind in [6,13])
-	if choices.size()>1:
-		choices.erase(last_item)
-	var k = choices[rng.randi_range(0,choices.size()-1)] if not choices.is_empty() else -1
-	if basic:
-		last_item = k
-		return k
-	if d-last_heart>=cfg.heart_spacing and rng.randf()<cfg.heart_chance:
-		last_heart = d
-		return 11 if d>=cfg.container_unlock and rng.randf()<cfg.container_share else 3
+	return choices[rng.rand_weighted(odds)]
+
+func shoe(cfg,d):
 	var footwear = []
 	if d>=cfg.boot_unlock:
 		footwear.append(8)
@@ -75,11 +84,44 @@ func reward(cfg,d,basic=false):
 		footwear.append(4)
 	if d>=cfg.spring_unlock:
 		footwear.append(9)
-	if footwear.size()>0 and d-last_shoe>=cfg.shoe_spacing and rng.randf()<cfg.shoe_chance:
-		k = footwear[rng.randi_range(0,footwear.size()-1)]
-		last_shoe = d
-	last_item = k
-	return k
+	if footwear.is_empty() or d-last_shoe<cfg.shoe_spacing:
+		return -1
+	last_shoe = d
+	return footwear[rng.randi_range(0,footwear.size()-1)]
+
+func health_kind(cfg,d):
+	last_heart = d
+	return 11 if rng.randf()<cfg.container_share else 3
+
+func first_health(cfg):
+	return maxi(int(random_start(cfg)),int(cfg.container_unlock))
+
+func reward(cfg,d,basic=false,label="",health_ready=true):
+	if d<random_start(cfg):
+		return -1
+	if not basic:
+		var roll = rng.randf()
+		if roll<cfg.heart_chance:
+			if health_ready and d>=first_health(cfg)+cfg.health_gap and d-last_heart>=cfg.heart_spacing:
+				return health_kind(cfg,d)
+		elif roll<cfg.heart_chance+cfg.shoe_chance:
+			var k = shoe(cfg,d)
+			if k>=0:
+				return k
+	return tool(cfg,d,basic,label)
+
+func road_reward(cfg,d):
+	var total = cfg.road_heart+cfg.road_shoe+cfg.road_tool
+	if total<=0:
+		return -1
+	var roll = rng.randf()*total
+	if roll<cfg.road_heart:
+		if intro_slots.size()==2 and d>intro_slots[1] and d-last_heart>=cfg.heart_spacing:
+			return health_kind(cfg,d)
+		return -1
+	if roll<cfg.road_heart+cfg.road_shoe:
+		return shoe(cfg,d)
+	return tool(cfg,d)
 
 func hazard_kind(d):
 	return rng.randi_range(0,2 if d>=18 else (1 if d>=6 else 0))
@@ -105,6 +147,11 @@ func plan_block(game,start):
 			continue
 		if not crossing and d>=random_start(cfg):
 			gifts.append(d)
+		# Reserve two clear, unsplit rows before choosing hazards or random loot.
+		var due = first_health(cfg) if intro_slots.is_empty() else intro_slots[0]+int(cfg.health_gap)
+		if intro_slots.size()<2 and d>=due and d in gifts and terrain in [game.road.FULL,game.road.CENTER]:
+			intro_slots.append(d)
+			continue
 		if game.road.divided(terrain):
 			continue
 		var width = game.width_at(d)
@@ -160,11 +207,14 @@ func plan_block(game,start):
 	var drops = {}
 	if first>=start and first<start+BLOCK:
 		drops[first] = true
+	for slot in intro_slots:
+		if slot>=start and slot<start+BLOCK:
+			drops[slot] = true
 	for spacing in [2,1]:
 		for d in gifts:
 			if drops.size()>=loot:
 				break
-			if occupied.has(d) or drops.has(d):
+			if occupied.has(d) or drops.has(d) or intro_slots.any(func(slot):return abs(d-slot)<=2):
 				continue
 			if spacing==2 and (drops.has(d-1) or drops.has(d+1)):
 				continue
@@ -176,13 +226,16 @@ func plan_block(game,start):
 	var boundary = (chapter(start)+1)*zone_length
 	if boundary<=start+BLOCK and environment(boundary)==3:
 		for d in drops:
-			if d<boundary and d!=first and d>=cfg.scan_unlock:
+			if d<boundary and d!=first and d not in intro_slots and d>=cfg.scan_unlock:
 				snow_pickup = maxi(snow_pickup,d)
+	scanner_row = snow_pickup
 	for d in range(start,start+BLOCK):
 		var edge = (game.width_at(d)-1)*.5
 		if d==first:
 			plan[d]=[[0.0,6]]
-			last_item = 6
+		elif d in intro_slots:
+			last_heart = d
+			plan[d]=[[0.,11 if d==intro_slots[0] else 3]]
 		elif occupied.get(d)==2:
 			plan[d]=[[-edge*.86,hazard_kind(d)],[edge*.86,hazard_kind(d)]]
 			route=0
@@ -193,10 +246,9 @@ func plan_block(game,start):
 			plan[d]=[[x,hazard_kind(d)]]
 			route = -side*minf(.45,edge)
 		elif drops.has(d):
-			var item = 13 if d==snow_pickup else reward(cfg,d)
+			var item = 13 if d==snow_pickup else road_reward(cfg,d)
 			if item<0:
 				continue
-			last_item = item
 			plan[d]=[[clampf(route+rng.randf_range(-.16,.16),-edge,edge),item]]
 
 func placement_x(cfg,d,seed_id,offset):
@@ -214,7 +266,17 @@ func populate(game,row,d):
 		plan_block(game,d)
 	for entry in plan.get(d,[]):
 		var x = placement_x(game.cfg,d,game.journal.run_seed,entry[0])
-		game.spawn_item(row,x,entry[1])
+		var kind = entry[1]
+		var bonus = game.rewards.bonus_pool
+		# Only suppress future road offers. Never remove a visible pickup.
+		if d!=int(game.cfg.first_item) and d not in intro_slots:
+			if kind in [3,11] and d-bonus.last_heart<game.cfg.heart_spacing:
+				continue
+			if kind in [4,8,9] and d-bonus.last_shoe<game.cfg.shoe_spacing:
+				continue
+			if kind in TOOL_IDS and d-latest_tool<game.cfg.tool_gap and d!=scanner_row:
+				continue
+		game.spawn_item(row,x,kind)
 
 func scenery(g,row,d,side,edge):
 	# Keep the crossing clear of trees, buildings and street furniture.

@@ -12,7 +12,7 @@ func _initialize():
 	var spec = preload("res://scripts/game/tuning.gd").SPEC
 	for k in spec:
 		cfg[k] = spec[k][1]
-	var counts = {"any_health_100":0,"two_health_100":0,"two_health_200":0,"loot_100":0,"shoes_100":0}
+	var counts = {"any_health_100":0,"two_health_100":0,"two_health_200":0,"health_100":0,"loot_100":0,"shoes_100":0}
 	for seed_id in range(1,1001):
 		var course = Course.new()
 		course.rng.seed = seed_id
@@ -23,6 +23,8 @@ func _initialize():
 				for e in course.plan[d]:
 					if d<=100 and e[1]>=3:
 						counts.loot_100 += 1
+						if e[1] in [3,11]:
+							counts.health_100+=1
 						if e[1] in [4,8,9]:
 							counts.shoes_100 += 1
 					if d<=200 and e[1] in [3,11]:

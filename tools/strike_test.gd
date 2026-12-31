@@ -51,6 +51,7 @@ func run():
 	check(count>=4800 and count<=5200 and m.coin_count(2,50)==1,"fractional coins")
 	print("passive single coin success per 10000 ",count)
 	g.distance = 155.
+	g.course.intro_slots = [30,52]
 	g.cfg.heart_chance = 1.
 	g.cfg.container_share = 1.
 	g.cfg.bump_coins = 0

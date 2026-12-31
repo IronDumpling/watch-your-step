@@ -671,6 +671,7 @@ func land_on_floor(p,raised,both,event=0,standing=false,spent=false):
 	if not dead:
 		for hit in hits:
 			objects.erase(hit)
+			rewards.road_pickup(hit.get_meta("kind"))
 			reward(hit.get_meta("kind"),cam.unproject_position(hit.global_position))
 			hit.queue_free()
 	return hurt
@@ -680,7 +681,7 @@ func damage(reason):
 		return
 	change_lives(-1)
 	record("hurt",reason)
-	hud.release_item(3,Vector2(470+22*health.hp,642),"break")
+	hud.release_item(3,hud.heart_position(health.hp),"break")
 	if health.hp>0:
 		feedback_time = 0
 		return

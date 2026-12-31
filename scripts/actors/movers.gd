@@ -45,6 +45,7 @@ func register(node,label,radius,bottom,top,path:Callable,options={}):
 	if a.electric:
 		fx.device(node,Vector3.UP*(top+.045))
 	actors.append(a)
+	game.record("target",label)
 	return a
 
 func wallet_total():
@@ -273,7 +274,7 @@ func collect(a,origin=null,strike=true):
 	var chance = game.cfg[prefix+"item"]
 	var prize = -1
 	if chance>=100 or (chance>0 and payout_rng.randi_range(0,99)<chance):
-		prize = game.rewards.collision_prize(d,not strike and game.cfg.bump_basic>0)
+		prize = game.rewards.collision_prize(d,not strike and game.cfg.bump_basic>0,a.get("label",""))
 	last_contact = "%s · %s   +%d 金币   %s"%["主动" if strike else "被动",a.get("label","目标"),coins,"获得道具" if prize>=0 else "无道具"]
 	if game.encounter:
 		game.encounter.show_contact(last_contact)
@@ -282,12 +283,13 @@ func collect(a,origin=null,strike=true):
 		for i in coins:
 			game.hud.fly_coin(origin)
 	if prize>=0:
-		pending.append([prize,origin])
+		pending.append([prize,origin,prefix])
 
 func payout():
 	# Never change the footwear or launch origin during a stride.
 	if game.swing>=0:
 		return
 	for entry in pending:
+		game.record("award",entry[2]+str(entry[0]))
 		game.reward(entry[0],entry[1])
 	pending.clear()

@@ -7,10 +7,23 @@ func setup(root):
 	game = root
 	bonus_pool.rng.seed = game.journal.run_seed+3
 
-func collision_prize(d,basic=false):
+func collision_prize(d,basic=false,label=""):
 	if game.encounter and game.encounter.opt.prize_d>0:
 		d = maxf(d,game.encounter.opt.prize_d)
-	return game.health.resolve(bonus_pool.reward(game.cfg,d,basic),d,game.cfg)
+	var slots = game.course.intro_slots
+	var ready = game.course.fixed_zone>=0 or (slots.size()==2 and d>=slots[1]+game.cfg.heart_spacing)
+	var prize = bonus_pool.reward(game.cfg,d,basic,label,ready)
+	if prize in bonus_pool.TOOL_IDS:
+		game.course.latest_tool = maxf(game.course.latest_tool,d)
+	return game.health.resolve(prize,d,game.cfg)
+
+func road_pickup(kind):
+	game.record("award","road_"+str(kind))
+	# A road offer counts against collision cooldowns only if actually collected.
+	if kind in [3,11]:
+		bonus_pool.last_heart = maxf(bonus_pool.last_heart,game.distance)
+	elif kind in game.shoes.TYPES:
+		bonus_pool.last_shoe = maxf(bonus_pool.last_shoe,game.distance)
 
 func spawn_item(row,x,k):
 	k = game.health.resolve(k,-row.position.z,game.cfg)
@@ -50,13 +63,10 @@ func reward(k,screen_origin=null):
 	var animate = screen_origin!=null
 	game.feedback = ""
 	if k==11:
-		if game.health.expand():
-			game.sound.play("get")
-			game.blink("ffc43d")
-			game.record("expand",game.health.capacity)
-		else:
-			game.feedback = "容量已满"
-			animate = false
+		game.health.expand()
+		game.sound.play("get")
+		game.blink("ffc43d")
+		game.record("expand",game.health.capacity)
 	elif k==3:
 		var before = game.health.hp
 		game.change_lives(int(game.cfg.extra))
@@ -70,6 +80,7 @@ func reward(k,screen_origin=null):
 			game.gathering = .19
 	else:
 		if game.held:
+			game.record("unused_swap",game.held)
 			game.hud.release_item(game.held,game.hud.ACTIVE_SLOT,"swap")
 		game.held = k
 	if animate:

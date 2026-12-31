@@ -367,8 +367,11 @@ func fly_item(kind,origin):
 		dest = SHOE_SLOT
 	elif kind in [3,11]:
 		var count = game.health.hp if kind==3 else game.health.capacity
-		dest = Vector2(470+22*(count-1),642)
+		dest = heart_position(count-1)
 	add_pickup(kind,origin,dest)
+
+func heart_position(index):
+	return Vector2(470+22*(0 if game.health.capacity>5 else index),642)
 
 func add_pickup(kind,origin,dest):
 	# Stagger arrivals at the same slot, including simultaneous contacts.
@@ -551,12 +554,16 @@ func status():
 	var length = game.reach()*scale_px
 	var x = 640-length*.5
 	box(443,613,394,78,INK,28)
-	for i in game.health.capacity:
-		var p = Vector2(470+i*22,642)
+	var compact = game.health.capacity>5
+	if compact:
+		var amount = "%d/%d"%[game.health.hp,game.health.capacity]
+		words(amount,484,648,clampi(144/amount.length(),10,18),WHITE,97)
+	for i in (1 if compact else game.health.capacity):
+		var p = heart_position(i)
 		var full = i<game.health.hp
 		var size = 21*(1+.38*bounce(p))
 		for flight in pickups:
-			if flight.dest==p:
+			if not compact and flight.dest==p:
 				if flight.kind==11:
 					size *= smoothstep(FLIGHT_START,FLIGHT_START+FLY_TIME,flight.age)
 				elif flight.kind==3:

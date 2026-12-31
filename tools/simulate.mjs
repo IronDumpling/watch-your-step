@@ -54,7 +54,7 @@ function run(seed,skill,[a,first],start,end){
   const stats=loot[k];stats[bonus?4:1]++
   if(k===3||k===11){
    if(k===3&&hp<cap){hp=Math.min(cap,hp+c.extra);healing++;stats[2]++}
-   else if(k===11&&cap<c.max_lives){cap++;containers++;stats[2]++}
+   else if(k===11){cap++;containers++;stats[2]++}
    else stats[3]++
   }else if(k===4||k===8||k===9){
    if(shoe!==k)feet=[{m:0},{m:0}]
@@ -70,8 +70,7 @@ function run(seed,skill,[a,first],start,end){
    let z=data.readUInt16LE(ptr),px=data[ptr+2]/60-2,k=data[ptr+3];ptr+=4
    if(k<3)mark(px,z,k)
    else{
-    if(k===3&&hp===cap&&cap<c.max_lives&&z>=c.container_unlock)k=11
-    if(k===11&&cap>=c.max_lives)k=3
+    if(k===3&&hp===cap&&z>=c.container_unlock)k=11
     drops.push({px,z,k})
 
    }

@@ -45,7 +45,7 @@ func run():
 	assert(g.health.hp==1 and g.health.capacity==2)
 	for i in 6:
 		g.reward(11)
-	assert(g.health.capacity==5 and g.health.hp==1)
+	assert(g.health.capacity==8 and g.health.hp==1)
 	g.reward(8)
 	var patch = g.group(g,Vector3.ZERO)
 	g.ground.pile(patch,1)
