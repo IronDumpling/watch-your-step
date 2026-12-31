@@ -1,8 +1,10 @@
 extends RefCounted
 
 # Practice controls never enter the normal save or the random course generator.
-const TITLES = {-1:"关闭 · 随机无尽",0:"E00  汇合喘息",2:"E02  绕一步",4:"E04  提前选岸",6:"E06  追车尾",8:"E08  抢路口",11:"E11  白脚印过街",12:"E12  走车辙中间",13:"E13  回头印",14:"E14  借来的双车辙"}
-const TASKS = {0:"从支路汇合，调整步姿",2:"绕开单侧污染",4:"提前选岸，鞋子可选",6:"绕过或截停自行车",8:"让过车尾或抢行",11:"观察犬印如何变成车辙",12:"走两辙之间或从外侧绕行",13:"观察车辙如何传回犬爪",14:"在汽车到达前截断横辙"}
+const BLOCKED = 15
+const SPARSE = 151
+const TITLES = {-1:"关闭 · 随机无尽",0:"E00  汇合喘息",2:"E02  绕一步",4:"E04  提前选岸",6:"E06  追车尾",8:"E08  抢路口",11:"E11  白脚印过街",12:"E12  走车辙中间",13:"E13  回头印",14:"E14  借来的双车辙",BLOCKED:"E15A  提前封路",SPARSE:"E15B  隔格鸟袭"}
+const TASKS = {0:"从支路汇合，调整步姿",2:"绕开单侧污染",4:"提前选岸，鞋子可选",6:"绕过或截停自行车",8:"让过车尾或抢行",11:"观察犬印如何变成车辙",12:"走两辙之间或从外侧绕行",13:"观察车辙如何传回犬爪",14:"在汽车到达前截断横辙",BLOCKED:"观察落粪，再选干净的支路",SPARSE:"进桥后看红圈，长短步交替"}
 const OPTIONS = {
 	"id":["遭遇练习",TITLES],
 	"zone":["区域", {0:"晴日公园",1:"枫叶大道",2:"海滨栈道",3:"雪松山口",4:"霓虹街区"}],
@@ -16,6 +18,17 @@ const OPTIONS = {
 	"trigger":["首次触发里程 · 米",1,0,4,.1],
 	"chase":["练习追击起点 · 米",0,0,10,.5],
 	"item":["起始主动道具",{0:"无",6:"吸尘器",5:"闹钟",12:"EMP",13:"探测器"}],
+	"approach":["分岔起点 · 米",8,7,10,1],
+	"bank":["鸟袭支路 · 镜像前",{1:"右支路",-1:"左支路"}],
+	"block_n":["封路落点数",3,3,5,1],
+	"block_gap":["封路间隔 · 米",.8,.6,.9,.05],
+	"block_warn":["封路预警 · 秒",1.25,.8,2.5,.05],
+	"inside":["进路后触发深度 · 米",0,0,2,.25],
+	"lead":["首个落点前距 · 米",3,2,5,1],
+	"empty":["每次落粪后空几格",1,1,3,1],
+	"drops":["稀疏落点数",3,2,5,1],
+	"spacing":["错峰间隔 · 秒",.45,.1,1,.05],
+	"sparse_warn":["稀疏预警 · 秒",1.6,.7,3,.1],
 	"shoe":["E04 支路奖励",{8:"雨靴",4:"高跷鞋",9:"弹簧鞋"}],
 	"fork":["E04 支路长度 · 米",5,3,9,1],
 	"source":["单侧污源横偏 · 米",1.35,.6,1.8,.05],
@@ -32,6 +45,11 @@ const OPTIONS = {
 	"relay_delay":["E14 汽车延迟 · 秒",2.7,0,6,.05],
 }
 const RELEVANT = {
+	"start":[2,4,6,8,11,12,13,14],"trigger":[6,8,11,12,13,14],
+	"approach":[BLOCKED,SPARSE],"bank":[BLOCKED,SPARSE],
+	"block_n":[BLOCKED],"block_gap":[BLOCKED],"block_warn":[BLOCKED],
+	"inside":[SPARSE],"lead":[SPARSE],"empty":[SPARSE],"drops":[SPARSE],
+	"spacing":[SPARSE],"sparse_warn":[SPARSE],
 	"shoe":[4],"fork":[4],"source":[2,6,11,14],"stagger":[12],
 	"dog_x":[11,13],"dog_z":[11,13],"order":[11],"late_dog":[11],"dog_delay":[11],
 	"return_delay":[13],"bike_delay":[6,11,13,14],"car_delay":[8],"twin_delay":[12],"relay_delay":[14]
@@ -44,6 +62,10 @@ var finish
 var time = -1.
 var sent = {}
 var complete = false
+var volley = []
+var attack_at = 0.
+var last_drop = 0.
+var end_fork = 0
 var banner
 
 # Diagnostic provenance only. A mixed carrier remembers its last positive pickup.
@@ -82,7 +104,20 @@ func configure(g,settings):
 	c.sweeper_start = opt.chase
 	if id==0:
 		center = 1
-	if id in [0,4]:
+	if id in [BLOCKED,SPARSE]:
+		center = int(opt.approach)
+		var dense = id==BLOCKED
+		attack_at = 0. if dense else center-.5+opt.inside
+		var first = center+.5 if dense else center+opt.inside+opt.lead
+		var gap = opt.block_gap if dense else opt.empty+1.
+		for i in int(opt.block_n if dense else opt.drops):
+			last_drop = first+i*gap
+			volley.append(Vector3(sign_x*opt.bank*1.5,0,-last_drop))
+		end_fork = maxi(center+5,ceili(last_drop+2.))
+		for j in range(center,end_fork):
+			c.practice_tiles[j] = g.road.FORK
+		finish = end_fork+int(opt.exit)
+	elif id in [0,4]:
 		var first = -4 if id==0 else center
 		var past = 1 if id==0 else center+int(opt.fork)
 		for j in range(first,past):
@@ -120,6 +155,8 @@ func start(g):
 
 func status():
 	var tip = "观察车辙如何变成犬印" if id==11 and opt.order else TASKS[id]
+	if sent.has("aborted"):
+		tip = "已接近岔口，取消迟到的封路"
 	banner.text = "%s   ·   %s\n%s\nR 重试    F1 换组合    ·    练习不计分" % [TITLES[id],"已通过" if complete else "出口 %d 米"%finish,tip]
 
 func populate(g,row,j):
@@ -145,7 +182,31 @@ func due(key,delay):
 	sent[key] = true
 	return true
 
+func frame_fork(g):
+	# Keep the fork visible in the normal orthographic projection before committing.
+	var until = center if id==BLOCKED else center+opt.inside+1.
+	var look = 1.-smoothstep(until-1.,until+3.,-g.body.position.z)
+	var view = g.get_viewport().get_visible_rect().size
+	var width_limit = 21.9*view.y/view.x
+	var size = minf(width_limit,13.3 if opt.zone==0 and id==BLOCKED else 12.2)
+	g.cam.size = lerpf(g.cam.size,maxf(g.cam.size,size),look)
+	var offset = 3.65 if id==BLOCKED else 4.1
+	g.cam.position.z -= (g.cam.position.z-g.body.position.z-offset)*look
+
 func tick(g,dt):
+	if not volley.is_empty():
+		if id==BLOCKED and g.furthest>=center-4 and g.flock.scripted and g.flock.wave==0 and not sent.has("aborted"):
+			# An unusually fast approach must not turn a committed choice into a trap.
+			g.flock.cancel_pending()
+			sent.aborted = true
+			status()
+		if g.distance<attack_at:
+			return
+		if not sent.has("flock"):
+			sent.flock = true
+			var dense = id==BLOCKED
+			g.flock.fork_wave(volley,sign_x*opt.bank,opt.block_warn if dense else opt.sparse_warn,0. if dense else opt.spacing)
+		time = maxf(time,0.)
 	if time<0:
 		if g.furthest<opt.trigger:
 			return

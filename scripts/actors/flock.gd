@@ -1,7 +1,14 @@
 extends RefCounted
 
 var game
-var next_at
+var fork_entry = -1
+var fork_exit = -1
+var watch_entry = -1
+var next_at:
+	set(value):
+		next_at = value
+		fork_entry = -1
+		fork_exit = -1
 var active = false
 var age = 0.0
 var direction = 1
@@ -13,7 +20,78 @@ const SPEED = 3.4
 
 func setup(root):
 	game = root
-	next_at = game.cfg.flock_start
+	schedule(game.cfg.flock_start)
+
+# A regular wave reaches up to 4.4 m beyond its trigger, plus one stride of overshoot.
+# Reserve the fork before the player can commit. Only endless runs use this schedule.
+func schedule(nominal):
+	next_at = nominal
+	if game.encounter:
+		return
+	var road = game.road
+	var c = game.cfg
+	for row in range(maxi(0,floori(nominal)-1),ceili(nominal+c.max_step+5.)):
+		if not road.divided(road.kind(c,row)):
+			continue
+		var first = row
+		while first>0 and road.divided(road.kind(c,first-1)):
+			first-=1
+		var past = row+1
+		while road.divided(road.kind(c,past)):
+			past+=1
+		next_at = maxf(0.,first-c.get("fork_lead",10.))
+		fork_entry = first
+		fork_exit = past
+		return
+
+func reserve_side():
+	var lanes = game.road.spans(game.cfg,fork_entry)
+	var occupied = [false,false]
+	for patch in game.ground.patches:
+		var p = patch.node.global_position
+		if -p.z<fork_entry-1. or -p.z>fork_exit:
+			continue
+		for i in 2:
+			if p.x>=lanes[i].x-.5 and p.x<=lanes[i].y+.5:
+				occupied[i] = true
+	if occupied[0] and occupied[1]:
+		return 0
+	if occupied[0] or occupied[1]:
+		return -1 if occupied[0] else 1
+	if not is_equal_approx(lanes[0].y-lanes[0].x,lanes[1].y-lanes[1].x):
+		return 1
+	return 1 if (int(game.journal.run_seed)+fork_entry)%2 else -1
+
+func finish_cycle():
+	var base = maxf(game.distance,fork_entry)
+	game.single_bird.next_attack = maxf(game.distance+game.cfg.period,fork_exit+1.)
+	schedule(base+game.cfg.flock_gap)
+
+func start_blockade():
+	var side = reserve_side()
+	if side==0 or game.furthest>=fork_entry-4:
+		finish_cycle()
+		return
+	var lane = game.road.spans(game.cfg,fork_entry)[0 if side<0 else 1]
+	var points = []
+	var gap = minf(.8,(fork_exit-fork_entry-.8)*.5)
+	for i in 3:
+		points.append(Vector3((lane.x+lane.y)*.5,0,-fork_entry-.1-i*gap))
+	fork_wave(points,side,game.cfg.flock_warning,0.)
+
+func frame_approach():
+	var focus = watch_entry if watch_entry>=0 else fork_entry
+	if focus<0:
+		return
+	var left = focus+game.body.position.z
+	if left< -3.:
+		watch_entry = -1
+		return
+	var blend = smoothstep(-3.,1.,left)*(1.-smoothstep(9.,14.,left))
+	var view = game.get_viewport().get_visible_rect().size
+	var wide = minf(12.2,21.9*view.y/view.x)
+	game.cam.size = lerpf(game.cam.size,maxf(game.cam.size,wide),blend)
+	game.cam.position.z = lerpf(game.cam.position.z,game.body.position.z+3.8,blend)
 
 func start():
 	active = true
@@ -32,29 +110,61 @@ func start():
 	if crowded!=0:
 		side = signf(crowded)
 	for j in range(-4,5):
-		var bird = game.group(game,Vector3.ZERO)
-		game.art.gull(bird,game.cfg.flock_thickness,direction,true,j==0)
 		var d = center-j*1.25
 		var lane = absf(j)
 		var x = 0.0
 		var delay = game.cfg.flock_warning+lane*.47
+		var p = null
 		if lane<=2:
 			# Aim at a single side, leaving the opposite side clear of this volley.
 			var limit = game.road_limit(d)
 			x = side*minf(1.2,limit)*(.92 if lane!=1 else .66)
-			var p = game.keep_inside(Vector3(x,0,-d))
-			var ring = game.group(game,p)
-			game.part(ring,Vector3.UP*.08,Vector3(1.23,.3,1.23),game.RED,3)
-			var drop = game.part(game,Vector3.ZERO,Vector3(.29,.46,.29),"ffffff",1)
-			drop.hide()
-			strikes.append({"source":bird,"p":p,"ring":ring,"drop":drop,"time":delay,"wave":lane,"done":false})
-		var offset = x-direction*SPEED*delay
-		var extra = maxf(0,game.side_edge()+direction*offset)
-		bird.position = Vector3(offset-direction*extra,game.cfg.flock_height,-d)
-		if j==0:
-			game.sound.cue("bird",-direction,bird)
-		birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
-		game.movers.register(bird,"迁徙鸟",game.cfg.flock_radius,-game.cfg.flock_thickness*.5,game.cfg.flock_thickness*.5,future.bind(birds.back()),{"impact_sound":"hit_bird","coins":2,"mass":game.cfg.bird_mass,"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
+			p = game.keep_inside(Vector3(x,0,-d))
+		add_bird(j,d,x,delay,lane,p)
+
+# A practice wave changes only starting geometry and release times.
+# The normal mover, interrupt, radar, damage and deposit paths stay live.
+var scripted = false
+var expires = 0.
+var warning = 0.
+
+func fork_wave(points,heading,lead,stagger):
+	scripted = true
+	active = true
+	age = 0.
+	last_hit = -1
+	wave = 0
+	direction = heading
+	warning = lead
+	for i in points.size():
+		var p = points[i]
+		var delay = lead+i*stagger
+		add_bird(i,-p.z,p.x,delay,i,p)
+		expires = delay+game.cfg.fall+1.
+
+func add_bird(j,d,x,delay,lane,p):
+	var bird = game.group(game,Vector3.ZERO)
+	game.art.gull(bird,game.cfg.flock_thickness,direction,true,j==0)
+	if p!=null:
+		var ring = game.group(game,p)
+		game.part(ring,Vector3.UP*.08,Vector3(1.23,.3,1.23),game.RED,3)
+		var drop = game.part(game,Vector3.ZERO,Vector3(.29,.46,.29),"ffffff",1)
+		drop.hide()
+		strikes.append({"source":bird,"p":p,"ring":ring,"drop":drop,"time":delay,"wave":lane,"done":false})
+	var offset = x-direction*SPEED*delay
+	var extra = maxf(0,game.side_edge()+direction*offset)
+	bird.position = Vector3(offset-direction*extra,game.cfg.flock_height,-d)
+	if (scripted and birds.is_empty()) or (not scripted and j==0):
+		game.sound.cue("bird",-direction,bird)
+	birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
+	game.movers.register(bird,"迁徙鸟",game.cfg.flock_radius,-game.cfg.flock_thickness*.5,game.cfg.flock_thickness*.5,future.bind(birds.back()),{"impact_sound":"hit_bird","coins":2,"mass":game.cfg.bird_mass,"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
+
+func cancel_pending():
+	for strike in strikes:
+		if not strike.done:
+			strike.done = true
+			strike.ring.queue_free()
+			strike.drop.queue_free()
 
 func interrupt(node):
 	for b in birds:
@@ -77,7 +187,22 @@ func tick(dt):
 	if not active:
 		if game.distance<next_at or game.single_bird.warning:
 			return
-		start()
+		if fork_entry>=0:
+			watch_entry = fork_entry
+			start_blockade()
+			if not active:
+				return
+		else:
+			# A previous single bird or a long leap may have delayed the actual spawn.
+			var nominal = next_at
+			schedule(game.distance)
+			if fork_entry>=0:
+				finish_cycle()
+				return
+			next_at = nominal
+			start()
+	if scripted and fork_entry>=0 and wave==0 and game.furthest>=fork_entry-4:
+		cancel_pending()
 	age += dt
 	for b in birds:
 		b.node.position = future(0,b)
@@ -85,7 +210,7 @@ func tick(dt):
 	for s in strikes:
 		if s.done:
 			continue
-		s.ring.visible = age>=s.time-game.cfg.flock_warning
+		s.ring.visible = age>=s.time-(warning if scripted else game.cfg.flock_warning)
 		var t = (age-s.time)/game.cfg.fall
 		if t<0:
 			continue
@@ -102,11 +227,15 @@ func tick(dt):
 			last_hit=s.wave
 			game.damage("被迁徙鸟群击中")
 		game.bird_pile(s.p)
-	if age>game.cfg.flock_warning+4.75:
+	if age>(expires if scripted else game.cfg.flock_warning+4.75):
 		for b in birds:
 			game.depart(b.node,Vector3.RIGHT*direction*SPEED,age*14+b.index*.7)
 		birds.clear()
 		strikes.clear()
 		active=false
-		next_at=game.distance+game.cfg.flock_gap
-		game.single_bird.next_attack=game.distance+game.cfg.period
+		if scripted and game.encounter:
+			next_at = 100000
+			scripted = false
+			return
+		scripted = false
+		finish_cycle()

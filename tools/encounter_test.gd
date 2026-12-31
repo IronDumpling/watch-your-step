@@ -54,6 +54,50 @@ func thread_tires(g,side):
 			return false
 	return g.encounter.complete and g.sweeper.gap>0 and not g.journal.stats.hurt
 
+func walk_fork(g,mirror,attacked):
+	var e = g.encounter
+	var lane = mirror*e.opt.bank*(1. if attacked else -1.)
+	var points = []
+	for d in range(1,e.center+1):
+		points.append(float(d))
+	var last = float(e.center)
+	if attacked:
+		for p in e.volley:
+			var near = -p.z-.65
+			var n = ceili((near-last)/1.25)
+			for i in range(1,n+1):
+				points.append(lerpf(last,near,float(i)/n))
+			last = -p.z+.65
+			points.append(last)
+	while last<e.finish+1:
+		last+=1.
+		points.append(last)
+	var first_dirty = -1.
+	var got_trigger = false
+	for d in points:
+		if attacked and d>-e.volley[0].z and g.distance < -e.volley[0].z:
+			advance(g,maxf(0.,e.opt.sparse_warn+g.cfg.fall+.03-g.flock.age))
+		var base = g.feet[1-g.side].position
+		var x = lerpf(e.opt.x,1.46*lane,minf(1.,d/(e.center-1)))+(.15 if g.side else -.15)
+		x = clampf(x,-1.48,1.48)
+		if d>=e.center-1:
+			x = 1.46*lane
+		if not stride_to(g,Vector3(x,0,-d)-base):
+			return "reach "+str(d)
+		if not g.ground.patches.is_empty() and first_dirty<0:
+			first_dirty = g.distance
+		if g.flock.active:
+			if g.distance<e.attack_at:
+				return "early volley"
+			got_trigger = true
+		if g.dead or g.movers.earned or g.recovery.active or g.fall.active() or absf(g.distance-d)>.02 or g.journal.stats.hurt:
+			return str(d," landed ",g.distance," ",g.end_reason," ",g.balance.last.get("risk",0))
+	if first_dirty<0 or not got_trigger or (e.id==LAB.BLOCKED and first_dirty>e.center-3):
+		return "timing "+str(first_dirty)
+	if not e.complete or g.sweeper.gap<=0 or g.shoes.kind or g.journal.stats.use:
+		return "exit"
+	return ""
+
 func walk(g,side,bonus):
 	var e = g.encounter
 	var dx = {0:side*1.5,2:side*.5,4:side*(1.5 if bonus else -1.5),6:-side*.35,8:0.,11:-side*1.1,12:1.46*side,13:-side*1.1,14:1.46*side}[e.id]
@@ -112,10 +156,10 @@ func run():
 				if "--thread" in args:continue
 			for leg in ([0] if brief else [0,1]):
 				for trial in ([[0.,1.,5.]] if brief else [[0.,1.,5.],[.32,1.25,3.],[-.32,.9,7.]]):
-					for bonus in ([false,true] if id in [4,11] else [false]):
+					for bonus in ([false,true] if id in [4,11,LAB.SPARSE] else [false]):
 						var g = fixture({"id":id,"mirror":mirror,"leg":leg,"order":int(id==11 and bonus),"x":mirror*trial[0],"pace":trial[1]})
 						g.cfg.sweeper_gap = trial[2]
-						var result = walk(g,mirror,bonus and id==4)
+						var result = walk_fork(g,mirror,bonus) if id in [LAB.BLOCKED,LAB.SPARSE] else walk(g,mirror,bonus and id==4)
 						total += 1
 						if result!="":
 							errors+=1
@@ -124,6 +168,6 @@ func run():
 							print("PASS ",id," ",mirror," ",g.encounter.deposits)
 						g.free()
 						await process_frame
-		print("checked E",id," ",total," errors ",errors)
+		print("checked ",LAB.TITLES[id]," ",total," errors ",errors)
 	print("RESULT ",total," errors ",errors)
 	quit(1 if errors else 0)

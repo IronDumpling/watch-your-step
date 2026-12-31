@@ -261,6 +261,8 @@ func forecast():
 		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.single_bird.clock)
 		notices.append(["单鸟  落地","%.1f 秒"%eta,pink])
 		time_label(game.cam.unproject_position(game.single_bird.warning.position),eta)
+	elif flock.fork_entry>=0 and flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
+		notices.append(["鸟群  前方分岔",trigger_eta(flock.next_at),pink])
 	elif flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
 		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),trigger_eta(flock.next_at),pink])
 		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)

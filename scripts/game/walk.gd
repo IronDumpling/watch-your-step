@@ -213,7 +213,9 @@ func _ready():
 	font.font_weight = 700
 	if panel.developer_build() and not replay_source and "--encounters" in OS.get_cmdline_user_args() and not get_tree().has_meta("practice_boot"):
 		get_tree().set_meta("practice_boot",true)
-		get_tree().set_meta("practice",{"id":13})
+		var args = OS.get_cmdline_user_args()
+		var drill = 15 if "--fork-a" in args else (151 if "--fork-b" in args else 13)
+		get_tree().set_meta("practice",{"id":drill})
 		get_tree().set_meta("play_now",true)
 	panel.setup(font,get_tree().get_meta("practice",{}))
 	journal.setup(panel.values,replay_source)
@@ -296,7 +298,10 @@ func keep_inside(p):
 	return road.project(cfg,p)
 
 func grow():
-	while next_row < distance+17:
+	var horizon = distance+17
+	if encounter and not encounter.volley.is_empty():
+		horizon = maxf(horizon,encounter.last_drop+1.)
+	while next_row < horizon:
 		var j = next_row
 		next_row += 1
 		var row = group(self,Vector3(0,0,-j))
@@ -388,6 +393,10 @@ func follow_player():
 	var blend = sweeper.camera_progress()
 	cam.size = cfg.zoom+blend*1.25
 	cam.position = Vector3(0,10,body.position.z+5.65+blend*2.7)
+	if encounter and not encounter.volley.is_empty():
+		encounter.frame_fork(self)
+	elif flock.watch_entry>=0 or flock.fork_entry>=0:
+		flock.frame_approach()
 
 func align_legs():
 	park.follow()
