@@ -1,4 +1,4 @@
-extends "res://model_kit.gd"
+extends "res://scripts/view/model_kit.gd"
 
 # ART-05 / A. Local forward is -Z. Body and foot anchors belong to the simulation.
 const HEIGHT = 2.335

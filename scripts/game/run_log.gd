@@ -1,6 +1,6 @@
 extends RefCounted
 
-const VERSION = "balance.06"
+const VERSION = "road.01"
 const ROOT = "user://runs/"
 var run_seed = randi()
 var id = ""
@@ -28,7 +28,7 @@ func setup(settings,source=null):
 		cfg = source.cfg
 		mode = "replay"
 		return
-	var spec = preload("res://tuning.gd").SPEC
+	var spec = preload("res://scripts/game/tuning.gd").SPEC
 	for key in spec:
 		if not is_equal_approx(cfg[key],spec[key][1]):
 			mode = "custom"

@@ -75,6 +75,7 @@ func interrupt():
 
 func tick(dt):
 	if not actor:
+		crossing = game.road.crossing(game.cfg,crossing)
 		if game.distance<crossing-lead():
 			return
 		build()

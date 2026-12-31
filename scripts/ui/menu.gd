@@ -19,7 +19,7 @@ const POPUPS = ["settings","guide","scores"]
 var switching = false
 var pending_back = false
 var arrival = ""
-var stage = preload("res://transition.gd").new()
+var stage = preload("res://scripts/ui/transition.gd").new()
 
 func setup(root):
 	game = root

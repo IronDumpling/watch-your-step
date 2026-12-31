@@ -199,7 +199,7 @@ func forecast():
 			p = q
 	var car = game.car
 	if car.node:
-		notices.append(["汽车  迎面","短路中" if game.stop_left>0 else "行驶中",MINT])
+		notices.append(["汽车  横穿" if car.side else "汽车  迎面","短路中" if game.stop_left>0 else "行驶中",MINT])
 	elif car.next_at-d<=range_m:
 		notices.append(["汽车  迎面","%.1f 米"%maxf(0,car.next_at-d),MINT])
 		forecast_line(Vector3(0,.1,-car.next_at-5),Vector3(0,.1,-car.next_at),MINT)
@@ -218,16 +218,16 @@ func forecast():
 			forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
 		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-b.lead()-d)
 		notices.append(["自行车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
-	if game.dog_dir!=0 and (game.dog or game.next_dog-d<=range_m):
-		var route = game.dog_route_start()
-		notices.append(["狗  "+("左 → 右" if game.dog_dir>0 else "右 → 左"),"横穿中" if game.dog else "%.1f 米"%maxf(0,game.next_dog-d),cyan])
-		if not game.dog:
+	if game.canine.dog_dir!=0 and (game.canine.dog or game.canine.next_dog-d<=range_m):
+		var route = game.canine.dog_route_start()
+		notices.append(["狗  "+("左 → 右" if game.canine.dog_dir>0 else "右 → 左"),"横穿中" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
+		if not game.canine.dog:
 			forecast_line(route,Vector3(-route.x,0,route.z),cyan)
-	elif game.dog or game.next_dog-d<=range_m:
-		var p = game.dog.position if game.dog else Vector3(game.dog_x,0,-game.next_dog-6)
+	elif game.canine.dog or game.canine.next_dog-d<=range_m:
+		var p = game.canine.dog.position if game.canine.dog else Vector3(game.canine.dog_x,0,-game.canine.next_dog-6)
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
-		notices.append(["狗  "+where+"迎面","已出现" if game.dog else "%.1f 米"%maxf(0,game.next_dog-d),cyan])
-		for i in range(0 if game.dog else 6):
+		notices.append(["狗  "+where+"迎面","已出现" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
+		for i in range(0 if game.canine.dog else 6):
 			var a = game.keep_inside(p+Vector3.BACK*i)
 			var end_point = game.keep_inside(a+Vector3.BACK)
 			if -a.z<d-.6:
@@ -245,16 +245,16 @@ func forecast():
 				time_label(point,eta)
 		if soon<INF:
 			notices.append(["鸟群  下次落地","%.1f 秒"%soon,pink])
-	elif game.warning:
-		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.clock)
+	elif game.single_bird.warning:
+		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.single_bird.clock)
 		notices.append(["单鸟  落地","%.1f 秒"%eta,pink])
-		time_label(game.cam.unproject_position(game.warning.position),eta)
-	elif flock.next_at<=game.next_attack and flock.next_at-d<=range_m:
+		time_label(game.cam.unproject_position(game.single_bird.warning.position),eta)
+	elif flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
 		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),trigger_eta(flock.next_at),pink])
 		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
-	elif game.next_attack-d<=range_m:
-		notices.append(["单鸟  左 → 右",trigger_eta(game.next_attack),pink])
-		forecast_line(Vector3(-2,0,-game.next_attack),Vector3(2,0,-game.next_attack),pink)
+	elif game.single_bird.next_attack-d<=range_m:
+		notices.append(["单鸟  左 → 右",trigger_eta(game.single_bird.next_attack),pink])
+		forecast_line(Vector3(-2,0,-game.single_bird.next_attack),Vector3(2,0,-game.single_bird.next_attack),pink)
 	var y = 286
 	box(994,y,266,75+maxi(1,notices.size())*28,INK)
 	words("距触发点   /   前方 %.0f 米"%range_m,1010,y+30,17,MINT)

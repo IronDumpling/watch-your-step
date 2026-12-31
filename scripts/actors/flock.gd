@@ -42,7 +42,7 @@ func start():
 			# Aim at a single side, leaving the opposite side clear of this volley.
 			var limit = game.road_limit(d)
 			x = side*minf(1.2,limit)*(.92 if lane!=1 else .66)
-			var p = Vector3(x,0,-d)
+			var p = game.keep_inside(Vector3(x,0,-d))
 			var ring = game.group(game,p)
 			game.part(ring,Vector3.UP*.08,Vector3(1.23,.3,1.23),game.RED,3)
 			var drop = game.part(game,Vector3.ZERO,Vector3(.29,.46,.29),"ffffff",1)
@@ -75,7 +75,7 @@ func future(t,b):
 
 func tick(dt):
 	if not active:
-		if game.distance<next_at or game.warning:
+		if game.distance<next_at or game.single_bird.warning:
 			return
 		start()
 	age += dt
@@ -109,4 +109,4 @@ func tick(dt):
 		strikes.clear()
 		active=false
 		next_at=game.distance+game.cfg.flock_gap
-		game.next_attack=game.distance+game.cfg.period
+		game.single_bird.next_attack=game.distance+game.cfg.period

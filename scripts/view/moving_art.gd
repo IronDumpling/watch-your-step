@@ -1,4 +1,4 @@
-extends "res://model_kit.gd"
+extends "res://scripts/view/model_kit.gd"
 
 # Metres in local axes: width, height, length. Bird width is the spread span.
 const DOG = Vector3(.60,.90,1.15)
@@ -37,7 +37,7 @@ func puppy(root):
 		for end in [-1,1]:
 			var paw = solid(root,Vector3(side*.156,.073,end*.256),Vector3(.145,.146,.19),.068,MILK)
 			solid(paw,Vector3(0,.132,-.019),Vector3(.145,.202,.155),.07,COAT)
-			g.paws.append(g.ground.moving_carrier(g.ground.paw,Vector2(.27,.28),int(g.cfg.paw_loss),paw,Vector3(0,-.029,.047),Vector3(.158,.07,.118)))
+			g.canine.paws.append(g.ground.moving_carrier(g.ground.paw,Vector2(.27,.28),int(g.cfg.paw_loss),paw,Vector3(0,-.029,.047),Vector3(.158,.07,.118)))
 
 func trot(root,phase):
 	var body = root.get_node("Bounce")
@@ -50,7 +50,7 @@ func trot(root,phase):
 		head.get_node("Ear"+str(side)).rotation.x = .17*sin(phase*2.-1.)
 	for i in 4:
 		var angle = phase+(PI if i in [1,2] else 0.)
-		var paw = g.paws[i].stain
+		var paw = g.canine.paws[i].stain
 		paw.rotation.x = sin(angle)*.51
 		paw.position.y = .073+.058*(1.-cos(angle))
 

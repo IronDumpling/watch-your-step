@@ -102,6 +102,7 @@ func travel(dt):
 func animate(dt):
 	clock += dt
 	vehicle.position.z = -front
+	vehicle.position.x = game.road.lane(game.cfg,front)
 	var cfg = game.cfg
 	# Anticipate the entrance with the same motion law as the truck.
 	var phase = fposmod(front-(cfg.narrow_start-.5),cfg.narrow_gap)
@@ -113,7 +114,8 @@ func animate(dt):
 		extension = smoothstep(0,1,minf((phase-cfg.narrow_len)/leaving,(cfg.narrow_gap-phase)/approach))
 	if front<cfg.narrow_start-.5:
 		extension = smoothstep(0,maxf(.001,travel(cfg.fold_seconds)),cfg.narrow_start-.5-front)
-	span = lerpf(narrow,cfg.width,extension)
+	var split = game.road.divided(game.road.kind(cfg,front))
+	span = cfg.width if split else lerpf(narrow,cfg.width,extension)
 	barrier.scale = Vector3(span,lerpf(.035,1.0,1-smoothstep(.45,3.2,gap)),1)
 	stripe.scale.x = game.width_at(front)
 	for i in 2:
@@ -122,7 +124,7 @@ func animate(dt):
 		arms[i].position.x = side*(.51+length*.5)
 		arms[i].scale.x = length
 		tips[i].position.x = side*(span*.5-.09)
-		brushes[i].position = Vector3(side*.42,0,.44)
+		brushes[i].position = Vector3(side*(span*.5-.51 if split else .42),0,.44)
 		brushes[i].scale = Vector3(.87,1,.87)
 		var outer = brushes[i+2]
 		var size = clampf((span-1.45)*.49,.36,1.04)
@@ -162,7 +164,7 @@ func tick(dt):
 	speed = minf(maxf(game.cfg.sweeper_speed,game.cfg.speed_cap),speed+game.cfg.acceleration*dt)
 	gap = maxf(0,player-front)
 	# Sweep the whole traveled strip, including long frames. Never clean behind the vehicle again.
-	game.ground.clean(func(p): return absf(p.x)<=game.width_at(-p.z)*.5 and -p.z>=previous-.025 and -p.z<=front+.025)
+	game.ground.clean(func(p): return game.road.contains(game.cfg,p) and -p.z>=previous-.025 and -p.z<=front+.025)
 	animate(dt)
 	if gap<=0:
 		game.blink("ff162f")

@@ -52,7 +52,10 @@ func hit(g,a,q,p,relative):
 	var f = g.fall
 	var c = g.cfg
 	var normal = p-q
-	normal.z -= clampf(normal.z,-a.half_length,a.half_length)
+	if a.get("lateral",false):
+		normal.x -= clampf(normal.x,-a.half_length,a.half_length)
+	else:
+		normal.z -= clampf(normal.z,-a.half_length,a.half_length)
 	var kick = impulse(c,a.mass,relative,normal)
 	var strength = kick.length()
 	var feedback = clampf(strength/c.b_interrupt,.08,1.)
@@ -110,10 +113,7 @@ func constrained(g,p,q):
 	# At a narrowing the lip blocks forward motion, never pull sideways
 	# through the verge. Stay on the same connected piece of road.
 	q.z = minf(0.,q.z)
-	var limit = g.road_limit(-q.z)
-	if absf(q.x)>limit and absf(p.x)>limit:
-		q.z = p.z
-	q = g.keep_inside(q)
+	q = g.road.move(g.cfg,p,q,false,p.distance_to(q)+.0001)
 	return q if g.ground.support(q) else p
 
 func sample(g,p):

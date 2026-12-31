@@ -1,7 +1,7 @@
 extends RefCounted
 
 enum { WALK, DROP, WAIT, CRAWL, RISE, SLIDE }
-var slide = preload("res://slide.gd").new()
+var slide = preload("res://scripts/player/slide.gd").new()
 var state = WALK
 var pending = false
 var event = 0
@@ -73,8 +73,7 @@ func supports(g,p):
 		var x = g.cfg.b_hand_x if i<2 else g.cfg.b_knee_x
 		var z = g.cfg.b_palm if i<2 else g.cfg.b_knee
 		var q = p+Vector3(x*(2*(i%2)-1),0,-z)
-		var edge = g.road_limit(-q.z)+.5-contacts[i].size.x*.5
-		q.x = clampf(q.x,-edge,edge)
+		q = g.road.project(g.cfg,q,contacts[i].size.x*.5,p.x)
 		result.append(q)
 	return result
 
@@ -105,11 +104,11 @@ func preview(g,theta):
 	# Stop before a narrowing if moving sideways to fit would exceed the crawl.
 	for i in range(1,13):
 		var raw = center.lerp(goal,i/12.)
-		var q = g.keep_inside(raw)
+		var q = g.road.project(g.cfg,raw,.5,center.x)
 		if q.distance_to(center)>reach+.0001 or absf(q.x-raw.x)>reach:
 			goal = center.lerp(goal,(i-1)/12.)
 			break
-	goal = g.keep_inside(goal)
+	goal = g.road.move(g.cfg,center,goal,false,reach)
 	length = center.distance_to(goal)
 	g.target = goal
 	marker.show()

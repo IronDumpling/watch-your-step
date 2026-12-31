@@ -44,7 +44,7 @@ func run():
 		cfg.first_item = settings[0]
 		cfg.zone_length = settings[1]
 		for seed_id in 64:
-			var c = preload("res://course.gd").new()
+			var c = preload("res://scripts/world/course.gd").new()
 			c.rng.seed = seed_id
 			var fixed = 0
 			for start in range(0,1080,c.BLOCK):

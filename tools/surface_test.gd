@@ -90,12 +90,12 @@ func run():
 	g.spawn_item(g.rows.filter(func(r):return r.position.z==-1).front(),1.13,0)
 	g.walker.tick(7.35)
 	assert(floor_data.patches.any(func(p):return p.node.global_position.x>2.25 and p.size.x>.4))
-	g.next_dog = 0
+	g.canine.next_dog = 0
 	g.cfg.dog_ahead = 5
-	g.dog_dir = 1
+	g.canine.dog_dir = 1
 	g.spawn_item(g.rows.filter(func(r):return r.position.z==-5).front(),1.32,1)
-	g.run_dog(g.DOG_ENTRY)
-	g.run_dog(4.9/g.cfg.speed)
+	g.canine.tick(g.canine.DOG_ENTRY)
+	g.canine.tick(4.9/g.cfg.speed)
 	assert(floor_data.patches.any(func(p):return p.node.global_position.x>2.25 and p.size.x<.3 and p.node.global_position.z< -4.5))
 	print("PASS real bicycle prediction, pedestrian soles and dog paws outside the road")
 	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":

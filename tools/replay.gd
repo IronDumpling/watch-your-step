@@ -16,7 +16,7 @@ func verify():
 	if not file:
 		return fail("Cannot open replay")
 	var header = file.get_var()
-	if not header is Dictionary or header.get("version")!=preload("res://run_log.gd").VERSION or header.get("engine")!=Engine.get_version_info().string:
+	if not header is Dictionary or header.get("version")!=preload("res://scripts/game/run_log.gd").VERSION or header.get("engine")!=Engine.get_version_info().string:
 		return fail("Incompatible replay")
 	var g = load("res://Main.tscn").instantiate()
 	g.replay_source = header

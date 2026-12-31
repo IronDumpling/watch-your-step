@@ -1,28 +1,30 @@
 extends Node3D
 
-var park = preload("res://park.gd").new()
+var park = preload("res://scripts/view/park.gd").new()
 var cam = Camera3D.new()
-var art = preload("res://moving_art.gd").new()
-var hero = preload("res://hero.gd").new()
+var art = preload("res://scripts/view/moving_art.gd").new()
+var hero = preload("res://scripts/view/hero.gd").new()
 var body = Node3D.new()
 var crown_height = 0.0
-var flock = preload("res://flock.gd").new()
-var course = preload("res://course.gd").new()
+var flock = preload("res://scripts/actors/flock.gd").new()
+var canine = preload("res://scripts/actors/dog.gd").new()
+var single_bird = preload("res://scripts/actors/single_bird.gd").new()
+var rewards = preload("res://scripts/items/rewards.gd").new()
+var course = preload("res://scripts/world/course.gd").new()
 var feet = []
 var jump_starts = []
 var jump_center = Vector3.ZERO
 var sole_marks = []
 var gathering = 0.0
-var ground = preload("res://ground.gd").new()
-var shoes = preload("res://shoes.gd").new()
-var paws = []
-var dog_stride = 0.0
-var dog_pair = 0
+var ground = preload("res://scripts/world/ground.gd").new()
+var shoes = preload("res://scripts/player/shoes.gd").new()
 var legs = []
 var side = 0
-var fall = preload("res://fall.gd").new()
-var recovery = preload("res://recovery.gd").new()
-var balance = preload("res://balance.gd").new()
+var fall = preload("res://scripts/player/fall.gd").new()
+var road = preload("res://scripts/world/road.gd").new()
+var road_art = preload("res://scripts/view/road_art.gd").new()
+var recovery = preload("res://scripts/player/recovery.gd").new()
+var balance = preload("res://scripts/player/balance.gd").new()
 var aim = Node3D.new()
 var ring
 var charge = -1.0
@@ -32,48 +34,35 @@ var target = Vector3.ZERO
 var rows = []
 var objects = []
 var next_row = -5
-var impact = preload("res://impact.gd").new()
-var recoil = preload("res://recoil.gd").new()
+var impact = preload("res://scripts/view/impact.gd").new()
+var recoil = preload("res://scripts/player/recoil.gd").new()
 var furthest = 0.0
 var distance = 0.0:
 	set(value):
 		distance = value
 		furthest = maxf(furthest,value)
-var panel = preload("res://tuning.gd").new()
+var panel = preload("res://scripts/game/tuning.gd").new()
 var cfg
-var sweeper = preload("res://sweeper.gd").new()
-var movers = preload("res://movers.gd").new()
-var car = preload("res://car.gd").new()
-var traffic = preload("res://traffic.gd").new()
-var health = preload("res://health.gd").new()
-var stride = preload("res://stride.gd").new()
-var journal = preload("res://run_log.gd").new()
+var sweeper = preload("res://scripts/actors/sweeper.gd").new()
+var movers = preload("res://scripts/actors/movers.gd").new()
+var car = preload("res://scripts/actors/car.gd").new()
+var traffic = preload("res://scripts/actors/traffic.gd").new()
+var health = preload("res://scripts/player/health.gd").new()
+var stride = preload("res://scripts/player/stride.gd").new()
+var journal = preload("res://scripts/game/run_log.gd").new()
 var show_input = false
 var replay_source
-var dogs = RandomNumberGenerator.new()
-var bonus_pool = preload("res://course.gd").new()
 const CLOCK = 5
 const VACUUM = 6
 var held = 0
-var suction = preload("res://vacuum.gd").new()
+var suction = preload("res://scripts/items/vacuum.gd").new()
 var overlap = MeshInstance3D.new()
 var vacuum_left = 0.0
 var stop_left = 0.0
 var slow_left = 0.0
 var elapsed = 0.0
-var dog
-var dog_x = 0.0
-var walker = preload("res://pedestrian.gd").new()
-var next_dog
-var dog_entry = 0.0
-var bird_start_x
-var dog_number = 0
-var dog_dir = 0
-var dog_extra = 0.0
-var dog_called = false
+var walker = preload("res://scripts/actors/pedestrian.gd").new()
 var departing = []
-const DOG_ENTRY = 1.6
-var dog_trail
 
 var last_charge = 0.0
 var feedback = ""
@@ -82,17 +71,12 @@ const PURPLE = "a460ff"
 
 var dead = false
 var scores = []
-var bird
-var warning
-var drop
-var clock = 0.0
-var next_attack = 18.0
 
 
-var menu = preload("res://menu.gd").new()
-var sound = preload("res://sound.gd").new()
+var menu = preload("res://scripts/ui/menu.gd").new()
+var sound = preload("res://scripts/view/sound.gd").new()
 var end_reason = ""
-var radar = preload("res://radar.gd").new()
+var radar = preload("res://scripts/items/radar.gd").new()
 var scan_left = 0.0:
 	set(value):
 		var toggle = (scan_left>0)!=(value>0)
@@ -112,7 +96,7 @@ const NAVY = "19334a"
 const GOLD = "ffbf23"
 
 
-var hud = preload("res://hud.gd").new()
+var hud = preload("res://scripts/ui/hud.gd").new()
 var pending_colors = []
 var flash = ColorRect.new()
 var pulse: Tween
@@ -232,8 +216,7 @@ func _ready():
 	course.zone_length = int(cfg.zone_length)
 	course.rng.seed = journal.run_seed
 	course.decoration.seed = journal.run_seed+1
-	dogs.seed = journal.run_seed+2
-	bonus_pool.rng.seed = journal.run_seed+3
+	rewards.setup(self)
 	ground.setup(self)
 	suction.setup(self)
 	movers.setup(self)
@@ -245,9 +228,8 @@ func _ready():
 	flock.setup(self)
 	sweeper.game = self
 	health.reset(cfg)
-	next_attack = cfg.bird
-	next_dog = cfg.dog
-	plan_dog()
+	single_bird.setup(self)
+	canine.setup(self)
 	walker.setup(self)
 	Input.use_accumulated_input = false
 	add_child(cam)
@@ -301,9 +283,7 @@ func road_limit(d):
 	return (minf(width_at(d-.499),width_at(d+.499))-1)*.5
 
 func keep_inside(p):
-	var bound = road_limit(-p.z)
-	p.x = clampf(p.x,-bound,bound)
-	return p
+	return road.project(cfg,p)
 
 func grow():
 	while next_row < distance+17:
@@ -316,6 +296,11 @@ func grow():
 		var narrow = width<cfg.width
 		var zone = course.environment(j)
 		ground.set_surfaces(row,width,zone)
+		var k = road.kind(cfg,j)
+		if k not in [road.FULL,road.CENTER]:
+			road_art.paint(self,row,j,zone,k)
+			course.populate(self,row,j)
+			continue
 		if zone==0:
 			park.tile(row,j,0,width)
 		else:
@@ -329,7 +314,7 @@ func grow():
 				part(row,Vector3(i*(edge+.62),.025,0),Vector3(.24,.15,.97),"ff862f" if narrow else "fff2ce")
 			if narrow:
 				part(row,Vector3(i*(edge+.62),.112,0),Vector3(.23,.025,.39),"fff2ce").rotation.y = i*.26
-			if width_at(j+1)<width:
+			if width_at(j+1)<width and road.kind(cfg,j+1)==road.CENTER:
 				var span = (width-width_at(j+1))*.5
 				part(row,Vector3(i*(width-span)*.5,.05,-.4),Vector3(span,.1,.2),"ff862f")
 			if zone==0:
@@ -347,37 +332,7 @@ func grow():
 	objects = objects.filter(func(n): return n.global_position.z < -distance+6)
 
 func spawn_item(row,x,k):
-	k = health.resolve(k,-row.position.z,cfg)
-	record("spawn","%d %.5f %.5f"%[k,x,-row.position.z])
-	var n = group(row,Vector3(x,0,0))
-	n.set_meta("kind",k)
-	if k<3:
-		n.scale = Vector3(1.20,1,1.20)
-		ground.pile(n,k)
-	else:
-		objects.append(n)
-	if k==2:
-		for i in range(5):
-			part(n,Vector3(cos(i*2.5)*.21,.045,sin(i*2.5)*.21),Vector3(.47,.12,.43),"fffefa",1)
-		part(n,Vector3(0,.09,0),Vector3(.35,.12,.33),"575746",1)
-	elif k<2:
-		for i in range(3):
-			var w = .83-i*.2
-			part(n,Vector3(.065*i,.14+i*.16,0),Vector3(w,.35,w),"81442c" if k==0 else "513128",1 if k==0 else 2)
-	elif k==3:
-		heart_pickup(n)
-	else:
-		var c = shoes.COLORS.get(k,{5:PURPLE,6:"0ed9ef",11:GOLD,12:"38cfff",13:"00c887"}.get(k,GOLD))
-		part(n,Vector3(0,.04,0),Vector3(.99,.25,.99),c,3)
-		var sprite = Sprite3D.new()
-		n.add_child(sprite)
-		sprite.texture = hud.items[k]
-		sprite.pixel_size = .0072
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.position.y = .55
-	if course.environment(-row.position.z)==0:
-		park.shade(n,1.1,1.0)
-	return n
+	return rewards.spawn_item(row,x,k)
 
 func stride_duration():
 	return cfg.jump_time if shoes.kind==9 else cfg.swing/stride.pace(self)
@@ -473,14 +428,7 @@ func preview(launch=false):
 	var length = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*length
 	var intended = target
-	target = keep_inside(target)
-	# Use the remaining length to approach the entrance without snapping sideways.
-	if target.distance_to(base)>length+.0001:
-		var dx = clampf(target.x-base.x,-length,length)
-		var forward = sqrt(maxf(0,length*length-dx*dx))
-		target = base+Vector3(dx,0,-forward)
-		if absf(target.x)>road_limit(-target.z):
-			target.z = base.z
+	target = road.move(cfg,base,target,shoes.kind==9,length)
 	balance.predict(self,base,intended,launch)
 	update_marker()
 
@@ -621,37 +569,7 @@ func step():
 	aim.visible = shoes.kind==9
 
 func reward(k,screen_origin=null):
-	record("pickup",k)
-	var animate = screen_origin!=null
-	feedback = ""
-	if k==11:
-		if health.expand():
-			sound.play("get")
-			blink("ffc43d")
-			record("expand",health.capacity)
-		else:
-			feedback = "容量已满"
-			animate = false
-	elif k==3:
-		var before = health.hp
-		change_lives(int(cfg.extra))
-		animate = animate and health.hp>before
-		if health.hp==before:
-			feedback = "红心已满"
-	elif k in shoes.TYPES:
-		shoes.equip(k)
-		if k==9:
-			jump_center = Vector3(body.position.x,0,body.position.z)
-			gathering = .19
-	else:
-		if held:
-			hud.release_item(held,hud.ACTIVE_SLOT,"swap")
-		held = k
-	if animate:
-		hud.fly_item(k,screen_origin)
-	if k not in [3,11]:
-		sound.play("get")
-	feedback_time = 1.3 if feedback!="" else 0
+	rewards.reward(k,screen_origin)
 
 func activate():
 	if not held:
@@ -757,6 +675,8 @@ func show_results():
 	menu.open("over")
 
 func bird_pile(p):
+	if not road.contains(cfg,p):
+		return
 	sound.play("drop")
 	for row in rows:
 		if absf(row.position.z-p.z)<=.5:
@@ -796,169 +716,6 @@ func exits(dt):
 func flap(node,phase):
 	art.flap(node,phase)
 
-func bird_future(t):
-	var p = bird.position
-	p.x = bird_start_x+(clock+t)*(warning.position.x-bird_start_x)/cfg.flight
-	return p
-
-func interrupt_bird(source):
-	if bird!=source:
-		return
-	bird = null
-	if clock<cfg.flight:
-		clear_attack()
-
-func clear_attack():
-	warning.queue_free()
-	drop.queue_free()
-	warning = null
-	drop = null
-	next_attack = distance+cfg.period
-
-func aerial(dt):
-	flock.tick(dt)
-	if flock.active:
-		return
-	if not warning and distance>=next_attack:
-		clock = 0
-		bird_start_x = -side_edge()
-		bird = group(self,Vector3(bird_start_x,cfg.bird_height,body.position.z))
-		movers.register(bird,"飞鸟",cfg.bird_radius,-cfg.bird_thickness*.5,cfg.bird_thickness*.5,bird_future,{"impact_sound":"hit_bird","coins":2,"mass":cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
-		sound.cue("bird",-1,bird)
-		warning = group(self,Vector3(body.position.x,0,body.position.z))
-		part(warning,Vector3.UP*.06,Vector3(cfg.radius*2,.28,cfg.radius*2),RED,3)
-		art.gull(bird,cfg.bird_thickness,1)
-		drop = part(self,Vector3.ZERO,Vector3(.25,.46,.25),"ffffff",1)
-		drop.hide()
-	if not warning:
-		return
-	clock += dt
-	var speed = (warning.position.x-bird_start_x)/cfg.flight
-	if bird:
-		bird.position = bird_future(0)
-		flap(bird,clock*16)
-	if clock>=cfg.flight:
-		drop.show()
-		drop.position = warning.position+Vector3.UP*cfg.bird_height*(1-(clock-cfg.flight)/cfg.fall)
-	if clock>=cfg.flight+cfg.fall:
-		var p = warning.position
-		var edge = road_limit(-p.z)
-		p.x = clampf(p.x,-edge,edge)
-		if Vector2(body.position.x-p.x,body.position.z-p.z).length()<cfg.radius:
-			damage("被鸟粪击中")
-		bird_pile(p)
-		if bird:
-			depart(bird,Vector3.RIGHT*speed,clock*16)
-			bird = null
-		clear_attack()
-
-func plan_dog():
-	dog_number += 1
-	dog_dir = 0
-	if cfg.dog_cross>0 and dog_number%int(cfg.dog_cross)==0:
-		dog_dir = 1 if dogs.randi()%2 else -1
-	var edge = road_limit(next_dog+6)
-	dog_x = dogs.randf_range(-edge,edge)
-
-func interrupt_dog():
-	dog = null
-	next_dog = distance+cfg.repeat
-	plan_dog()
-
-# Contact spacing and deposits use distance along the same path in either direction.
-func dog_axis():
-	return Vector3.RIGHT*dog_dir if dog_dir else Vector3.BACK
-
-func dog_route_start():
-	if dog_dir:
-		var d = next_dog+cfg.dog_ahead
-		return Vector3(-dog_dir*width_at(d)*.5,0,-d)
-	return Vector3(dog_x,0,-next_dog-6)
-
-func dog_paw(center,foot):
-	var offset = dog.basis*foot.stain.position
-	return center+Vector3(offset.x,0,offset.z)
-
-func dog_drop_allowed(p):
-	return absf(p.x)<=road_limit(-p.z) and not objects.any(func(n):return n.global_position.distance_to(p)<1)
-
-func dog_contacts(old_pos):
-	var travel = (dog.position-old_pos).dot(dog_axis())
-	while dog_stride<=travel:
-		var center = old_pos.lerp(dog.position,dog_stride/maxf(.00001,travel))
-		for i in [[0,3],[1,2]][dog_pair]:
-			var foot = paws[i]
-			var p = dog_paw(center,foot)
-			movers.touch(foot,p)
-		dog_pair = 1-dog_pair
-		dog_stride += .35
-	dog_stride -= travel
-
-func dog_future(t):
-	var p = dog.position
-	if dog_entry>0:
-		var left = maxf(0,dog_entry-t)
-		p = dog_route_start()-dog_axis()*(left*cfg.speed+dog_extra*pow(left/DOG_ENTRY,2))
-		t = maxf(0,t-dog_entry)
-	p += dog_axis()*t*cfg.speed
-	return p if dog_dir or t==0 else keep_inside(p)
-
-func run_dog(dt):
-	if not dog and distance>=next_dog:
-		dog_entry = DOG_ENTRY
-		dog_called = false
-		var top = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(Vector2.ZERO),cam.project_ray_normal(Vector2.ZERO))
-		var start = dog_route_start()
-		var span = side_edge()-absf(start.x) if dog_dir else start.z-top.z+1.2
-		dog_extra = maxf(0,span-DOG_ENTRY*cfg.speed)
-		dog = group(self,start-dog_axis()*(DOG_ENTRY*cfg.speed+dog_extra))
-		dog.rotation.y = dog_dir*PI*.5
-		sound.cue("dog",clampf(dog.position.x/maxf(.5,road_limit(-start.z)),-1,1),dog)
-		dog_trail = width_at(-start.z)*.5+.86 if dog_dir else 1.4
-		paws.clear()
-		dog_stride = 0
-		dog_pair = 0
-		art.puppy(dog)
-		for foot in paws:
-			foot.yaw = dog.rotation.y
-		# Align the approach gait with the original first pair at the road edge.
-		var approach = (start-dog.position).dot(dog_axis())
-		var strides = floori(approach/.35)
-		dog_stride = approach-strides*.35
-		dog_pair = strides%2
-		movers.register(dog,"狗狗",cfg.precision,0,art.DOG.y,dog_future,{"impact_sound":"hit_dog","mass":cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
-	if dog:
-		if dog_entry>0:
-			var elapsed = minf(dt,dog_entry)
-			var entry_from = dog.position
-			dog.position = dog_future(elapsed)
-			dog_contacts(entry_from)
-			dog_entry -= elapsed
-			dt -= elapsed
-			if dog_entry>0:
-				art.trot(dog,TAU*(dog_stride/.7)+PI*dog_pair)
-				return
-		if not dog_called and (dog_dir!=0 or dog.position.z>=body.position.z-3):
-			dog_called = true
-			sound.cue("dog",dog.position.x/maxf(.5,road_limit(-dog.position.z)),dog)
-		var old_pos = dog.position
-		dog.position = dog_future(dt)
-		dog_contacts(old_pos)
-		art.trot(dog,TAU*(dog_stride/.7)+PI*dog_pair)
-		var travel = (dog.position-dog_route_start()).dot(dog_axis())
-		while travel>=dog_trail:
-			var p = dog.position-dog_axis()*(travel-dog_trail+.86)
-			dog_trail += cfg.trail
-			if dog_drop_allowed(p) and not ground.at(p):
-				for row in rows:
-					if absf(row.position.z-p.z)<=.5:
-						spawn_item(row,p.x,1).global_position = p
-						break
-		if (dog_dir and dog.position.x*dog_dir>=side_edge()) or below_screen(dog,.62,1.14):
-			movers.remove(dog)
-			dog.queue_free()
-			interrupt_dog()
-
 func _process(delta):
 	if menu.visible or panel.visible:
 		return
@@ -976,7 +733,7 @@ func jump_height(t):
 	return 4.0*t*(1.0-t)*cfg.jump_height
 
 func resolve_movers(dt):
-	aerial(dt)
+	single_bird.tick(dt)
 	if not dead:
 		movers.collide()
 		if not recovery.active:
@@ -1002,7 +759,7 @@ func advance(delta):
 		sweep(minf(delta,vacuum_left))
 		vacuum_left = maxf(0,vacuum_left-delta)
 	exits(dt)
-	run_dog(dt)
+	canine.tick(dt)
 	recoil.settle(self,delta)
 	if recoil.active and (recoil.hold>0 or recoil.duration<=0):
 		hero.animate(0)

@@ -148,6 +148,7 @@ func interrupt():
 
 func tick(dt):
 	if not bike:
+		next_crossing = game.road.crossing(game.cfg,next_crossing)
 		if next_crossing-game.distance>lead():
 			return
 		for row in game.rows:

@@ -3,7 +3,7 @@ extends RefCounted
 # All positions are in road space. Path callbacks take future simulation seconds.
 var wallet_path = "user://balance-wallet.cfg"
 var game
-var fx = preload("res://mover_fx.gd").new()
+var fx = preload("res://scripts/view/mover_fx.gd").new()
 var actors = []
 var controllers = []
 var electric_dt = 0.0
@@ -34,7 +34,7 @@ func register(node,label,radius,bottom,top,path:Callable,options={}):
 	var a = {"node":node,"coins":options.get("coins",1),"push_scale":options.get("push_scale",1.),"impact_sound":options.get("impact_sound","hit_default"),"mass":options.get("mass",1.0),"label":label,"radius":radius,"bottom":bottom,"top":top,
 		"path":path,"before":node.position,"paid":false,"interrupt":options.get("interrupt",Callable()),"marker":null,
 		"automatic":options.get("automatic",true),"electric":options.get("electric",false),"air":options.get("air",false),
-		"half_length":options.get("half_length",0.0),"carrier":null,"sample":null}
+		"lateral":options.get("lateral",false),"half_length":options.get("half_length",0.0),"carrier":null,"sample":null}
 	# Feet and wheels can supply their own contact pattern. Otherwise sample the base.
 	if not options.get("custom_contacts",false):
 		a.carrier = game.ground.carrier(game.ground.sole,Vector2(.27,.46),int(game.cfg.foot_loss))
@@ -94,9 +94,14 @@ func begin_frame():
 func overlaps(a,q,p,low,high,radius):
 	if high<q.y+a.bottom or low>q.y+a.top:
 		return false
-	var z = maxf(0,absf(p.z-q.z)-a.half_length)
+	var x = absf(p.x-q.x)
+	var z = absf(p.z-q.z)
+	if a.get("lateral",false):
+		x = maxf(0,x-a.half_length)
+	else:
+		z = maxf(0,z-a.half_length)
 	var r = a.radius+radius
-	return (p.x-q.x)*(p.x-q.x)+z*z<=r*r
+	return x*x+z*z<=r*r
 
 func body_overlap(a,q,p,low):
 	return overlaps(a,q,p,low,p.y+lerpf(game.crown_height,game.cfg.b_top,game.fall.weight),game.cfg.body_radius)
@@ -230,7 +235,7 @@ func collect(a,origin=null):
 		if file.save(wallet_path)!=OK:
 			push_warning("装扮代币保存失败")
 	var d = game.distance
-	var prize = game.health.resolve(game.bonus_pool.reward(game.cfg,d),d,game.cfg)
+	var prize = game.rewards.collision_prize(d)
 	if origin!=null:
 		for i in coins:
 			game.hud.fly_coin(origin)

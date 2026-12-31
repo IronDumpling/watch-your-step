@@ -100,10 +100,10 @@ func run():
 	g.car.node = null
 	s.mix_motor()
 	assert(not s.motor[0].playing)
-	g.next_attack = 0
-	g.aerial(0)
-	g.clock = g.cfg.flight-g.cfg.jump_time*.5
-	g.bird.position = g.bird_future(0)
+	g.single_bird.next_attack = 0
+	g.single_bird.tick(0)
+	g.single_bird.clock = g.cfg.flight-g.cfg.jump_time*.5
+	g.single_bird.bird.position = g.single_bird.bird_future(0)
 	g.charge = .25
 	g.target = Vector3(0,0,-.42)
 	var bird = g.movers.actors.back()
@@ -112,5 +112,10 @@ func run():
 	assert(fx.targeted(bird))
 	bird.paid = true
 	assert(not fx.targeted(bird))
+	for voice in s.voices+s.motor:
+		voice.stop()
+	# Allow the audio server to release pending playbacks before test shutdown.
+	OS.delay_msec(100)
+	await process_frame
 	print("PASS engine distance, pan, mute, pause, EMP x2, restart, ring fades, jump target")
 	quit()

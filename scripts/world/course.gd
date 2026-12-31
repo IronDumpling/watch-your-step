@@ -18,10 +18,8 @@ func shuffle_rows(rows):
 		rows[j] = tmp
 
 static func width_for(cfg,d):
-	var offset = floori(d+.5)-int(cfg.narrow_start)
-	if offset>=0 and offset%int(cfg.narrow_gap)<cfg.narrow_len:
-		return minf(cfg.width,cfg.narrow_width)
-	return cfg.width
+	var spans = preload("res://scripts/world/road.gd").spans(cfg,d)
+	return spans.back().y-spans.front().x
 var last_shoe = -1000
 var last_item = -1
 var last_heart = -1000
@@ -93,8 +91,13 @@ func plan_block(game,start):
 		if d==first:
 			continue
 		var crossing = d>=cfg.crossing and (d-int(cfg.crossing))%int(cfg.cross_gap)==0
+		var terrain = game.road.kind(cfg,d)
+		if terrain==game.road.JUNCTION or (terrain!=game.road.kind(cfg,d-1) or terrain!=game.road.kind(cfg,d+1)) and d>=random_start(cfg):
+			continue
 		if not crossing and d>=random_start(cfg):
 			gifts.append(d)
+		if game.road.divided(terrain):
+			continue
 		var width = game.width_at(d)
 		var local = d%zone_length
 		if d<cfg.first_pile or local>=zone_length-cfg.zone_rest or abs(d-first)<=1:
@@ -187,13 +190,19 @@ func plan_block(game,start):
 			last_item = item
 			plan[d]=[[clampf(route+rng.randf_range(-.16,.16),-edge,edge),item]]
 
+func placement_x(cfg,d,seed_id,offset):
+	var spans = preload("res://scripts/world/road.gd").spans(cfg,d)
+	var s = spans.back() if spans.size()>1 and (d+int(seed_id))%2 else spans.front()
+	return clampf(offset+(s.x+s.y)*.5,s.x+.5,s.y-.5)
+
 func populate(game,row,d):
 	if d<0:
 		return
 	if d%BLOCK==0:
 		plan_block(game,d)
 	for entry in plan.get(d,[]):
-		game.spawn_item(row,entry[0],entry[1])
+		var x = placement_x(game.cfg,d,game.journal.run_seed,entry[0])
+		game.spawn_item(row,x,entry[1])
 
 func scenery(g,row,d,side,edge):
 	# Keep the crossing clear of trees, buildings and street furniture.

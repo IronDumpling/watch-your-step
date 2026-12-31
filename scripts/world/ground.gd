@@ -124,6 +124,10 @@ func set_surfaces(row,width,zone):
 		if zone!=2: # Water beside the seaside boardwalk does not support prints.
 			spans.append(Vector3(edge,edge+9,-.02))
 	row.set_meta("surfaces",spans)
+	var d = -row.position.z
+	var k = game.road.kind(game.cfg,d)
+	if k not in [game.road.FULL,game.road.CENTER]:
+		row.set_meta("deck",k)
 
 func support(p) -> Array:
 	if absf(p.y)>CONTACT_EPSILON:
@@ -132,6 +136,13 @@ func support(p) -> Array:
 	for row in game.rows:
 		if row.position.z!=z or row.is_queued_for_deletion():
 			continue
+		if row.has_meta("deck"):
+			var k = row.get_meta("deck")
+			if k==game.road.JUNCTION or game.road.contains(game.cfg,p):
+				return [row,0.]
+			if k==game.road.BRIDGE or game.road.divided(k) or game.course.environment(-row.position.z)==2:
+				return []
+			return [row,-.02] if absf(p.x)<12 else []
 		for span in row.get_meta("surfaces",[]):
 			if absf(p.x)>=span.x and absf(p.x)<=span.y:
 				return [row,span.z]

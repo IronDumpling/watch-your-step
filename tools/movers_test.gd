@@ -66,7 +66,7 @@ func run():
 	var coin = {"paid":false,"label":"测试","marker":null}
 	g.movers.collect(coin)
 	g.movers.collect(coin)
-	var reader = load("res://movers.gd").new()
+	var reader = load("res://scripts/actors/movers.gd").new()
 	reader.wallet_path = wallet
 	reader.setup(g)
 	assert(reader.balance==1)
@@ -90,15 +90,15 @@ func run():
 	g = fixture()
 	g.traffic.next_crossing = 0
 	g.walker.crossing = 0
-	g.next_dog = 0
-	g.dog_x = 0
-	g.run_dog(0)
+	g.canine.next_dog = 0
+	g.canine.dog_x = 0
+	g.canine.tick(0)
 	g.traffic.tick(0)
 	g.walker.tick(0)
 	assert(g.movers.actors.size()==3)
 	for a in g.movers.actors:
 		var p = g.movers.future(a,.1)
-		g.run_dog(.1)
+		g.canine.tick(.1)
 		g.walker.tick(.1)
 		g.traffic.tick(.1)
 		assert(a.node.position.is_equal_approx(p))
@@ -107,22 +107,22 @@ func run():
 		g.movers.landing(a.node.position,0,true)
 	assert(g.movers.earned==3 and g.movers.pending.size()==3)
 	assert(g.movers.actors.is_empty() and g.movers.fx.flights.size()==3)
-	assert(not g.dog and not g.walker.actor and not g.traffic.bike)
+	assert(not g.canine.dog and not g.walker.actor and not g.traffic.bike)
 	g.movers.payout()
 	assert(g.movers.pending.is_empty() and g.held>0)
 	g.free()
 
 	g = fixture()
-	g.next_attack = 0
-	g.aerial(0)
+	g.single_bird.next_attack = 0
+	g.single_bird.tick(0)
 	g.advance(g.cfg.flight)
 	assert(g.movers.earned==0)
 	g.reward(9)
 	g.swing = 0
 	g.jump_starts = [g.feet[0].position,g.feet[1].position]
 	g.target = Vector3(0,0,-.3)
-	g.clock = g.cfg.flight-g.cfg.jump_time*.5
-	g.bird.position = g.bird_future(0)
+	g.single_bird.clock = g.cfg.flight-g.cfg.jump_time*.5
+	g.single_bird.bird.position = g.single_bird.bird_future(0)
 	g.advance(g.cfg.jump_time*.5)
 	assert(g.movers.earned==2 and g.movers.pending.size()==1 and g.hud.in_transit==2)
 	g.advance(g.cfg.jump_time*.5)

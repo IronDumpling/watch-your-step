@@ -63,18 +63,18 @@ func run():
 	fx.fly(.28)
 	await snap("bike_hit")
 	fx.fly(.6)
-	g.next_attack = 0
-	g.aerial(0)
+	g.single_bird.next_attack = 0
+	g.single_bird.tick(0)
 	var bird = g.movers.actors.back()
 	g.movers.launch(bird)
-	assert(not g.bird and not g.warning)
-	g.next_attack = 0
-	g.aerial(g.cfg.flight)
+	assert(not g.single_bird.bird and not g.single_bird.warning)
+	g.single_bird.next_attack = 0
+	g.single_bird.tick(g.cfg.flight)
 	g.movers.launch(g.movers.actors.back())
-	assert(not g.bird and g.warning and g.drop.visible)
-	g.warning.position.x += 1.5
-	g.aerial(g.cfg.fall+.01)
-	assert(not g.warning and not g.ground.patches.is_empty())
+	assert(not g.single_bird.bird and g.single_bird.warning and g.single_bird.drop.visible)
+	g.single_bird.warning.position.x += 1.5
+	g.single_bird.tick(g.cfg.fall+.01)
+	assert(not g.single_bird.warning and not g.ground.patches.is_empty())
 	g.flock.start()
 	var attack = g.flock.strikes[0]
 	for a in g.movers.actors.duplicate():

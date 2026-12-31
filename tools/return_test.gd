@@ -20,10 +20,10 @@ func run():
 		g.car.build()
 		var car = g.car.node
 		car.position = Vector3(.56,0,-3.65)
-		g.next_dog = 0
-		g.run_dog(0)
-		g.dog.position = Vector3(-1.21,0,-1.9)
-		var tracked = [car,g.dog]
+		g.canine.next_dog = 0
+		g.canine.tick(0)
+		g.canine.dog.position = Vector3(-1.21,0,-1.9)
+		var tracked = [car,g.canine.dog]
 		if from_results:
 			g.traffic.next_crossing = 2
 			g.traffic.tick(0)

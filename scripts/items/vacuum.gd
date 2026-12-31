@@ -14,7 +14,7 @@ uniform float radius;
 uniform float half_angle;
 uniform float phase;
 uniform float row_offset;
-uniform float widths[10];
+uniform vec4 decks[10];
 uniform float opacity;
 varying vec3 world;
 void vertex(){
@@ -26,7 +26,9 @@ void fragment(){
 	int row = clamp(int(floor(forward+row_offset)),0,9);
 	float r = length(vec2(p.x,forward))/radius;
 	float angle = atan(p.x,max(forward,0.0001))/half_angle;
-	if (abs(world.x)>widths[row] || abs(angle)>1.0 || r>1.0) discard;
+	vec4 bounds = decks[row];
+	bool on_path = (world.x>=bounds.x && world.x<=bounds.y) || (world.x>=bounds.z && world.x<=bounds.w);
+	if (!on_path || abs(angle)>1.0 || r>1.0) discard;
 	float edge = smoothstep(.84,1.,abs(angle));
 	float rim = smoothstep(.95,.996,r);
 	float lane = (angle+1.)*9. + sin(r*6.0+phase*2.)*.18;
@@ -64,7 +66,7 @@ func contains(p):
 	var d = p-origin()
 	d.y = 0
 	var distance = d.length()
-	return absf(p.x)<=game.width_at(-p.z)*.5 and distance<=game.cfg.vac_range and -d.z>=distance*cos(deg_to_rad(game.cfg.vac_angle*.5))
+	return game.road.contains(game.cfg,p) and distance<=game.cfg.vac_range and -d.z>=distance*cos(deg_to_rad(game.cfg.vac_angle*.5))
 
 # Work in mirrored coordinates (side, forward). The nearest point on the
 # sector is on either the outer arc or the radial edge when outside its angle.
@@ -74,7 +76,12 @@ func overlaps(patch, intake, radius, edge):
 	var forward = intake.z-p.z
 	if forward < -half.y or forward > radius+half.y:
 		return false
-	var width = game.width_at(-p.z)*.5
+	for span in game.road.spans(game.cfg,-p.z):
+		if span_overlap(patch,intake,radius,edge,p,half,forward,span):
+			return true
+	return false
+
+func span_overlap(patch,intake,radius,edge,p,half,forward,span):
 	var side = absf(p.x-intake.x)
 	if patch.round:
 		var center = Vector2(side,forward)
@@ -82,10 +89,10 @@ func overlaps(patch, intake, radius, edge):
 		if forward*edge.x < side*edge.y:
 			nearest = edge*clampf(center.dot(edge),0.,radius)
 		var x = intake.x+signf(p.x-intake.x)*nearest.x
-		return absf(x)<=width and center.distance_squared_to(nearest)<=half.x*half.x+0.000001
+		return x>=span.x and x<=span.y and center.distance_squared_to(nearest)<=half.x*half.x+0.000001
 	# For a rectangular track, its innermost x gives the widest valid depth interval.
-	var left = maxf(-width,p.x-half.x)
-	var right = minf(width,p.x+half.x)
+	var left = maxf(span.x,p.x-half.x)
+	var right = minf(span.y,p.x+half.x)
 	if left>right:
 		return false
 	var dx = absf(clampf(intake.x,left,right)-intake.x)
@@ -134,10 +141,11 @@ func tick(dt):
 	wind.position = intake+Vector3.FORWARD*radius*.5
 	wind.scale = Vector3(radius,1,radius*.5)
 	var first = floori(-intake.z+.5)
-	var widths = PackedFloat32Array()
+	var decks = PackedVector4Array()
 	for i in 10:
-		widths.append(game.width_at(first+i)*.5)
-	material.set_shader_parameter("widths",widths)
+		var spans = game.road.spans(game.cfg,first+i)
+		decks.append(Vector4(spans.front().x,spans.front().y,spans.back().x,spans.back().y))
+	material.set_shader_parameter("decks",decks)
 	material.set_shader_parameter("row_offset",-intake.z+.5-first)
 	material.set_shader_parameter("radius",radius)
 	material.set_shader_parameter("half_angle",deg_to_rad(game.cfg.vac_angle*.5))

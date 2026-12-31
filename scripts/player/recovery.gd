@@ -105,9 +105,7 @@ func landing(g,angle):
 	var p = anchor+offset
 	p.z = minf(0.,p.z)
 	# A narrowing stops a sideways stumble at its lip.
-	if absf(anchor.x)>g.road_limit(-p.z) and absf(p.x)>g.road_limit(-p.z):
-		p.z = anchor.z
-	return g.keep_inside(p)
+	return g.road.move(g.cfg,anchor,p,both,offset.length())
 
 func steering(g):
 	if g.journal.replay:

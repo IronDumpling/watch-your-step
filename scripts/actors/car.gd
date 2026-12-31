@@ -6,6 +6,9 @@ var next_at
 var wheels = []
 var tires = []
 var lights = []
+var side = 0
+var junction_d = 0
+var last_cross = -1
 var next_z
 const TRACK = .615
 const AXLE = .91
@@ -14,10 +17,15 @@ func setup(root):
 	game = root
 	next_at = game.cfg.car_start
 
-func build():
+func build(direction=0,d=0):
+	side = direction
+	junction_d = d
 	var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))
 	node = game.group(game,Vector3(0,0,top.z-game.art.CAR.z*.5-.1))
-	next_z = node.position.z
+	if side:
+		node.position = Vector3(-side*(game.side_edge()+1.55),0,-d)
+		node.rotation.y = side*PI*.5
+	next_z = side*node.position.x if side else node.position.z
 	wheels.clear()
 	tires.clear()
 	lights.clear()
@@ -47,29 +55,36 @@ func build():
 			m.disc(wheel,Vector3(side*.142,.072,0),.033,.013,"d0b992")
 			wheels.append(wheel)
 			tires.append(game.ground.moving_carrier(stamp,Vector2(game.cfg.smear,game.ground.WHEEL_STEP),front_loss if axle==1 else int(game.cfg.tire_loss),rubber,Vector3(-.28,0,0),Vector3(.081,.271,.181)))
-	game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
+	game.movers.register(node,"汽车",.70,0,game.art.CAR.y,future,{"lateral":side!=0,"impact_sound":"hit_car","push_scale":game.cfg.car_push,"mass":game.cfg.car_mass,"interrupt":interrupt,"automatic":false,"electric":true,"half_length":game.art.CAR.z*.5-.70,"custom_contacts":true})
 
 func stamp(n,tint):
-	n.rotation.y = PI*.5
+	n.rotation.y = 0. if side else PI*.5
 	game.ground.tread(n,tint)
 
 func future(t):
-	return node.position+Vector3.BACK*game.cfg.car_speed*t
+	if side:
+		return node.position+Vector3.RIGHT*side*game.cfg.car_speed*t
+	var p = node.position+Vector3.BACK*game.cfg.car_speed*t
+	p.x = game.road.lane(game.cfg,-p.z)
+	return p
 
 # The live pass and non-mutating detector pass visit identical contact points.
 func roll(radar=null):
 	var step = game.ground.WHEEL_STEP
 	var z = next_z
 	var delay = game.movers.delay()
-	var limit = node.position.z
+	var current = node.position.x*side if side else node.position.z
+	var limit = current
 	if radar:
 		limit += (radar.HORIZON-delay)*game.cfg.car_speed
 	while z+step*.5<=limit+.00001:
 		for i in wheels.size():
 			var wheel = wheels[i].position
-			var p = Vector3(wheel.x,0,z+step*.5+wheel.z)
+			var p = Vector3(wheel.x+game.road.lane(game.cfg,-z),0,z+step*.5+wheel.z)
+			if side:
+				p = Vector3(side*(z+step*.5+wheel.z),0,-junction_d-side*wheel.x)
 			if radar:
-				radar.sample(delay+(z+step*.5-node.position.z)/game.cfg.car_speed,p,tires[i])
+				radar.sample(delay+(z+step*.5-current)/game.cfg.car_speed,p,tires[i])
 			else:
 				game.movers.touch(tires[i],p)
 		z += step
@@ -78,13 +93,26 @@ func roll(radar=null):
 
 func interrupt():
 	node = null
-	next_at = game.distance+game.cfg.car_gap
+	if not side:
+		next_at = game.distance+game.cfg.car_gap
+	side = 0
 
 func tick(dt):
 	if not node:
-		if game.distance<next_at:
+		var c = game.cfg
+		var r = game.road
+		var i = r.section(c,game.distance+c.road_lead)
+		var d = r.junction(c,i)
+		if c.road_car and d>=c.road_car_start and d>last_cross and r.kind(c,d)==r.JUNCTION and game.distance>=d-c.road_lead and game.distance<d:
+			last_cross = d
+			build(1 if int(i/c.road_every)%2 else -1,d)
+		elif game.distance>=next_at:
+			for j in range(-7,14):
+				if r.divided(r.kind(c,game.distance+j)):
+					return
+			build()
+		else:
 			return
-		build()
 	for light in lights:
 		light.material_override = game.paint("495276" if game.stop_left>0 else "fff59e")
 	node.position = future(dt)
@@ -92,7 +120,7 @@ func tick(dt):
 	for wheel in wheels:
 		wheel.rotation.x += dt*game.cfg.car_speed/.307
 	roll()
-	if game.below_screen(node,game.art.CAR.z*.5,game.art.CAR.y):
+	if (side and side*node.position.x>game.side_edge()+1.55) or game.below_screen(node,game.art.CAR.z*.5,game.art.CAR.y):
 		game.movers.remove(node)
 		node.queue_free()
 		interrupt()

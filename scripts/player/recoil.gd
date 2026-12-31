@@ -40,7 +40,7 @@ func begin(g):
 	else:
 		g.preview()
 	origin = [g.feet[0].position,g.feet[1].position]
-	destination = g.keep_inside(Vector3(g.body.position.x,0,-g.distance+length))
+	destination = g.road.move(g.cfg,Vector3(g.body.position.x,0,-g.distance),Vector3(g.body.position.x,0,-g.distance+length))
 	active = true
 	elapsed = 0.0
 	recovery = 0.0
@@ -66,8 +66,7 @@ func advance(g,dt):
 	for i in 2:
 		var start = origin[i]
 		var p = start.lerp(g.jump_foot(destination,i),t*(2-t))
-		var limit = g.road_limit(-p.z)+.17
-		p.x = clampf(p.x,-limit,limit)
+		p = g.road.project(g.cfg,p,.14,destination.x)
 		p.y = height
 		g.feet[i].position = p
 	g.pose(0)

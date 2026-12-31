@@ -38,11 +38,11 @@ func run():
 	g.aim.hide()
 	g.traffic.next_crossing=2
 	g.walker.crossing=4
-	g.next_dog=0
-	g.dog_x=1.26
+	g.canine.next_dog=0
+	g.canine.dog_x=1.26
 	g.traffic.tick(.01)
 	g.walker.tick(.01)
-	g.run_dog(.01)
+	g.canine.tick(.01)
 	assert(g.ground.patches.is_empty())
 	for row in g.rows:
 		match int(-row.position.z):
@@ -52,8 +52,8 @@ func run():
 	for i in 660:
 		g.traffic.tick(1.0/60)
 		g.walker.tick(1.0/60)
-		if g.dog and g.dog.position.z< -2.94:
-			g.run_dog(1.0/60)
+		if g.canine.dog and g.canine.dog.position.z< -2.94:
+			g.canine.tick(1.0/60)
 	await process_frame
 	assert(not g.traffic.bike and not g.walker.actor and g.scan_left==0)
 	var targets = check_tracks(g)

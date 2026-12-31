@@ -35,36 +35,36 @@ func crossing(g):
 		g.traffic.roll(self)
 
 func paws(g):
-	if not g.dog:
+	if not g.canine.dog:
 		return
-	var progress = (g.dog.position-g.dog_route_start()).dot(g.dog_axis())
-	var trail = g.dog_trail-progress
-	var pair = g.dog_pair
-	var stride = g.dog_stride
+	var progress = (g.canine.dog.position-g.canine.dog_route_start()).dot(g.canine.dog_axis())
+	var trail = g.canine.dog_trail-progress
+	var pair = g.canine.dog_pair
+	var stride = g.canine.dog_stride
 	while true:
 		var ahead = minf(stride,trail)
 		var t = ahead/g.cfg.speed
-		if g.dog_entry>0:
+		if g.canine.dog_entry>0:
 			# Invert the quadratic run-in used by dog_future.
 			var remaining = -progress-ahead
-			t = g.dog_entry-remaining/g.cfg.speed
+			t = g.canine.dog_entry-remaining/g.cfg.speed
 			if remaining>0:
-				var a = g.dog_extra/(g.DOG_ENTRY*g.DOG_ENTRY)
-				t = g.dog_entry-2*remaining/(g.cfg.speed+sqrt(g.cfg.speed*g.cfg.speed+4*a*remaining))
+				var a = g.canine.dog_extra/(g.canine.DOG_ENTRY*g.canine.DOG_ENTRY)
+				t = g.canine.dog_entry-2*remaining/(g.cfg.speed+sqrt(g.cfg.speed*g.cfg.speed+4*a*remaining))
 		if t>HORIZON:
 			break
 		t = maxf(0,t)
-		var center = g.dog_future(t)
+		var center = g.canine.dog_future(t)
 		if stride<=trail:
 			for i in [[0,3],[1,2]][pair]:
-				var foot = g.paws[i]
-				var p = g.dog_paw(center,foot)
+				var foot = g.canine.paws[i]
+				var p = g.canine.dog_paw(center,foot)
 				sample(t,p,foot)
 			pair = 1-pair
 			stride += .35
 		else:
-			var p = center-g.dog_axis()*.86
-			if g.dog_drop_allowed(p):
+			var p = center-g.canine.dog_axis()*.86
+			if g.canine.dog_drop_allowed(p):
 				sample(t,p)
 			trail += g.cfg.trail
 

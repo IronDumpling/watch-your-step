@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Builder = preload("res://park_mesh.gd")
+const Builder = preload("res://scripts/view/park_mesh.gd")
 const VARIANTS = {"tree":4,"bush":3,"flowers":3,"grass":4,"stone":3,"lamp":1,"bench":2,"sign":2,"fence":2,"bin":2}
 var shapes = {}
 var paint = StandardMaterial3D.new()
