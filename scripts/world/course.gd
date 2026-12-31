@@ -53,13 +53,18 @@ func pool(cfg,d):
 		kinds.append(12)
 	return kinds
 
-func reward(cfg,d):
+func reward(cfg,d,basic=false):
 	if d<random_start(cfg):
 		return -1
 	var choices = pool(cfg,d)
+	if basic:
+		choices = choices.filter(func(kind):return kind in [6,13])
 	if choices.size()>1:
 		choices.erase(last_item)
 	var k = choices[rng.randi_range(0,choices.size()-1)] if not choices.is_empty() else -1
+	if basic:
+		last_item = k
+		return k
 	if d-last_heart>=cfg.heart_spacing and rng.randf()<cfg.heart_chance:
 		last_heart = d
 		return 11 if d>=cfg.container_unlock and rng.randf()<cfg.container_share else 3

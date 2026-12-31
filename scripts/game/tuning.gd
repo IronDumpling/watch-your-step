@@ -1,6 +1,17 @@
 extends PanelContainer
 
 const SPEC = {
+	"strike_coins":["主动 · 金币比例 %",100,0,300,5],
+	"bump_coins":["被动 · 金币比例 %",50,0,300,5],
+	"strike_item":["主动 · 道具概率 %",100,0,100,5],
+	"bump_item":["被动 · 道具概率 %",100,0,100,5],
+	"bump_basic":["被动基础池  1 开 / 0 关",1,0,1,1],
+	"strike_push":["主动 · 击退强度 %",60,0,200,5],
+	"bump_push":["被动 · 击退强度 %",100,0,200,5],
+	"strike_risk":["主动 · 失衡冲击 %",60,0,200,5],
+	"bump_risk":["被动 · 失衡冲击 %",100,0,200,5],
+	"strike_pause":["主动 · 停顿时长 %",60,0,200,5],
+	"bump_pause":["被动 · 停顿时长 %",100,0,200,5],
 	"b_mode":["失衡  0 关 / 1 记录 / 2 开",2,0,2,1],
 	"b_enter":["进入失衡阈值",.70,.1,1,.01],
 	"b_safe":["回稳需低于",.55,.01,1,.01],
@@ -434,7 +445,10 @@ func setup(font,saved={}):
 	filter_box = CheckBox.new()
 	filter_box.text = "只看失衡、回稳与摔倒"
 	filter_box.toggled.connect(filter_balance)
-	right.add_child(filter_box)
+	var shortcuts = HBoxContainer.new()
+	right.add_child(shortcuts)
+	shortcuts.add_child(filter_box)
+	button(shortcuts,"碰撞参数",focus_collision)
 	balance_stats = Label.new()
 	balance_stats.add_theme_font_size_override("font_size",16)
 	right.add_child(balance_stats)
@@ -444,6 +458,11 @@ func setup(font,saved={}):
 	button(right,"取消并继续   F1",cancel)
 	redraw(0)
 	hide()
+
+func focus_collision():
+	filter_box.button_pressed = false
+	await get_tree().process_frame
+	scroll.scroll_vertical = int(inputs.strike_coins.get_parent().position.y)
 
 func filter_balance(on):
 	exercise_list.visible = not on
@@ -457,12 +476,15 @@ func refresh_stats():
 	if not visible:
 		return
 	var b = get_parent().balance
+	var movers = get_parent().movers
 	var s = b.last
 	balance_stats.text = "落点 %.2f   上一步 %.2f   失手 %d 次" % [b.preview.get("risk",0.),s.get("risk",0.),b.failures]
 	if not s.is_empty():
 		balance_stats.text += "\n横跨 %.2f  交叉 %.2f  急转 %.2f  冲击 %.2f"%[s.wide,s.cross,s.turn,s.force]
 
 	var hit = get_parent().fall.slide.last_hit
+	if not movers.last_contact.is_empty():
+		balance_stats.text += "\n"+movers.last_contact
 	if get_parent().recovery.active:
 		hit = get_parent().recovery.stats()
 	if hit!="":

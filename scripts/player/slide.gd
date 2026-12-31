@@ -52,7 +52,7 @@ func hit(g,a,q,p,relative):
 	var f = g.fall
 	var c = g.cfg
 	var normal = g.movers.contact_offset(a,q,p)
-	var kick = impulse(c,a.mass,relative,normal)
+	var kick = impulse(c,a.mass,relative,normal)*(c.bump_push*.01)
 	var strength = kick.length()
 	var feedback = clampf(strength/c.b_interrupt,.08,1.)
 	if grace>0 or strength<=c.b_min_hit:
@@ -92,7 +92,7 @@ func begin(g,kick):
 		origin = f.center
 		velocity = Vector3.ZERO
 		prints.clear()
-		hold = c.b_pause if kick.length()>=c.b_pause_hit else 0.
+		hold = c.b_pause*c.bump_pause*.01 if kick.length()>=c.b_pause_hit else 0.
 	if kick.length()>=c.b_interrupt:
 		resume = f.WAIT
 	# Only the unspent momentum is carried into the next segment.

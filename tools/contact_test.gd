@@ -88,7 +88,7 @@ func run():
 		var actor = g.movers.actors[0]
 		g.movers.resolve_contact(actor,actor.node.position)
 		g.movers.payout()
-		assert(g.movers.earned==1 and g.held==g.VACUUM and not g.canine.dog)
+		assert(g.movers.contacts==1 and g.held==g.VACUUM and not g.canine.dog)
 		assert(g.recoil.begin(g) and g.recoil.duration==0)
 		g.stride_input(true)
 		g.stride_input(false)

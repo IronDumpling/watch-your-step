@@ -7,8 +7,10 @@ func setup(root):
 	game = root
 	bonus_pool.rng.seed = game.journal.run_seed+3
 
-func collision_prize(d):
-	return game.health.resolve(bonus_pool.reward(game.cfg,d),d,game.cfg)
+func collision_prize(d,basic=false):
+	if game.encounter and game.encounter.opt.prize_d>0:
+		d = maxf(d,game.encounter.opt.prize_d)
+	return game.health.resolve(bonus_pool.reward(game.cfg,d,basic),d,game.cfg)
 
 func spawn_item(row,x,k):
 	k = game.health.resolve(k,-row.position.z,game.cfg)

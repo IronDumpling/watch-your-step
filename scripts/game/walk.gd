@@ -215,6 +215,8 @@ func _ready():
 		get_tree().set_meta("practice_boot",true)
 		var args = OS.get_cmdline_user_args()
 		var drill = 15 if "--fork-a" in args else (151 if "--fork-b" in args else 13)
+		if "--impact" in args:
+			drill = 8
 		get_tree().set_meta("practice",{"id":drill})
 		get_tree().set_meta("play_now",true)
 	panel.setup(font,get_tree().get_meta("practice",{}))

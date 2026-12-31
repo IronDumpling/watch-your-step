@@ -27,6 +27,7 @@ var time = 0.
 var impact_left = 0.
 var impulse = 0.
 var lean = 0.
+var attacking = false
 var dirty_left = 0.
 var dirty_side = 0
 var soles = []
@@ -133,11 +134,12 @@ func tick(dt):
 	dirty_left = maxf(0,dirty_left-dt)
 	settle_left = maxf(0,settle_left-dt)
 
-func collision(a):
+func collision(a,strike=false):
+	attacking = strike
 	var weight = clampf(a.mass/g.cfg.player_mass,.1,3.)
 	impulse = .12+.88*weight/3.
 	impact_left = .34
-	lean = clampf((a.node.position.x-a.before.x)*12.,-.9,.9)
+	lean = 0. if attacking else clampf((a.node.position.x-a.before.x)/maxf(.001,g.movers.frame_seconds)*.42,-1.,1.)
 
 func landed():
 	heel = g.side if g.shoes.kind==0 else -1
@@ -186,6 +188,11 @@ func animate(t,title=false):
 	var lower = .11*smoothstep(.55,1.4,stance)*windup
 	pelvis.position = Vector3(shift,.011*sin(time*3.)-.059*spring+.006*full-lower,.05*windup)
 	chest.rotation = Vector3(-.35*windup+.14*wave+.36*hit+.13*dirty-.093*spring,.14*side*wave,-shift*.75-lean*hit*.29)
+	if attacking and hit>0:
+		# Local pose only: the rebound cannot change effective reach or the next contact.
+		var rebound = 1.-impact_left/.34
+		pelvis.position.y += (.09+.06*impulse)*sin(TAU*(rebound-.26))*sin(PI*rebound)
+		chest.rotation.x -= .62*hit
 	chest.rotation.z -= tilt
 	if g.recovery.active:
 		chest.rotation.x += g.recovery.axis.z*deg_to_rad(g.cfg.b_lean)*unsteady

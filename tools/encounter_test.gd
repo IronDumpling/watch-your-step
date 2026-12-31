@@ -49,8 +49,8 @@ func thread_tires(g,side):
 		if p[1]==4.7:
 			advance(g,maxf(0.,5.4-g.encounter.time))
 		var v = Vector3(side*p[0],0,-p[1])-g.feet[1-g.side].position
-		if not stride_to(g,v) or g.dead or g.movers.earned or g.fall.active() or g.recovery.active or absf(g.distance-p[1])>.005:
-			print("THREAD fail ",p," ",g.end_reason," ",g.distance," ",g.movers.earned," ",g.balance.last)
+		if not stride_to(g,v) or g.dead or g.movers.contacts or g.fall.active() or g.recovery.active or absf(g.distance-p[1])>.005:
+			print("THREAD fail ",p," ",g.end_reason," ",g.distance," ",g.movers.contacts," ",g.balance.last)
 			return false
 	return g.encounter.complete and g.sweeper.gap>0 and not g.journal.stats.hurt
 
@@ -90,7 +90,7 @@ func walk_fork(g,mirror,attacked):
 			if g.distance<e.attack_at:
 				return "early volley"
 			got_trigger = true
-		if g.dead or g.movers.earned or g.recovery.active or g.fall.active() or absf(g.distance-d)>.02 or g.journal.stats.hurt:
+		if g.dead or g.movers.contacts or g.recovery.active or g.fall.active() or absf(g.distance-d)>.02 or g.journal.stats.hurt:
 			return str(d," landed ",g.distance," ",g.end_reason," ",g.balance.last.get("risk",0))
 	if first_dirty<0 or not got_trigger or (e.id==LAB.BLOCKED and first_dirty>e.center-3):
 		return "timing "+str(first_dirty)
@@ -126,8 +126,8 @@ func walk(g,side,bonus):
 		if not stride_to(g,v):
 			return "reach "+str(v)
 		path.append([snappedf(g.distance,.01),snappedf(g.feet[1-g.side].position.x,.01)])
-		if g.dead or g.movers.earned or g.fall.active() or g.recovery.active or g.journal.stats.hurt or absf(g.distance-d)>.02:
-			return str(g.end_reason," ",g.balance.last.get("risk",0)," ",g.distance," contacts ",g.movers.earned," ",path)
+		if g.dead or g.movers.contacts or g.fall.active() or g.recovery.active or g.journal.stats.hurt or absf(g.distance-d)>.02:
+			return str(g.end_reason," ",g.balance.last.get("risk",0)," ",g.distance," contacts ",g.movers.contacts," ",path)
 		if bonus and g.shoes.kind==8:
 			held = true
 		if not bonus and (g.shoes.kind or g.journal.stats.use):

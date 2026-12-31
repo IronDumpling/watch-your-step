@@ -145,7 +145,7 @@ func after_push(g):
 	settle(g,evaluate(g,s,impulse,incoming),false)
 	impulse = 0.
 
-func contact(g,a,factor):
+func contact(g,a,factor,risk_scale=1.):
 	var c = g.cfg
 	if c.b_mode==0:
 		return
@@ -156,7 +156,7 @@ func contact(g,a,factor):
 	var x = path.normalized().x
 	var both = g.swing<0 or g.shoes.kind==9
 	var support = c.b_both if both else (c.b_same if (x>0)==(g.side==0) else c.b_opposite)
-	var value = minf(c.b_hit_cap,c.b_hit*a.mass/c.player_mass*factor*absf(x)*support)
+	var value = minf(c.b_hit_cap,c.b_hit*a.mass/c.player_mass*factor*absf(x)*support)*risk_scale
 	if value<=0:
 		return
 	g.record("balance_hit","%s %.3f %.3f"%[a.label,value,x])

@@ -31,13 +31,13 @@ func remember(g,base):
 	stride_velocity = stride_velocity.lerp(v,1.-g.cfg.b_memory) if not stride_velocity.is_zero_approx() else v
 	stride_velocity.y = 0.
 
-func impact(g,a):
+func impact(g,a,risk_scale=1.):
 	if not enabled(g) or g.movers.frame_seconds<=0.:
 		return
 	# The actor displacement already includes the clock and electrical stoppage.
 	var v = (a.node.position-a.before)/g.movers.frame_seconds
 	v.y = 0.
-	var j = v*(2.*a.mass/(a.mass+g.cfg.player_mass))*g.cfg.b_force
+	var j = v*(2.*a.mass/(a.mass+g.cfg.player_mass))*g.cfg.b_force*risk_scale
 	kick = (kick+j).limit_length(g.cfg.b_load)
 
 func begin(g):

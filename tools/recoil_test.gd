@@ -28,7 +28,7 @@ func collide(g):
 	g.car.build()
 	g.car.tick((-5.98-g.car.node.position.z)/g.cfg.car_speed)
 	g.advance(.01)
-	assert(not g.car.node and g.movers.earned==1 and g.movers.fx.flights.size()==1)
+	assert(not g.car.node and g.movers.contacts==1 and g.movers.fx.flights.size()==1)
 
 func capture():
 	var g = fixture()

@@ -17,6 +17,7 @@ const OPTIONS = {
 	"exit":["恢复段 · 米",6,4,12,1],
 	"trigger":["首次触发里程 · 米",1,0,4,.1],
 	"chase":["练习追击起点 · 米",0,0,10,.5],
+	"prize_d":["练习碰撞奖励里程 · 米",150,0,1000,5],
 	"item":["起始主动道具",{0:"无",6:"吸尘器",5:"闹钟",12:"EMP",13:"探测器"}],
 	"approach":["分岔起点 · 米",8,7,10,1],
 	"bank":["鸟袭支路 · 镜像前",{1:"右支路",-1:"左支路"}],
@@ -153,6 +154,13 @@ func start(g):
 	g.hud.add_child(banner)
 	status()
 
+var contact_left = 0.
+
+func show_contact(label):
+	status()
+	banner.text += "\n"+label
+	contact_left = 1.6
+
 func status():
 	var tip = "观察车辙如何变成犬印" if id==11 and opt.order else TASKS[id]
 	if sent.has("aborted"):
@@ -194,6 +202,10 @@ func frame_fork(g):
 	g.cam.position.z -= (g.cam.position.z-g.body.position.z-offset)*look
 
 func tick(g,dt):
+	if contact_left>0.:
+		contact_left -= dt
+		if contact_left<=0.:
+			status()
 	if not volley.is_empty():
 		if id==BLOCKED and g.furthest>=center-4 and g.flock.scripted and g.flock.wave==0 and not sent.has("aborted"):
 			# An unusually fast approach must not turn a committed choice into a trap.

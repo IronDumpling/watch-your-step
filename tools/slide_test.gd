@@ -47,7 +47,7 @@ func run():
 		car(g,3.8)
 		for i in 2*fps:
 			g.advance(1./fps)
-		assert(f.waiting() and g.movers.earned==1 and not g.dead and g.health.hp==1)
+		assert(f.waiting() and g.movers.contacts==1 and not g.dead and g.health.hp==1)
 		assert(absf(g.distance-4.086)<.01 and f.slide.chest[1].amount>0)
 		assert(g.ground.patches.any(func(a):return a.has("event") and a.tint==Color.WHITE))
 		print("PASS ",fps," fps car slide ",6.-g.distance," tiny stain, one damage, conserved trail")
@@ -56,7 +56,7 @@ func run():
 	bike(g)
 	for i in 90:
 		g.advance(1./60.)
-	assert(g.movers.earned==1 and g.fall.waiting() and g.fall.center.x<-.7)
+	assert(g.movers.contacts==1 and g.fall.waiting() and g.fall.center.x<-.7)
 	print("PASS bike x=",g.fall.center.x)
 	g.free()
 	g = down()
@@ -64,14 +64,14 @@ func run():
 	car(g,2.8)
 	for i in 120:
 		g.advance(1./60.)
-	assert(g.movers.earned==1 and g.distance>5.5)
+	assert(g.movers.contacts==1 and g.distance>5.5)
 	print("PASS bullet time travel ",6.-g.distance)
 	g.free()
 	g = down()
 	g.stop_left = 2.
 	car(g,1.4)
 	g.advance(.02)
-	assert(g.movers.earned==1 and g.fall.waiting() and g.distance==6.)
+	assert(g.movers.contacts==1 and g.fall.waiting() and g.distance==6.)
 	g.free()
 	g = down()
 	g.journal.angles = [0.]
@@ -130,7 +130,7 @@ func run():
 	car(g,2.7)
 	for i in 30:
 		g.advance(1./60.)
-	assert(g.movers.earned==1 and g.fall.waiting() and g.distance==6.)
+	assert(g.movers.contacts==1 and g.fall.waiting() and g.distance==6.)
 	g.free()
 	g = down()
 	g.journal.angles = [0.]
@@ -142,7 +142,7 @@ func run():
 	g.stop_left = 2.
 	for i in 10:
 		g.advance(1./60.)
-	assert(g.movers.earned==1 and g.fall.state==g.fall.SLIDE and g.fall.slide.heading.z>0.)
+	assert(g.movers.contacts==1 and g.fall.state==g.fall.SLIDE and g.fall.slide.heading.z>0.)
 	print("PASS mass, speed, dog, walker, off switch and crawl into EMP vehicle")
 	g.free()
 	g = down()

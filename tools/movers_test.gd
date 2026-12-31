@@ -39,11 +39,11 @@ func crossing_step(fps,centered):
 		g.spawn_item(row,.19,0).global_position = g.target
 	while g.swing>=0 and not g.dead:
 		g.advance(1.0/fps)
-	assert(g.movers.earned==1 and g.movers.pending.is_empty() and not g.dead)
+	assert(g.movers.contacts==1 and g.movers.pending.is_empty() and not g.dead)
 	assert(g.movers.fx.flights.size()==1 and not g.traffic.bike)
 	assert(bike.get_parent()==g.movers.fx.flights[0].pivot)
 	g.advance(.04)
-	assert(g.movers.earned==1 and g.movers.fx.flights.size()==1)
+	assert(g.movers.contacts==1 and g.movers.fx.flights.size()==1)
 	g.free()
 	return true
 
@@ -84,7 +84,7 @@ func run():
 	g.advance(1)
 	assert(robot.position.is_equal_approx(predicted0) and a0.carrier.amount>0)
 	g.advance(.6)
-	assert(g.movers.earned==1 and g.ground.patches.size()>1)
+	assert(g.movers.contacts==1 and g.ground.patches.size()>1)
 	g.free()
 	print("PASS automatic mover, EMP with slow motion, footprint transfer")
 	g = fixture()
@@ -198,9 +198,9 @@ func run():
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("user://car.png")
 		g.advance(1.2)
-		assert(g.movers.earned==1 and g.movers.balance==0)
+		assert(g.movers.contacts==1 and g.movers.balance==0)
 		g.advance(.01)
-		assert(g.movers.earned==1)
+		assert(g.movers.contacts==1)
 		if both and DisplayServer.get_name()!="headless":
 			g.scan_left = 0
 			g.sweeper.front = -1.3

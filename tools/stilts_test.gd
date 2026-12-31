@@ -40,7 +40,7 @@ func flight(shoe,height,elevation,expected,fps):
 	g.charge = -1
 	for i in ceili(.35*fps):
 		g.advance(1.0/fps)
-	assert(g.movers.earned==(2 if expected else 0))
+	assert(g.movers.earned==(1 if expected else 0))
 	assert((g.movers.fx.flights.size()==1)==expected)
 	g.free()
 	return true
@@ -70,7 +70,7 @@ func run():
 	assert(g.movers.earned==0)
 	probe.position.x = .42
 	g.advance(.02)
-	assert(g.movers.earned==1)
+	assert(g.movers.contacts==1)
 	var source = g.rows.filter(func(r):return r.position.z==-2).front()
 	g.spawn_item(source,0,0)
 	var pad = g.group(g,Vector3(0,.6,-2))
@@ -161,5 +161,5 @@ func capture():
 		g._process(.04)
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://stilts%02d.png"%i)
-	assert(g.movers.earned==2)
+	assert(g.movers.contacts==1)
 	g.free()

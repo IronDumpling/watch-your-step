@@ -59,7 +59,7 @@ func run():
 	g.target = Vector3(.19,0,-1.45)
 	while g.swing>=0 and not g.dead:
 		g.advance(1.0/60)
-	assert(not g.traffic.bike and g.movers.earned==2 and fx.flights.size()==1)
+	assert(not g.traffic.bike and g.movers.contacts==2 and fx.flights.size()==1)
 	fx.fly(.28)
 	await snap("bike_hit")
 	fx.fly(.6)

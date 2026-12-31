@@ -10,10 +10,10 @@ var origin = []
 var destination = Vector3.ZERO
 var recovery = 0.0
 
-func contact(cfg,mass,factor=1.,push_scale=1.):
+func contact(cfg,mass,factor=1.,push_scale=1.,pause_scale_factor=1.):
 	# Pause the player's next step, never the world or the reward.
 	var pause_scale = clampf((mass/cfg.player_mass-.2)/.8,.25,1.75)
-	pending_hold = maxf(pending_hold,cfg.hit_pause*pause_scale*sqrt(factor))
+	pending_hold = maxf(pending_hold,cfg.hit_pause*pause_scale*sqrt(factor)*pause_scale_factor)
 	if not cfg.push_on or mass<=cfg.player_mass:
 		return
 	# A 3:1 mass ratio produces the configured distance. Multiple contacts

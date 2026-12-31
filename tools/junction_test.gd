@@ -59,7 +59,7 @@ func run():
 			await road_snap("traces")
 		g.movers.resolve_contact(a,car.node.position)
 		g.movers.resolve_contact(a,pos)
-		assert(g.movers.earned==1 and g.movers.pending.size()==1 and not car.node)
+		assert(g.movers.contacts==1 and g.movers.pending.size()==1 and not car.node)
 		g.free()
 	print("PASS both turn directions, capsule, separate tire loads, curved tracks, EMP forecast, reward once")
 	var h = fixture()

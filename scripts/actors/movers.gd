@@ -9,6 +9,9 @@ var controllers = []
 var electric_dt = 0.0
 var balance = 0
 var earned = 0
+var contacts = 0
+var last_contact = ""
+var payout_rng = RandomNumberGenerator.new()
 var emp_at_start = 0.
 var slow_at_start = 0.
 var frame_seconds = 0.
@@ -21,6 +24,7 @@ var raised_this_step = false
 func setup(root):
 	game = root
 	fx.game = root
+	payout_rng.seed = game.journal.run_seed+47
 	var file = ConfigFile.new()
 	if game.journal.mode in ["human","custom"] and file.load(wallet_path)==OK:
 		balance = maxi(0,int(file.get_value("wallet","tokens",0)))
@@ -132,7 +136,7 @@ func landing(p,after=0.0,claim=false):
 			continue
 		raised = true
 		if claim:
-			resolve_contact(a,p)
+			resolve_contact(a,p,-1.,null,not game.recovery.active and not game.fall.active())
 	return raised
 
 func touch(carrier,p):
@@ -151,6 +155,11 @@ func trace(a):
 			touch(a.carrier,p)
 			a.sample = p
 
+# Only deliberate movement can earn the strike profile. A side swipe while
+# charging or missing the landing stays a bump, as do automatic recovery steps.
+func in_stride():
+	return game.swing>=0 and not game.fall.active() and not game.recovery.active and not game.recoil.active
+
 func collide():
 	var floor_now = game.foot_level()
 	var span = maxf(0,game.swing-previous_phase) if previous_phase>=0 else 0.0
@@ -160,26 +169,38 @@ func collide():
 			continue
 		var start = previous_body-a.before
 		var end = game.body.position-a.node.position
+		var stepping = in_stride() and span>0.
 		var steps = maxi(1,maxi(ceili(start.distance_to(end)/.09),ceili(span*20)))
 		for i in range(steps+1):
 			var t = float(i)/steps
 			var p = previous_body.lerp(game.body.position,t)
 			var low = lerpf(previous_floor,floor_now,t)
+			var phase = previous_phase+span*t
 			if span>0 and i>0 and i<steps:
 				# Retain the arc between frames even when a frame spans the apex.
-				var phase = previous_phase+span*t
-				var rise = game.stride_rise(phase)-lerpf(game.stride_rise(previous_phase),game.stride_rise(game.swing),t)
-				low += rise
-				p.y += rise+game.torso_height(phase,0)-lerpf(game.torso_height(previous_phase,0),game.torso_height(game.swing,0),t)
+				var arc = game.stride_rise(phase)-lerpf(game.stride_rise(previous_phase),game.stride_rise(game.swing),t)
+				low += arc
+				p.y += arc+game.torso_height(phase,0)-lerpf(game.torso_height(previous_phase,0),game.torso_height(game.swing,0),t)
 			var q = a.before.lerp(a.node.position,t)
-			if body_overlap(a,q,p,low) or game.fall.overlap(game,a,q):
+			var foot_hit = false
+			if stepping and phase>0. and game.stride_rise(phase)<=0. and i>0:
+				var foot = game.keep_inside(game.origin.lerp(game.target,smoothstep(0.,1.,phase)))+Vector3.UP*.43*sin(PI*phase)
+				var forward = game.target-game.origin
+				forward.y = 0.
+				foot_hit = forward.dot(q-game.origin)>0. and sole_overlap(a,q,foot)
+			if foot_hit or body_overlap(a,q,p,low) or game.fall.overlap(game,a,q):
 				# Removing a moving platform early must not expose a planned
 				# landing to the deposit underneath it.
 				var contact_point = q
+				var rise = game.stride_rise(phase) if stepping and phase>0. else 0.
+				var strike = foot_hit or (rise>0. and q.y+a.bottom>p.y+game.crown_height-rise)
 				if (game.swing>=0 or game.recovery.active) and on_landing_path(a):
 					raised_this_step = true
 					contact_point = game.target
-				resolve_contact(a,contact_point,t,p)
+					# The torso can reach a tall target before the stepping foot.
+					# Preserve that hit only if the same target is on the actual landing path.
+					strike = strike or (stepping and phase>0. and not body_overlap(a,a.before,previous_body,previous_floor))
+				resolve_contact(a,contact_point,t,p,strike)
 				break
 
 # Direct landings use current timers. Swept contacts use time within the frame.
@@ -190,10 +211,13 @@ func impact_factor(a,phase=-1.):
 		return game.cfg.emp_impact
 	return game.cfg.clock_impact if slowed else 1.
 
-func resolve_contact(a,point,phase=-1.,player=null):
+func resolve_contact(a,point,phase=-1.,player=null,strike=false):
 	if a.paid:
 		return
-	game.hero.collision(a)
+	var profile = "strike_" if strike else "bump_"
+	var cfg = game.cfg
+	var risk = cfg[profile+"risk"]*.01
+	game.hero.collision(a,strike)
 	var factor = impact_factor(a,phase)
 	if game.fall.active() and game.cfg.b_slide:
 		var step = maxf(.00001,frame_seconds)
@@ -204,13 +228,13 @@ func resolve_contact(a,point,phase=-1.,player=null):
 		game.impact.pulse(game,force*game.cfg.b_feedback,a.node.position.x-a.before.x)
 		game.sound.play(a.impact_sound)
 	else:
-		game.impact.contact(game,a,factor)
+		game.impact.contact(game,a,factor,strike)
 	if not game.fall.active():
-		game.recovery.impact(game,a)
+		game.recovery.impact(game,a,risk)
 	if not game.fall.active() and not game.recovery.active:
-		game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
-		game.balance.contact(game,a,factor)
-	collect(a,game.cam.unproject_position(point))
+		game.recoil.contact(cfg,a.mass,factor,a.push_scale*cfg[profile+"push"]*.01,cfg[profile+"pause"]*.01)
+		game.balance.contact(game,a,factor,risk)
+	collect(a,game.cam.unproject_position(point),strike)
 	launch(a)
 
 func launch(a):
@@ -223,21 +247,37 @@ func launch(a):
 	game.radar.reset()
 	fx.launch(a)
 
-func collect(a,origin=null):
+# Round a fractional coin stochastically. Neither this roll nor the item gate
+# consumes the course or prize generator, so level placement remains reproducible.
+func coin_count(base,percent):
+	var units = int(base)*int(percent)
+	return floori(units*.01)+int(units%100>0 and payout_rng.randi_range(0,99)<units%100)
+
+func collect(a,origin=null,strike=true):
 	if a.paid:
 		return
 	a.paid = true
-	var coins = a.get("coins",1)
+	contacts += 1
+	a.strike = strike
+	var prefix = "strike_" if strike else "bump_"
+	var coins = coin_count(a.get("coins",1),game.cfg[prefix+"coins"])
 	earned += coins
 	game.record("token",earned)
-	if game.journal.mode=="human":
+	if game.journal.mode=="human" and coins>0:
 		balance += coins
 		var file = ConfigFile.new()
 		file.set_value("wallet","tokens",balance)
 		if file.save(wallet_path)!=OK:
 			push_warning("装扮代币保存失败")
 	var d = game.distance
-	var prize = game.rewards.collision_prize(d)
+	var chance = game.cfg[prefix+"item"]
+	var prize = -1
+	if chance>=100 or (chance>0 and payout_rng.randi_range(0,99)<chance):
+		prize = game.rewards.collision_prize(d,not strike and game.cfg.bump_basic>0)
+	last_contact = "%s · %s   +%d 金币   %s"%["主动" if strike else "被动",a.get("label","目标"),coins,"获得道具" if prize>=0 else "无道具"]
+	if game.encounter:
+		game.encounter.show_contact(last_contact)
+	game.record("contact","%s %s coins=%d prize=%d"%[prefix,a.get("label","目标"),coins,prize])
 	if origin!=null:
 		for i in coins:
 			game.hud.fly_coin(origin)

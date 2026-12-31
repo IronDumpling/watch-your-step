@@ -210,7 +210,7 @@ func update_volume():
 	for voice in voices:
 		mix_voice(voice)
 
-func play(id,foot=false,source=null):
+func play(id,foot=false,source=null,pitch=1.):
 	if muted or master<=0:
 		return
 	var voice = voices[cursor]
@@ -218,6 +218,7 @@ func play(id,foot=false,source=null):
 	foot = foot or id in ["step","shoe","land","hop","clack","snap"]
 	voice.set_meta("foot",foot)
 	voice.pitch_scale = rng.randf_range(.92,1.08) if foot or id=="splat" or id.begins_with("hit_") else 1.0
+	voice.pitch_scale *= pitch
 	voice.stream = clips[id]
 	voice.set_meta("source",source)
 	mix_voice(voice)

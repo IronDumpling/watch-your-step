@@ -20,11 +20,13 @@ func pulse(g,strength,side=0.0):
 	duration = lerpf(.075,.23,strength)
 	direction = signf(side) if absf(side)>.001 else -direction
 
-func contact(g,a,factor=1.):
+func contact(g,a,factor=1.,strike=false):
 	var weight = a.mass/g.cfg.player_mass
 	var strength = clampf(.09+.48*weight,.1,1.)
 	pulse(g,strength*sqrt(factor),a.node.position.x-a.before.x)
-	g.sound.play(a.impact_sound)
+	if strike:
+		duration *= .68
+	g.sound.play(a.impact_sound,false,null,1.14 if strike else .88)
 
 func fall(g):
 	pulse(g,g.cfg.b_shake)
