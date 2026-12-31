@@ -1,6 +1,107 @@
 extends PanelContainer
 
 const SPEC = {
+	"b_mode":["失衡  0 关 / 1 记录 / 2 开",2,0,2,1],
+	"b_enter":["进入失衡阈值",.70,.1,1,.01],
+	"b_safe":["回稳需低于",.55,.01,1,.01],
+	"b_warn":["落点预警阈值",.55,.01,1,.01],
+	"b_chain":["连续回稳 · 开关",1,0,1,1],
+	"b_momentum":["每米/秒步速惯性",.044,0,.2,.002],
+	"b_memory":["保留上一步惯性",.20,0,.9,.05],
+	"b_decay":["惯性半衰期 · 秒",.45,.05,2,.05],
+	"b_follow":["落地后方向修正权重",.25,0,1,.05],
+	"b_force":["每米/秒撞击失衡",.22,0,1,.01],
+	"b_load":["失衡累积上限",1.8,1,4,.05],
+	"b_finish":["站稳剩余值上限",.22,0,.6,.01],
+	"b_good":["普通回稳消减",.44,.1,1.5,.01],
+	"b_perfect":["完美回稳消减",.94,.1,2,.01],
+	"b_support":["站姿风险惩罚",.28,0,.75,.01],
+	"b_penalty":["落点偏差惩罚",.38,0,.8,.01],
+	"b_steer":["鼠标修正 ± 度",47,0,85,1],
+	"b_short":["回稳最短步 · 米",.22,.08,.6,.01],
+	"b_far":["回稳最长步 · 米",.83,.3,1.4,.01],
+	"b_foot_up":["回稳抬脚 · 米",.32,.08,.65,.01],
+	"b_beat":["回稳每步 · 秒",.52,.32,1.2,.01],
+	"b_hectic":["重度失衡加快 · 秒",.09,0,.2,.01],
+	"b_window":["首步判定窗口 · 秒",.25,.08,.45,.01],
+	"b_ease":["每步放宽 · 秒",.06,0,.2,.01],
+	"b_widest":["最宽判定窗口 · 秒",.30,.1,.65,.01],
+	"b_exact":["完美窗口 · 秒",.10,.02,.2,.005],
+	"b_slow":["回稳世界初始倍率",.40,.1,1,.05],
+	"b_faster":["每步恢复世界倍率",.15,0,.5,.05],
+	"b_clock":["闹钟反应时间倍率",1.5,1,3,.1],
+	"b_late":["重合后容错 · 秒",.05,0,.15,.005],
+	"b_band":["判定环内偏移 · 米",.022,0,.05,.001],
+	"b_line":["外环线宽 · 像素",4,2,9,.5],
+	"b_ring":["提示环起始半径 · 米",.89,.55,1.4,.01],
+	"b_flash":["回稳反馈强度",1,0,1.5,.05],
+	"b_slide":["30C 倒地滑行 · 开关",1,0,1,1],
+	"b_mass":["滑行 · 质量影响",1,0,2,.05],
+	"b_velocity":["滑行 · 相对速度倍率",1,0,2,.05],
+	"b_normal":["来向 → 接触法线权重",.24,0,1,.01],
+	"b_resist":["倒地抗冲击系数",.92,.3,3,.01],
+	"b_drag":["地面减速度 · 米/秒²",9,1,30,.25],
+	"b_limit":["滑行上限 · 米",2.2,.1,5,.05],
+	"b_min_hit":["轻晃上限 · 米/秒",1.08,0,3,.01],
+	"b_pause_hit":["停顿门槛 · 米/秒",2.2,0,6,.1],
+	"b_pause":["撞击停顿 · 秒",.07,0,.4,.01],
+	"b_interrupt":["起身中断 · 米/秒",4.4,.1,12,.1],
+	"b_lock":["连续受控上限 · 秒",.88,.1,2,.01],
+	"b_grace":["滑行后保护 · 秒",.35,0,2,.01],
+	"b_sample":["滑行采样间距 · 米",.025,.005,.08,.005],
+	"b_smear":["擦痕间隔 · 米",.14,.05,.4,.01],
+	"b_chest":["身体触地宽度 · 米",.44,.16,.65,.01],
+	"b_feedback":["滑行反馈强度",1,0,2,.05],
+	"b_fall":["补救失败摔倒 · 开关",1,0,1,1],
+	"b_intro":["免摔距离 · 米",0,0,100,1],
+	"b_drop":["扑倒 · 秒",.28,.1,1,.01],
+	"b_shift":["侧扑偏移 · 米",.16,0,.35,.01],
+	"b_shake":["摔倒震动强度",.77,0,1,.01],
+	"b_top":["撑地头顶高出骨盆 · 米",.68,.45,1,.01],
+	"b_low":["撑地骨盆高度 · 米",.39,.31,.48,.01],
+	"b_palm":["手掌前伸 · 米",.48,.34,.65,.01],
+	"b_hand_x":["手掌侧距 · 米",.19,.12,.34,.01],
+	"b_hand_size":["掌印宽 · 米",.14,.08,.25,.01],
+	"b_knee":["膝盖前伸 · 米",.15,.04,.24,.01],
+	"b_knee_x":["膝盖侧距 · 米",.13,.08,.24,.01],
+	"b_knee_size":["膝印宽 · 米",.16,.08,.25,.01],
+	"b_loss":["手膝每次留污量",3,1,30,1],
+	"b_min":["短爬最短 · 米",.20,.05,.6,.01],
+	"b_max":["短爬最长 · 米",.65,.2,1.2,.01],
+	"b_angle":["短爬转向 · 度",55,0,85,1],
+	"b_twist":["爬行转肩 · 度",16,0,28,1],
+	"b_sway":["爬行重心侧移 · 米",.085,0,.16,.005],
+	"b_lift":["爬行手脚抬高 · 米",.16,.04,.25,.01],
+	"b_crawl":["短爬 · 秒",.24,.1,1,.01],
+	"b_stand":["起身 · 秒",.48,.1,1,.01],
+	"b_tries":["旧版手动补救步数",1,1,5,1],
+	"b_wide":["横跨起算 · 米",.65,0,2,.01],
+	"b_wide_end":["横跨满值 · 米",1.15,.01,3,.01],
+	"b_cross":["交叉起算 · 米",.08,0,1,.01],
+	"b_cross_end":["交叉满值 · 米",.38,.01,2,.01],
+	"b_stance":["横跨 / 交叉权重",.9,0,2,.01],
+	"b_long":["纵向跨度起算比例",.85,0,.99,.01],
+	"b_span":["纵向叠加权重",.12,0,1,.01],
+	"b_turn":["转向起算 · 度",65,0,179,1],
+	"b_turn_end":["转向满值 · 度",120,1,180,1],
+	"b_turn_weight":["连续转向权重",.20,0,1,.01],
+	"b_min_move":["忽略微调 · 米",.12,0,.8,.01],
+	"b_height":["增高每米风险增幅",.12,0,1,.01],
+	"b_height_cap":["高度倍率上限",1.2,1,2,.01],
+	"b_hit":["来向冲击权重",.55,0,2,.01],
+	"b_hit_cap":["冲击风险上限",.65,0,1,.01],
+	"b_same":["受力侧支撑倍率",.8,0,2,.05],
+	"b_opposite":["对侧支撑倍率",1.1,0,2,.05],
+	"b_both":["双脚支撑倍率",.75,0,2,.05],
+	"b_lean":["身体侧倾 · 度",16,0,32,1],
+	"b_wobble":["摇晃幅度 · 度",4,0,12,.5],
+	"b_freq":["摇晃频率 · 次/秒",1.65,.1,4,.05],
+	"b_arm":["张臂角度 · 度",83,20,110,1],
+	"b_rise":["进入摇晃 · 秒",.16,.04,.6,.01],
+	"b_release":["收臂回稳 · 秒",.12,.04,.6,.01],
+	"b_hint_angle":["预警脚印倾角 · 度",8,0,30,1],
+	"b_hint":["琥珀弧宽度倍率",1,0,2,.05],
+	"b_notice":["补救提示 · 秒",1.8,0,5,.1],
 	"sweeper_speed":["扫地车初速 · 米/秒",.7,.05,4,.05],
 	"acceleration":["加速度 · 米/秒²",.004,0,.1,.001],
 	"speed_cap":["扫地车限速 · 米/秒",2.5,.1,5,.05],
@@ -141,13 +242,16 @@ const SPEC = {
 	"precision":["踩狗奖励半径",.36,.12,.55,.02],
 	"trail":["狗排便间隔 · 米",3,2,8,.5]
 }
-const PATH = "user://tuning.cfg"
+const PATH = "user://balance-tuning.cfg"
 var values = {}
 var inputs = {}
 var enabled
 var push_enabled
 var graph
 var note
+var filter_box
+var scroll
+var balance_stats
 
 func developer_build():
 	return OS.has_feature("editor") and not OS.has_feature("template")
@@ -187,13 +291,19 @@ func setup(font):
 	var layout = HBoxContainer.new()
 	layout.add_theme_constant_override("separation",32)
 	add_child(layout)
-	var scroll = ScrollContainer.new()
+	scroll = ScrollContainer.new()
 	scroll.custom_minimum_size.x = 470
 	layout.add_child(scroll)
 	var list = VBoxContainer.new()
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	if not cfg.has_section_key("game","space_version"):
+		for key in ["b_exact","b_window"]:
+			if is_equal_approx(cfg.get_value("game",key,-1.),.075 if key=="b_exact" else .18):
+				cfg.erase_section_key("game",key)
+	if not cfg.has_section_key("game","rise_version") and is_equal_approx(cfg.get_value("game","b_stand",-1.),.32):
+		cfg.erase_section_key("game","b_stand")
 	if not cfg.has_section_key("game","hit_pause"):
 		var old_defaults = {"bike_mass":.9,"dog":30,"walker_start":33,"bird":28,"crossing":25}
 		for key in old_defaults:
@@ -246,11 +356,41 @@ func setup(font):
 	graph.width = 4
 	graph.default_color = Color("16e8bd")
 	right.add_child(note)
+	filter_box = CheckBox.new()
+	filter_box.text = "只看失衡、回稳与摔倒"
+	filter_box.toggled.connect(filter_balance)
+	right.add_child(filter_box)
+	balance_stats = Label.new()
+	balance_stats.add_theme_font_size_override("font_size",16)
+	right.add_child(balance_stats)
+	visibility_changed.connect(refresh_stats)
 	button(right,"保存并重新开始",save)
 	button(right,"恢复默认值（待保存）",defaults)
 	button(right,"取消并继续   F1",cancel)
 	redraw(0)
 	hide()
+
+func filter_balance(on):
+	for key in inputs:
+		inputs[key].get_parent().visible = not on or key.begins_with("b_")
+	enabled.visible = not on
+	push_enabled.visible = not on
+	scroll.scroll_vertical = 0
+
+func refresh_stats():
+	if not visible:
+		return
+	var b = get_parent().balance
+	var s = b.last
+	balance_stats.text = "落点 %.2f   上一步 %.2f   失手 %d 次" % [b.preview.get("risk",0.),s.get("risk",0.),b.failures]
+	if not s.is_empty():
+		balance_stats.text += "\n横跨 %.2f  交叉 %.2f  急转 %.2f  冲击 %.2f"%[s.wide,s.cross,s.turn,s.force]
+
+	var hit = get_parent().fall.slide.last_hit
+	if get_parent().recovery.active:
+		hit = get_parent().recovery.stats()
+	if hit!="":
+		balance_stats.text += "\n"+hit
 
 func redraw(_v):
 	var v = {}
@@ -276,8 +416,20 @@ func cancel():
 	hide()
 
 func save():
+	if inputs.b_exact.value>inputs.b_window.value or inputs.b_window.value>inputs.b_widest.value or inputs.b_good.value>inputs.b_perfect.value:
+		note.text = "请检查回稳窗口和普通、完美消减的大小顺序"
+		return
+	for pair in [["b_short","b_far"],["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
+		if inputs[pair[0]].value>=inputs[pair[1]].value:
+			note.text = SPEC[pair[0]][0]+" 必须小于满值"
+			return
+	if maxf(inputs.b_safe.value,inputs.b_warn.value)>inputs.b_enter.value:
+		note.text = "回稳、预警阈值不能超过失衡阈值"
+		return
 	var cfg = ConfigFile.new()
 	cfg.set_value("game","speed_curve_version",1)
+	cfg.set_value("game","space_version",1)
+	cfg.set_value("game","rise_version",1)
 	cfg.set_value("game","sweeper_on",enabled.button_pressed)
 	cfg.set_value("game","push_on",push_enabled.button_pressed)
 	for key in inputs:

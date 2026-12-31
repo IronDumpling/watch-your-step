@@ -15,12 +15,13 @@ func run():
 	var cfg = g.cfg
 	assert(cfg.first_item==15 and cfg.zone_length==100)
 	assert(g.objects.size()==1 and g.objects[0].global_position.z==-15)
-	assert(g.contact(Vector3(0,0,-14.99))==null)
-	assert(g.contact(Vector3(0,0,-15)).get_meta("kind")==6)
+	assert(g.floor_items(Vector3(0,0,-14.25),false).is_empty())
+	assert(g.floor_items(Vector3(0,0,-14.99),false)==g.objects)
+	assert(g.floor_items(Vector3(0,0,-15),false).front().get_meta("kind")==6)
 	g.distance = 14.99
 	g.movers.collect({"paid":false})
 	assert(g.movers.earned==1 and g.movers.pending.is_empty())
-	g.target = Vector3(0,0,-15)
+	g.target = Vector3(0,0,-14.99)
 	g.feet[g.side].position = g.target
 	g.land()
 	assert(g.held==g.VACUUM)

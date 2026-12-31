@@ -1,7 +1,7 @@
 extends RefCounted
 
 # All positions are in road space. Path callbacks take future simulation seconds.
-var wallet_path = "user://wardrobe.cfg"
+var wallet_path = "user://balance-wallet.cfg"
 var game
 var fx = preload("res://mover_fx.gd").new()
 var actors = []
@@ -62,13 +62,13 @@ func remove(node):
 			actors.erase(a)
 			return
 
-func advance_clock(delta,dt):
+func advance_clock(delta,dt,world=1.):
 	emp_at_start = game.stop_left
 	slow_at_start = game.slow_left
 	frame_seconds = delta
 	var frozen = minf(delta,game.stop_left)
 	game.stop_left -= frozen
-	electric_dt = delta-frozen-maxf(0,minf(delta,game.slow_left)-frozen)*(1-game.cfg.slow)
+	electric_dt = (delta-frozen-maxf(0,minf(delta,game.slow_left)-frozen)*(1-game.cfg.slow))*world
 	for a in actors:
 		if a.automatic:
 			a.node.position = a.path.call(electric_dt if a.electric else dt)
@@ -99,12 +99,16 @@ func overlaps(a,q,p,low,high,radius):
 	return (p.x-q.x)*(p.x-q.x)+z*z<=r*r
 
 func body_overlap(a,q,p,low):
-	return overlaps(a,q,p,low,p.y+game.crown_height,game.cfg.body_radius)
+	return overlaps(a,q,p,low,p.y+lerpf(game.crown_height,game.cfg.b_top,game.fall.weight),game.cfg.body_radius)
 
 func sole_overlap(a,q,p):
 	return overlaps(a,q,p,p.y,p.y+.08,0.0)
 
 func on_landing_path(a):
+	if game.fall.active():
+		return false
+	if game.recovery.active:
+		return sole_overlap(a,future(a,maxf(0.,game.recovery.duration-game.recovery.age)*game.recovery.world),game.target)
 	var duration = game.stride_duration()
 	var remaining = duration*(1.0-maxf(0,game.swing))
 	var time = remaining-minf(remaining,game.slow_left)*(1-game.cfg.slow)
@@ -161,14 +165,14 @@ func collide():
 				low += rise
 				p.y += rise+game.torso_height(phase,0)-lerpf(game.torso_height(previous_phase,0),game.torso_height(game.swing,0),t)
 			var q = a.before.lerp(a.node.position,t)
-			if body_overlap(a,q,p,low):
+			if body_overlap(a,q,p,low) or game.fall.overlap(game,a,q):
 				# Removing a moving platform early must not expose a planned
 				# landing to the deposit underneath it.
 				var contact_point = q
-				if game.swing>=0 and on_landing_path(a):
+				if (game.swing>=0 or game.recovery.active) and on_landing_path(a):
 					raised_this_step = true
 					contact_point = game.target
-				resolve_contact(a,contact_point,t)
+				resolve_contact(a,contact_point,t,p)
 				break
 
 # Direct landings use current timers. Swept contacts use time within the frame.
@@ -179,13 +183,26 @@ func impact_factor(a,phase=-1.):
 		return game.cfg.emp_impact
 	return game.cfg.clock_impact if slowed else 1.
 
-func resolve_contact(a,point,phase=-1.):
+func resolve_contact(a,point,phase=-1.,player=null):
 	if a.paid:
 		return
 	game.hero.collision(a)
 	var factor = impact_factor(a,phase)
-	game.impact.contact(game,a,factor)
-	game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
+	if game.fall.active() and game.cfg.b_slide:
+		var step = maxf(.00001,frame_seconds)
+		var speed = (a.node.position-a.before)/step
+		var player_speed = (game.body.position-previous_body)/step if previous_body!=null else Vector3.ZERO
+		# Displacements already include EMP and clock time. Do not scale twice.
+		var force = game.fall.slide.hit(game,a,point,game.body.position if player==null else player,speed-player_speed)
+		game.impact.pulse(game,force*game.cfg.b_feedback,a.node.position.x-a.before.x)
+		game.sound.play(a.impact_sound)
+	else:
+		game.impact.contact(game,a,factor)
+	if not game.fall.active():
+		game.recovery.impact(game,a)
+	if not game.fall.active() and not game.recovery.active:
+		game.recoil.contact(game.cfg,a.mass,factor,a.push_scale)
+		game.balance.contact(game,a,factor)
 	collect(a,game.cam.unproject_position(point))
 	launch(a)
 

@@ -26,6 +26,7 @@ func begin():
 	menu.screen = "transition"
 	menu.show()
 	g.aim.hide()
+	g.fall.marker.hide()
 	g.flash.hide()
 
 func collect():

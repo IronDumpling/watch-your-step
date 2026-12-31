@@ -81,11 +81,13 @@ func advance(g,dt):
 	g.jump_center = destination
 	g.target = destination
 	g.record("knock_land",g.distance)
+	g.recovery.stride_velocity = Vector3.ZERO
+	g.balance.after_push(g)
 	# Both feet must transfer contamination. A previous elevated hit must
 	# never mask this separate ground contact.
 	if not g.ground.at(g.feet[0].position) and not g.ground.at(g.feet[1].position):
 		g.sound.play("land")
-	g.shoes.land(g.side,destination,false,true)
+	g.land_on_floor(destination,false,true)
 	g.aim.visible = not g.dead
 
 func settle(g,dt):

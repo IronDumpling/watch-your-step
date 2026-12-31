@@ -1,0 +1,304 @@
+extends RefCounted
+
+enum { WALK, DROP, WAIT, CRAWL, RISE, SLIDE }
+var slide = preload("res://slide.gd").new()
+var state = WALK
+var pending = false
+var event = 0
+var spent = false
+var age = 0.
+var weight = 0.
+var direction = 0.
+var center = Vector3.ZERO
+var start = Vector3.ZERO
+var goal = Vector3.ZERO
+var length = 0.
+var feet = []
+var contacts = []
+var marker = Node3D.new()
+var marks = []
+var from_points = []
+var points = []
+var landed = false
+var planted = false
+var lead = 0
+const PLANT = .48
+
+# Hand i travels with the opposite knee. Keep the other diagonal planted.
+func phase(i,t):
+	return smoothstep(0.,PLANT,t) if i==lead or i==3-lead else smoothstep(.52,1.,t)
+
+func setup(g):
+	slide.setup(g)
+	g.add_child(marker)
+	marker.hide()
+	for i in 4:
+		var size = g.cfg.b_hand_size if i<2 else g.cfg.b_knee_size
+		contacts.append(g.ground.carrier(stamp.bind(g,size,i<2),Vector2.ONE*size,int(g.cfg.b_loss)))
+		if i<2:
+			var n = g.group(marker,Vector3.ZERO)
+			stamp(n,"ffffff",g,.26,true)
+			for piece in n.get_children():
+				piece.material_override = g.marker_material("16384c")
+				piece.material_override.render_priority = 9
+			stamp(n,"ffffff",g,.19,true)
+			marks.append(n)
+
+func stamp(n,tint,g,size,hand):
+	g.part(n,Vector3.ZERO,Vector3(size*.9,.023,size*(.78 if hand else 1.)),tint,1)
+	if hand:
+		for j in 4:
+			g.part(n,Vector3((j-1.5)*size*.22,0,-size*.43),Vector3(size*.18,.024,size*.42),tint,1)
+
+func active():
+	return state!=WALK
+
+func waiting():
+	return state==WAIT
+
+func busy():
+	return active() and not waiting()
+
+func label():
+	return ["","扑倒","爬一步","爬行","起身","滑行"][state]
+
+func request(sign_x):
+	pending = true
+	direction = sign_x
+	event += 1
+
+func supports(g,p):
+	var result = []
+	for i in 4:
+		var x = g.cfg.b_hand_x if i<2 else g.cfg.b_knee_x
+		var z = g.cfg.b_palm if i<2 else g.cfg.b_knee
+		var q = p+Vector3(x*(2*(i%2)-1),0,-z)
+		var edge = g.road_limit(-q.z)+.5-contacts[i].size.x*.5
+		q.x = clampf(q.x,-edge,edge)
+		result.append(q)
+	return result
+
+func begin(g):
+	if not pending or g.dead:
+		return false
+	pending = false
+	state = DROP
+	slide.reset()
+	g.recoil.pending_hold = 0.
+	g.aim.hide()
+	g.gathering = 0.
+	age = 0.
+	length = 0.
+	landed = false
+	start = g.body.position
+	center = g.keep_inside(Vector3(start.x+direction*g.cfg.b_shift,0,-g.distance))
+	points = supports(g,center)
+	feet = [g.feet[0].position,g.feet[1].position]
+	g.record("fall",direction)
+	return true
+
+func preview(g,theta):
+	if not waiting():
+		return
+	var reach = lerpf(g.cfg.b_min,g.cfg.b_max,maxf(0,g.charge))
+	goal = center+Vector3(sin(theta),0,-cos(theta))*reach
+	# Stop before a narrowing if moving sideways to fit would exceed the crawl.
+	for i in range(1,13):
+		var raw = center.lerp(goal,i/12.)
+		var q = g.keep_inside(raw)
+		if q.distance_to(center)>reach+.0001 or absf(q.x-raw.x)>reach:
+			goal = center.lerp(goal,(i-1)/12.)
+			break
+	goal = g.keep_inside(goal)
+	length = center.distance_to(goal)
+	g.target = goal
+	marker.show()
+	var next = supports(g,goal)
+	for i in 2:
+		marks[i].position = next[i]+g.cam.global_basis.z*.12
+		var mat = g.marker_material(g.RED if g.ground.at(next[i]) else g.MINT)
+		for j in range(5,10):
+			marks[i].get_child(j).material_override = mat
+
+func launch(g):
+	if not waiting():
+		return
+	marker.hide()
+	state = CRAWL
+	planted = false
+	event += 1
+	spent = false
+	g.charge = -1
+	age = 0.
+	start = center
+	lead = g.side if absf(goal.x-start.x)<.03 else int(goal.x>start.x)
+	from_points = points
+	points = supports(g,goal)
+	g.record("crawl","%.5f %.5f"%[goal.x,-goal.z])
+
+func touch(g,indices):
+	var harm = ""
+	for i in indices:
+		var c = contacts[i]
+		var before = c.last_source
+		if state==CRAWL and points[i].is_equal_approx(from_points[i]):
+			continue
+		var hit = g.ground.touch(c,points[i],event)
+		if hit!="" and (state==DROP or before!=c.last_source):
+			harm = hit
+	if not spent and harm!="":
+		spent = true
+		g.sound.play("splat")
+		g.damage(harm)
+
+func overlap(g,a,q):
+	if weight<.75:
+		return false
+	for i in 4:
+		var p = g.hero.arms[i%2][1].get_node("Palm").global_position if i<2 else g.hero.knees[i%2][2].position
+		var r = contacts[i].size.x*.5
+		if g.movers.overlaps(a,q,p,p.y-r,p.y+r,r):
+			return true
+	return false
+
+func advance(g,dt,charge_dt):
+	var c = g.cfg
+	age += dt
+	slide.grace = maxf(0.,slide.grace-dt)
+	match state:
+		SLIDE:
+			slide.advance(g,dt)
+		DROP:
+			var t = minf(1.,age/c.b_drop)
+			weight = smoothstep(0,.86,t)
+			pose(g,t)
+			if not landed and t>=.86:
+				landed = true
+				g.impact.fall(g)
+				touch(g,[0,1])
+			if t>=1 and not g.dead:
+				touch(g,[2,3])
+				state = WAIT
+				if not g.dead and not slide.begin_pending(g):
+					g.stride.landed(g)
+		WAIT:
+			var release = g.stride.tick(g,charge_dt)
+			pose(g,0.)
+			g.preview()
+			if release:
+				g.step()
+		CRAWL:
+			var t = minf(1.,age/c.b_crawl)
+			# Reach, load the planted palm, then pull the hips through.
+			var travel = .35*smoothstep(.04,PLANT,t)+.65*smoothstep(.42,.96,t)
+			center = g.keep_inside(start.lerp(goal,travel))
+			pose(g,t)
+			if not planted and t>=PLANT:
+				planted = true
+				touch(g,[lead,3-lead])
+			if t>=1 and not g.dead:
+				g.distance = -goal.z
+				g.grow()
+				touch(g,[1-lead,2+lead])
+				state = RISE
+				age = 0.
+		RISE:
+			var t = minf(1.,age/c.b_stand)
+			weight = 1.-smoothstep(0.,1.,t)
+			pose(g,t)
+			if t>=1:
+				state = WALK
+				g.jump_center = center
+				g.balance.previous = Vector2.ZERO
+				g.balance.recover(g)
+				g.aim.show()
+				g.gathering = 0.
+				g.pose(0)
+				g.land_on_floor(center,false,true,event,true,spent)
+				if not g.dead:
+					g.record("stand",g.distance)
+					g.stride.landed(g)
+
+func pose(g,t):
+	var h = g.hero
+	g.shoes.advance(0)
+	for i in 2:
+		var foot = g.jump_foot(center,i)
+		var back = g.keep_inside(foot+Vector3.BACK*.29)
+		if state==DROP:
+			foot = feet[i].lerp(back,weight)
+		elif state==CRAWL:
+			var u = phase(2+i,t)
+			var trailing = start.lerp(goal,u)+Vector3.BACK*.29
+			foot = g.keep_inside(g.jump_foot(trailing,i))+Vector3.UP*g.cfg.b_lift*sin(PI*u)
+		elif state==RISE or (state==SLIDE and slide.resume==RISE):
+			var u = smoothstep(.23*i,.74+.23*i,t if state==RISE else slide.rise_age/g.cfg.b_stand)
+			foot = back.lerp(foot,u)+Vector3.UP*.12*sin(PI*u)
+		else:
+			foot = back
+		g.feet[i].position = foot
+	g.pose(0)
+	var p = center+Vector3.UP*(g.cfg.b_low+.008*sin(h.time*5.))
+	if state==DROP:
+		p = start.lerp(p,weight)
+	elif state==RISE or state==SLIDE:
+		p = g.body.position.lerp(p,weight)
+	g.body.position = p
+	g.body.rotation = Vector3.ZERO
+	h.pelvis.position *= 1.-weight
+	h.chest.rotation = h.chest.rotation.lerp(Vector3(-1.39,0,0),weight)
+	h.neck.rotation.x += (.52+.12*sin(h.time*3.))*weight
+	h.chest.rotation.z -= direction*.17*weight*(1.-smoothstep(.2,1.,t)) if state==DROP else 0.
+	if state==CRAWL:
+		var swing = sin(TAU*t)
+		var side = float(lead*2-1)
+		var turn = atan2(goal.x-start.x,start.z-goal.z) if length>.001 else 0.
+		var reach = sin(PI*t)
+		var roll = deg_to_rad(g.cfg.b_twist)
+		# Load the supporting side. The shoulders lead and the hips counter-rotate.
+		h.pelvis.position.x = -side*g.cfg.b_sway*swing
+		h.pelvis.position.y = -.06*absf(swing)+.036*reach
+		h.chest.rotation.y = -.42*turn*reach+side*roll*sin(PI*smoothstep(.04,.91,t))
+		h.chest.rotation.z = side*roll*swing
+		h.chest.rotation.x -= .12*absf(swing)
+		h.neck.rotation.x += .15*swing
+		h.pack.rotation.z -= side*.15*swing
+		g.body.rotation.y = -side*roll*.56*reach
+	if state==SLIDE:
+		slide.lean(g)
+	h.solve_legs()
+	g.follow_player()
+	if state==SLIDE:
+		g.cam.position.z += slide.camera_lag(g)
+	if state==CRAWL:
+		# Ease camera travel across the pull instead of pinning the hips on screen.
+		g.cam.position.z += lerpf(start.z,goal.z,smoothstep(.29,1.,t))-center.z
+	for i in 4:
+		var j = i%2
+		var target = points[i]
+		if state==CRAWL:
+			var u = phase(i,t)
+			var lift = g.cfg.b_lift*sin(PI*u)
+			target = from_points[i].lerp(target,u)+Vector3((2*j-1)*lift*(.85 if i<2 else .38),lift,0)
+		if i<2:
+			var arm = h.arms[j]
+			var shoulder = arm[0].global_position
+			var palm = arm[1].get_node("Palm").global_position.lerp(target+Vector3.UP*.075,weight)
+			var delta = palm-shoulder
+			var pole = Vector3(j*2-1,0,.65).slide(delta.normalized()).normalized()
+			var elbow = shoulder+delta*.44+pole*sqrt(maxf(0.,.243*.243-delta.length_squared()*.194))
+			aim_bone(arm[0],elbow,.243)
+			aim_bone(arm[1],palm,.309)
+		else:
+			var n = h.knees[j]
+			var hip = g.body.transform*(h.pelvis.position+Vector3((j*2-1)*h.HIP,.035,0))
+			var knee = n[2].position.lerp(target+Vector3.UP*.093,weight)
+			h.segment(n[0],hip,knee)
+			h.segment(n[1],knee,n[4].position)
+			n[2].position = knee
+			n[3].position = n[4].position+(knee-n[4].position).normalized()*.072
+			n[3].quaternion = n[1].quaternion
+
+func aim_bone(node,end,size):
+	var axis = end-node.global_position
+	node.global_basis = Basis(Quaternion(Vector3.DOWN,axis.normalized())).scaled_local(Vector3(1,axis.length()/size,1))

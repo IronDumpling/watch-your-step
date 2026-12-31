@@ -9,6 +9,8 @@ func fixture():
 	g.journal.run_seed = 407
 	root.add_child(g)
 	g.set_process(false)
+	# Exercise the legacy buffered step here. recovery_test covers the intervening beats.
+	g.cfg.b_chain = 0
 	g.journal.close_run(g,"fixture")
 	g.sound.muted = true
 	g.ground.clean(func(_p): return true)

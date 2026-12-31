@@ -15,12 +15,18 @@ func charge_duration(g):
 func input(g,down):
 	# _input filters key echo. A fresh press after a forced launch belongs
 	# to the next stride even if focus changes swallowed the previous release.
-	if down and held and queue.is_empty() and g.charge<0:
+	if down and held and not g.recovery.active and queue.is_empty() and g.charge<0:
 		held = false
 	if down==held:
 		return "duplicate"
 	held = down
-	if g.swing>=0 or g.recoil.active:
+	if g.recovery.active:
+		if down:
+			g.recovery.press(g)
+		elif not queue.is_empty():
+			queue.back().released = true
+		return "recovering"
+	if g.swing>=0 or g.recoil.active or g.fall.busy():
 		if down:
 			queue.append({"time":0.0,"released":false})
 			return "queued"

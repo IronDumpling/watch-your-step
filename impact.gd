@@ -27,8 +27,7 @@ func contact(g,a,factor=1.):
 	g.sound.play(a.impact_sound)
 
 func fall(g):
-	# Call at body/ground contact once the balance system is active.
-	pulse(g,.77)
+	pulse(g,g.cfg.b_shake)
 	g.sound.play("fall")
 
 func tick(dt):

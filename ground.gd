@@ -84,8 +84,10 @@ func contains(patch,pos):
 		return d.x*d.x+d.z*d.z<=.25
 	return absf(d.x)<=patch.size.x*.5 and absf(d.z)<=patch.size.y*.5
 
-func at(pos):
+func at(pos,event=0):
 	for patch in patches:
+		if event and patch.get("event",0)==event:
+			continue
 		if contains(patch,pos):
 			return patch
 	return null
@@ -136,13 +138,13 @@ func support(p) -> Array:
 		break
 	return []
 
-func touch(c, pos):
+func touch(c, pos,event=0):
 	var surface = support(pos)
 	if not surface:
 		return ""
 	# Only a pre-existing patch is hazardous. A new print cannot hit its maker on this step.
 	var p = Vector3(pos.x,surface[1],pos.z)
-	var patch = at(p)
+	var patch = at(p,event)
 	if patch:
 		var id = patch.node.get_instance_id()
 		var reason = patch.reason
@@ -166,7 +168,7 @@ func touch(c, pos):
 	node.rotation.y += c.yaw
 	node.scale.y = .35+.65*amount/float(c.loss)
 	var size = Vector2(c.size.y,c.size.x) if absf(sin(c.yaw))>.5 else c.size
-	register(node,amount,size,"踩到了沾粪的印迹",c.tint)
+	register(node,amount,size,"踩到了沾粪的印迹",c.tint).event = event
 	c.amount -= amount
 	refresh(c)
 	return ""

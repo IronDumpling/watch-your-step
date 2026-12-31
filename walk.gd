@@ -20,6 +20,9 @@ var dog_stride = 0.0
 var dog_pair = 0
 var legs = []
 var side = 0
+var fall = preload("res://fall.gd").new()
+var recovery = preload("res://recovery.gd").new()
+var balance = preload("res://balance.gd").new()
 var aim = Node3D.new()
 var ring
 var charge = -1.0
@@ -267,6 +270,8 @@ func _ready():
 	shoes.setup(self)
 	park.setup(self,sun)
 	add_child(aim)
+	balance.setup(self)
+	fall.setup(self)
 	ring = part(aim,Vector3.ZERO,Vector3(.9,.24,.9),MINT,3)
 	ring.add_child(overlap)
 	overlap.mesh = ImmediateMesh.new()
@@ -278,8 +283,8 @@ func _ready():
 	hud.setup(self)
 	grow()
 	add_child(panel)
-	if FileAccess.file_exists("user://walk.dat"):
-		scores = FileAccess.open("user://walk.dat",FileAccess.READ).get_var()
+	if FileAccess.file_exists("user://balance-scores.dat"):
+		scores = FileAccess.open("user://balance-scores.dat",FileAccess.READ).get_var()
 	pose(0)
 	add_child(menu)
 	menu.setup(self)
@@ -406,6 +411,10 @@ func pose(t):
 	var sway = .08+deg_to_rad(cfg.stilt_sway)*shoes.lift/cfg.stilt_lift
 	body.rotation.z = 0.0 if shoes.kind==9 else (sway if side else -sway)*sin(t*PI)
 	hero.animate(t)
+	if not fall.active():
+		follow_player()
+
+func follow_player():
 	park.follow()
 	var blend = sweeper.camera_progress()
 	cam.size = cfg.zoom+blend*1.25
@@ -415,13 +424,21 @@ func align_legs():
 	park.follow()
 	hero.solve_legs()
 
-func contact(p):
-	if -p.z<cfg.first_item:
-		return null
-	for n in objects:
-		if n.global_position.distance_to(p)<=.5:
-			return n
-	return null
+# Check the circular base against each landing sole on the road plane.
+# The course controls where items spawn. A sole may overlap the near edge.
+func floor_items(p,both):
+	var hits = []
+	var soles = shoes.carriers if shoes.kind else shoes.bare
+	for item in objects:
+		for i in (2 if both else 1):
+			var foot = jump_foot(p,i) if both else p
+			var delta = item.global_position-foot
+			var half = soles[i if both else side].size*.5
+			var offset = (Vector2(delta.x,delta.z).abs()-half).max(Vector2.ZERO)
+			if offset.length_squared()<=.25:
+				hits.append(item)
+				break
+	return hits
 
 func reach():
 	return cfg.max_step+shoes.bonus()
@@ -434,22 +451,28 @@ func dirty_landing():
 		return ground.at(jump_foot(target,0))!=null or ground.at(jump_foot(target,1))!=null
 	return ground.at(target)!=null
 
-func aim_angle(base,mouse):
+func aim_angle(base,mouse,angle=null):
 	var point = Plane(Vector3.UP,0).intersects_ray(cam.project_ray_origin(mouse),cam.project_ray_normal(mouse))
 	var diff = point-base
-	var limit = deg_to_rad(cfg.angle)
+	var limit = deg_to_rad(cfg.angle if angle==null else angle)
 	return clampf(atan2(diff.x,maxf(.001,-diff.z))*cfg.sense*menu.sensitivity,-limit,limit)
 
 func preview(launch=false):
 	var base = jump_center if shoes.kind==9 else feet[1-side].position
-	var theta = aim_angle(base,get_viewport().get_mouse_position())
+	if fall.active():
+		base = fall.center
+	var theta = aim_angle(base,get_viewport().get_mouse_position(),cfg.b_angle if fall.active() else cfg.angle)
 	if launch:
 		if journal.replay:
 			theta = journal.angles.pop_front()
 		else:
 			journal.angles.append(theta)
+	if fall.active():
+		fall.preview(self,theta)
+		return
 	var length = lerpf(cfg.min_step,reach(),maxf(charge,0))
 	target = base+Vector3(sin(theta),0,-cos(theta))*length
+	var intended = target
 	target = keep_inside(target)
 	# Use the remaining length to approach the entrance without snapping sideways.
 	if target.distance_to(base)>length+.0001:
@@ -458,6 +481,7 @@ func preview(launch=false):
 		target = base+Vector3(dx,0,-forward)
 		if absf(target.x)>road_limit(-target.z):
 			target.z = base.z
+	balance.predict(self,base,intended,launch)
 	update_marker()
 
 func update_marker():
@@ -471,6 +495,7 @@ func update_marker():
 		if mark.visible:
 			mark.material_override = marker_material(RED if ground.at(target+mark.position) else "ffffff")
 	update_overlap()
+	balance.draw_hint(self)
 
 func marker_material(tint):
 	if not mats.has("ring"+tint):
@@ -581,6 +606,9 @@ func _exit_tree():
 
 func step():
 	preview(true)
+	if fall.active():
+		fall.launch(self)
+		return
 	record("step","%.6f %.6f"%[target.x,-target.z])
 	last_charge = charge
 	origin = feet[side].position
@@ -661,24 +689,32 @@ func land():
 	if not dirty and not raised:
 		sound.play("clack" if shoes.kind==4 else ("land" if shoes.kind==9 else ("shoe" if shoes.kind else "step")))
 	var base = feet[1-side].position if shoes.kind!=9 else (jump_starts[0]+jump_starts[1])*.5
+	recovery.remember(self,base)
 	var traveled = target.distance_to(base)
 	journal.total_stride += traveled
 	distance = -target.z
 	record("land","%.5f %.5f"%[target.x,traveled])
 	hero.landed()
-	shoes.land(side,target,raised)
+	balance.land(self)
+	fall.spent = land_on_floor(target,raised,shoes.kind==9,fall.event if fall.pending else 0)
 	swing = -1
 	side = 1-side
 	if dead:
 		return
-	var hit = contact(target)
-	if not raised and not dirty and hit:
-		reward(hit.get_meta("kind"),cam.unproject_position(target))
-		objects.erase(hit)
-		hit.queue_free()
 	movers.payout()
 	grow()
 	aim.visible = not dead
+
+func land_on_floor(p,raised,both,event=0,standing=false,spent=false):
+	# Snapshot contact before shoes can wear out or be replaced by a pickup.
+	var hits = [] if raised else floor_items(p,both)
+	var hurt = shoes.land(side,p,raised,both,event,standing,spent)
+	if not dead:
+		for hit in hits:
+			objects.erase(hit)
+			reward(hit.get_meta("kind"),cam.unproject_position(hit.global_position))
+			hit.queue_free()
+	return hurt
 
 func damage(reason):
 	if dead:
@@ -695,6 +731,7 @@ func finish(reason,chased=false):
 	if dead:
 		return
 	dead = true
+	fall.marker.hide()
 	end_reason = reason
 	record("death",reason)
 	if journal.replay or journal.mode=="simulation":
@@ -706,7 +743,7 @@ func finish(reason,chased=false):
 	scores.reverse()
 	if scores.size()>5:
 		scores.resize(5)
-	var file = FileAccess.open("user://walk.dat",FileAccess.WRITE)
+	var file = FileAccess.open("user://balance-scores.dat",FileAccess.WRITE)
 	if file:
 		file.store_var(scores)
 	hud.hide()
@@ -942,19 +979,24 @@ func resolve_movers(dt):
 	aerial(dt)
 	if not dead:
 		movers.collide()
-		movers.payout()
+		if not recovery.active:
+			movers.payout()
 
 func advance(delta):
 	hero.tick(delta)
+	balance.tick(self,delta)
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
-	var dt = delta-slow_dt*(1.0-cfg.slow)
+	recovery.burst = maxf(0.,recovery.burst-delta)
+	if swing<0 and not recovery.active:
+		recovery.stride_velocity *= pow(.5,delta/cfg.b_decay)
+	var dt = (delta-slow_dt*(1.0-cfg.slow))*recovery.world
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
 	stride.advance(charge_dt)
 	movers.begin_frame()
 	shoes.advance(delta)
-	movers.advance_clock(delta,dt)
+	movers.advance_clock(delta,dt,recovery.world)
 	slow_left = maxf(0,slow_left-delta)
 	if vacuum_left>0:
 		sweep(minf(delta,vacuum_left))
@@ -964,12 +1006,18 @@ func advance(delta):
 	recoil.settle(self,delta)
 	if recoil.active and (recoil.hold>0 or recoil.duration<=0):
 		hero.animate(0)
-	if recoil.active:
+	if recovery.active:
+		recovery.advance(self,delta,slow_dt,dt)
+	elif fall.active():
+		fall.advance(self,delta,charge_dt)
+		if not dead:
+			resolve_movers(dt)
+	elif recoil.active:
 		recoil.advance(self,delta)
 		if dead:
 			return
 		resolve_movers(dt)
-		if not recoil.active and not recoil.begin(self):
+		if not recoil.active and not fall.begin(self) and not recoil.begin(self) and not recovery.begin(self):
 			stride.landed(self)
 	elif swing>=0:
 		var jump = shoes.kind==9
@@ -991,7 +1039,7 @@ func advance(delta):
 			if not jump:
 				feet[side].position = target
 			land()
-			if not recoil.begin(self):
+			if not dead and not fall.begin(self) and not recoil.begin(self) and not recovery.begin(self):
 				stride.landed(self)
 	else:
 		if gathering>0:
@@ -1003,7 +1051,7 @@ func advance(delta):
 		resolve_movers(dt)
 		if dead:
 			return
-		if not recoil.begin(self):
+		if not recoil.begin(self) and not recovery.begin(self):
 			preview()
 			if force_step:
 				step()
