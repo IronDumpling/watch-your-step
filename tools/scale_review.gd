@@ -16,9 +16,9 @@ func run():
 	g.journal.close_run(g,"fixture")
 	g.sound.muted=true
 	g.pose(0)
-	g.next_dog=0
-	g.dog_dir=0
-	g.run_dog(0)
+	g.canine.next_dog=0
+	g.canine.dog_dir=0
+	g.canine.tick(0)
 	g.walker.build()
 	g.traffic.next_crossing=2
 	g.traffic.tick(.1)
@@ -27,8 +27,8 @@ func run():
 	g.sweeper.front = g.cfg.narrow_start+1
 	g.sweeper.gap = 5
 	g.sweeper.animate(0)
-	g.next_attack=0
-	g.aerial(0)
+	g.single_bird.next_attack=0
+	g.single_bird.tick(0)
 	var pile = g.spawn_item(g.group(g,Vector3.ZERO),0,0)
 	pile.get_child(-1).hide()
 	var animal = g.spawn_item(g.group(g,Vector3.ZERO),0,1)
@@ -64,7 +64,7 @@ func run():
 		studio.add_child(sun)
 		sun.rotation_degrees=pair[0]
 		sun.light_energy=pair[1]
-	for data in [["player",player,180],["walker",g.walker.actor,180],["dog",g.dog,0],["bird",g.bird,-90],["bike",g.traffic.bike,-90],["car",g.car.node,0],["sweep",g.sweeper.vehicle,180],["pile",pile,0],["animal",animal,0],["white",white,0],["item",item,0]]:
+	for data in [["player",player,180],["walker",g.walker.actor,180],["dog",g.canine.dog,0],["bird",g.single_bird.bird,-90],["bike",g.traffic.bike,-90],["car",g.car.node,0],["sweep",g.sweeper.vehicle,180],["pile",pile,0],["animal",animal,0],["white",white,0],["item",item,0]]:
 		var rig=Node3D.new()
 		studio.add_child(rig)
 		var n=data[1]

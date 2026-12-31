@@ -45,19 +45,19 @@ func run():
 	g.walker.tick((g.walker.half*1.6+1+g.walker.RUN_IN)/g.cfg.walker_speed)
 	check_side(s,1)
 	assert(s.voices[s.cursor-1].volume_db<=-79)
-	g.dog_x = -.8
-	g.next_dog = g.distance
-	g.run_dog(.01)
+	g.canine.dog_x = -.8
+	g.canine.next_dog = g.distance
+	g.canine.tick(.01)
 	check_side(s,-1)
 	var bark = s.voices[s.cursor-1]
 	var far_db = bark.volume_db
-	g.dog.position = g.body.position+Vector3.RIGHT
+	g.canine.dog.position = g.body.position+Vector3.RIGHT
 	s.mix_voice(bark)
 	assert(far_db<bark.volume_db-5 and bark.volume_db>-1)
 	s.update_volume()
 	assert(bark.volume_db>-1)
-	g.next_attack = g.distance
-	g.aerial(.01)
+	g.single_bird.next_attack = g.distance
+	g.single_bird.tick(.01)
 	check_side(s,-1)
 	g.flock.start()
 	check_side(s,1)

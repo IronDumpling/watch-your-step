@@ -28,8 +28,8 @@ func flight(shoe,height,elevation,expected,fps):
 		foot.position.y = elevation
 	g.advance(.4)
 	g.cfg.bird_height = height
-	g.next_attack = 0
-	g.aerial(0)
+	g.single_bird.next_attack = 0
+	g.single_bird.tick(0)
 	var a = g.movers.actors.front()
 	var start = g.cfg.flight-.18
 	g.advance(start)
@@ -85,7 +85,7 @@ func run():
 	g = fixture()
 	g.cfg.boot_unlock = 90
 	g.cfg.shoe_chance = 1
-	for pool in [g.course,g.bonus_pool]:
+	for pool in [g.course,g.rewards.bonus_pool]:
 		pool.last_shoe = -1000
 		assert(pool.reward(g.cfg,44)!=4)
 		assert(pool.reward(g.cfg,45)==4)
@@ -152,7 +152,7 @@ func run():
 func capture():
 	var g = fixture()
 	g.reward(4,Vector2(640,485))
-	g.next_attack = 0
+	g.single_bird.next_attack = 0
 	g.journal.replay = true
 	g.journal.angles = [0.0]
 	for i in 57:

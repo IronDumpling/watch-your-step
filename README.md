@@ -1,6 +1,16 @@
 # 小心脚下 · Watch Your Step
 
-> **feature/balance-fall 分支试玩 · 29A 至 30C**
+## 道路试玩 · feature/road-system
+
+用 [RoadPreview.cmd](RoadPreview.cmd) 在编辑器单独试玩。由 116 米起步，前进约半米触发 122 米的转弯车。左右车轮前预放两种污染，左键使用 EMP，R 重置试玩。关闭追击、延后其他目标、三颗心，临时用户目录，不写入正式成绩。此入口仅用于 Windows 本机测试。
+
+用 Play.cmd 正常开局。默认 12 米中间窄路，26 米空路口，36 米靠左，60 米双支路，74 米有横向来车机会，84 米靠右，108 米桥面，122 米有转弯来车机会，132 米宽窄分支。先向想走的一侧迈一步再进分岔。普通步不能跨过缺口。默认轮换用于对照测试，暂未随机编排。
+
+F1 取消「只看失衡、回稳与摔倒」即可调多地形、指定地形、间隔和横穿汽车。固定教学道具所在的收窄段保留居中。收窄间隔减去长度小于 10 米时不插入路口。保存后重开。路口车 0 轮换、1 直穿、2 转入。净宽或转弯空间不足时仅直穿。参见[随机基线及各目标出现量](docs/traffic.md)。
+
+Godot 命令行可用 `--headless --path . --script res://tools/road_test.gd -- --simulation` 测支路和路口，用 `--headless --path . --script res://tools/loot_stats.gd` 统计默认种子 1–1000 的路面摆放（不含拾取、转换和碰撞）。
+
+> **失衡、回稳与摔倒 · 29A 至 30C**
 > 默认开启连续回稳。第一步向右约 52° 满蓄力，让左脚交叉。角色失衡后自动伸腿，用鼠标修正方向。看到 SPACE 后按一次空格，双环重合变绿时为完美。若已按住先松开。每步都要单独按，落点和时机决定多久能站稳。按早或漏按会摔倒。用鼠标选择掌印，按住空格蓄力，松开爬一步起身。
 >
 > 30C 试玩时可在自行车或汽车靠近前故意扑倒。底栏显示滑行位移，起身受重击要重新爬一步。F1 可关闭「30C 倒地滑行」做对比。
@@ -77,16 +87,16 @@ F1 调参和 F2 输入记录仅在 Godot 编辑器环境中可用。导出包不
 
 ## 项目结构
 
-- `Main.tscn` 为主场景，`walk.gd` 负责玩法与场景生成。
+- `Main.tscn` 为主场景，[walk.gd](scripts/game/walk.gd) 协调帧顺序与状态。[脚本目录与规划](ROADMAP.md) 记录各模块分工。狗和单鸟分别由 [dog.gd](scripts/actors/dog.gd) 和 [single_bird.gd](scripts/actors/single_bird.gd) 管理，地面生成与奖励结算见 [rewards.gd](scripts/items/rewards.gd)。[遭遇组合](docs/encounters.md) 中的候选奖励表尚未启用。
 - [模型尺寸和接触点](MODEL-SCALE.md) 记录实测比例。脚、爪和车轮离开道路后在实地继续留下印迹。无支撑、水面或腾空时保留携带量，不生成印迹。探测器与实际接触共用地面范围。
-- `model_kit.gd` 提供玩家与移动物件的圆角网格、材质和关节。`moving_art.gd` 定义外形尺寸、小狗、海鸥和撞飞姿势。`tools/art06_test.gd` 用实际网格测量六类物件，传入 `-- --simulation --capture` 可渲染公园展示。
-- `hero.gd` 用程序生成方案 A 的红帽角色、背包和分节四肢。身体和脚底锚点由玩法提供，髋膝踝通过两段式逆向运动学求解，过长步幅允许裤腿拉伸。手臂、帽子和背包的摆动只影响外观。通过 `tools/hero_test.gd` 检查站立包围盒、表情、脚底锚点与鞋子适配。
-- `movers.gd` 统一管理移动物件。新增物件调用 `movers.register(node, label, radius, bottom, top, path, options)`，高度以模型原点为基准，路线函数按未来世界秒数返回位置。默认按路线移动并在接地时采样，电子设备设置 `electric`。自带动画控制器时设置 `automatic=false` 并自行推进，需精细轮迹或脚印时设置 `custom_contacts=true`，通过 `movers.touch` 传递污染。离场调用 `movers.remove`。示例见 `car.gd` 和 `tools/movers_test.gd`。
-- `course.gd` 负责沿途布置，`flock.gd` 管理迁徙鸟群，`sweeper.gd` 负责扫地车。
-- `menu.gd` 管理菜单、设置和结算，`sound.gd` 合成、加载并按方向播放游戏音效。
-- `hud.gd` 绘制游戏界面，`tuning.gd` 管理参数与开发者面板。
-- `shoes.gd` 管理鞋子、耐久、足部接触和脱鞋动画。
-- `ground.gd` 统一管理地面堆积物。为每个独立接触点创建一个 `carrier`，传入印迹绘制函数、尺寸、转移量和可选的染色网格。每次实际接地时调用 `ground.touch(carrier, position)`，返回接地前已有的危险原因。连续滚动时按移动距离采样。接触点只负责移动和外观，污物转移由地面统一处理。
+- [model_kit.gd](scripts/view/model_kit.gd) 提供玩家与移动物件的圆角网格、材质和关节。[moving_art.gd](scripts/view/moving_art.gd) 定义外形尺寸、小狗、海鸥和撞飞姿势。`tools/art06_test.gd` 用实际网格测量六类物件，传入 `-- --simulation --capture` 可渲染公园展示。
+- [hero.gd](scripts/view/hero.gd) 用程序生成方案 A 的红帽角色、背包和分节四肢。身体和脚底锚点由玩法提供，髋膝踝通过两段式逆向运动学求解，过长步幅允许裤腿拉伸。手臂、帽子和背包的摆动只影响外观。通过 `tools/hero_test.gd` 检查站立包围盒、表情、脚底锚点与鞋子适配。
+- [movers.gd](scripts/actors/movers.gd) 统一管理移动物件。新增物件调用 `movers.register(node, label, radius, bottom, top, path, options)`，高度以模型原点为基准，路线函数按未来世界秒数返回位置。默认按路线移动并在接地时采样，电子设备设置 `electric`。自带动画控制器时设置 `automatic=false` 并自行推进，需精细轮迹或脚印时设置 `custom_contacts=true`，通过 `movers.touch` 传递污染。离场调用 `movers.remove`。示例见 [car.gd](scripts/actors/car.gd) 和 `tools/movers_test.gd`。
+- [course.gd](scripts/world/course.gd) 负责沿途布置，[flock.gd](scripts/actors/flock.gd) 管理迁徙鸟群，[sweeper.gd](scripts/actors/sweeper.gd) 负责扫地车。
+- [menu.gd](scripts/ui/menu.gd) 管理菜单、设置和结算，[sound.gd](scripts/view/sound.gd) 合成、加载并按方向播放游戏音效。
+- [hud.gd](scripts/ui/hud.gd) 绘制游戏界面，[tuning.gd](scripts/game/tuning.gd) 管理参数与开发者面板。
+- [shoes.gd](scripts/player/shoes.gd) 管理鞋子、耐久、足部接触和脱鞋动画。
+- [ground.gd](scripts/world/ground.gd) 统一管理地面堆积物。为每个独立接触点创建一个 `carrier`，传入印迹绘制函数、尺寸、转移量和可选的染色网格。每次实际接地时调用 `ground.touch(carrier, position)`，返回接地前已有的危险原因。连续滚动时按移动距离采样。接触点只负责移动和外观，污物转移由地面统一处理。
 
 直接在本仓库中迭代，用 Git 提交记录版本。
 
@@ -95,7 +105,7 @@ F1 调参和 F2 输入记录仅在 Godot 编辑器环境中可用。导出包不
 ## 输入与数值验证
 
 - F2 显示最近的输入、消耗和落地事件。连续点按按顺序执行。切出窗口会暂停，返回游戏时重新核对空格状态。
-- `stride.gd` 管理按键、提前蓄力和自动迈步，`health.gd` 管理生命，`run_log.gd` 写入本地局记录。
+- [stride.gd](scripts/player/stride.gd) 管理按键、提前蓄力和自动迈步，[health.gd](scripts/player/health.gd) 管理生命，[run_log.gd](scripts/game/run_log.gd) 写入本地局记录。
 - [阶段验收与复现方法](tools/README.md)　[平衡工作簿](balance/Balance.xlsx)　[模拟原始数据](balance/Simulation.zip)　[任务清单](ROADMAP.md)
 
 ## 探测器信息表

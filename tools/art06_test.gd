@@ -67,30 +67,30 @@ func run():
 		return
 	var capture = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 	var g = fixture()
-	g.next_dog = 0
-	g.dog_dir = 1
+	g.canine.next_dog = 0
+	g.canine.dog_dir = 1
 	g.cfg.dog_ahead = 2.22
-	g.run_dog(0)
+	g.canine.tick(0)
 	g.walker.crossing = 4.65
 	g.walker.build()
-	g.next_attack = 0
-	g.aerial(0)
-	var ok = measure(g.dog,g.art.DOG)
+	g.single_bird.next_attack = 0
+	g.single_bird.tick(0)
+	var ok = measure(g.canine.dog,g.art.DOG)
 	ok = measure(g.walker.actor,g.art.WALKER) and ok
-	ok = measure(g.bird,Vector3(g.art.GULL.z,g.art.GULL.y,g.art.GULL.x)) and ok
+	ok = measure(g.single_bird.bird,Vector3(g.art.GULL.z,g.art.GULL.y,g.art.GULL.x)) and ok
 	g.walker.progress = 2.16
-	g.dog_entry = 0
-	g.dog.position = g.dog_route_start()
-	g.clock = 1.22
+	g.canine.dog_entry = 0
+	g.canine.dog.position = g.canine.dog_route_start()
+	g.single_bird.clock = 1.22
 	g.cfg.flight = 2.88
-	g.warning.position.z = -1.43
-	g.bird.position.z = -1.43
-	g.warning.hide()
+	g.single_bird.warning.position.z = -1.43
+	g.single_bird.bird.position.z = -1.43
+	g.single_bird.warning.hide()
 	if capture:
 		for i in 60:
-			g.run_dog(.04)
+			g.canine.tick(.04)
 			g.walker.tick(.04)
-			g.aerial(.027)
+			g.single_bird.tick(.027)
 			g.exits(.027)
 			g.hero.tick(.04)
 			g.pose(0)

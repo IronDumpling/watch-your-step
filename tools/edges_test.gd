@@ -42,22 +42,22 @@ func run():
 				saw_actor = saw_actor or not outside(g,actor)
 		assert(saw_bike and saw_actor and not w.actor and not b.bike)
 		assert(outside(g,bike) and outside(g,actor))
-		g.next_dog = 0
-		g.run_dog(0)
-		var dog = g.dog
-		var dog_dir = g.dog_dir
+		g.canine.next_dog = 0
+		g.canine.tick(0)
+		var dog = g.canine.dog
+		var dog_dir = g.canine.dog_dir
 		assert(outside(g,dog))
 		for i in 190:
-			g.run_dog(.02)
+			g.canine.tick(.02)
 		assert(not outside(g,dog))
 		g.car.build()
 		var car = g.car.node
 		assert(g.cam.unproject_position(car.position+Vector3.BACK*1.05).y<0)
 		var seen = false
 		for i in 1200:
-			if g.dog:
-				g.run_dog(.02)
-				if not g.dog:
+			if g.canine.dog:
+				g.canine.tick(.02)
+				if not g.canine.dog:
 					if dog_dir:
 						assert(outside(g,dog) and dog.position.x*dog_dir>=g.side_edge())
 					else:
@@ -67,17 +67,17 @@ func run():
 				seen = seen or not outside(g,car)
 				if not g.car.node:
 					assert(g.below_screen(car,1.1,1.14))
-			if not g.dog and not g.car.node:
+			if not g.canine.dog and not g.car.node:
 				break
-		assert(seen and not g.dog and not g.car.node)
+		assert(seen and not g.canine.dog and not g.car.node)
 		assert(not g.movers.landing(dog.position))
-		g.next_attack = 0
-		g.aerial(0)
-		var bird = g.bird
+		g.single_bird.next_attack = 0
+		g.single_bird.tick(0)
+		var bird = g.single_bird.bird
 		assert(outside(g,bird))
-		g.aerial(g.cfg.flight)
-		assert(absf(bird.position.x-g.warning.position.x)<.001)
-		g.aerial(g.cfg.fall+.01)
+		g.single_bird.tick(g.cfg.flight)
+		assert(absf(bird.position.x-g.single_bird.warning.position.x)<.001)
+		g.single_bird.tick(g.cfg.fall+.01)
 		g.flock.start()
 		var flock = g.flock.birds.duplicate()
 		for b2 in flock:

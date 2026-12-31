@@ -46,9 +46,9 @@ func run():
 	g._process(2.1)
 	assert(print_node.is_visible_in_tree() and g.ground.at(p)!=null)
 	assert(carrier.stain.material_override==carrier.clean_material)
-	g.next_attack=0
-	g.next_dog=0
-	g.dog_x=1.15
+	g.single_bird.next_attack=0
+	g.canine.next_dog=0
+	g.canine.dog_x=1.15
 	g.traffic.next_crossing=3
 	g.cfg.bike_lead=4
 	g.walker.crossing=2
@@ -83,10 +83,10 @@ func run():
 			matches+=1
 	assert(matches>0)
 	print("PASS manual, clock, visible contact, highlight, expiry, predicted wheel hits ",matches)
-	g.bird.queue_free()
-	g.bird=null
-	g.warning.queue_free()
-	g.drop.queue_free()
+	g.single_bird.bird.queue_free()
+	g.single_bird.bird=null
+	g.single_bird.warning.queue_free()
+	g.single_bird.drop.queue_free()
 	g.flock.next_at=0
 	g._process(.02)
 	await capture("flock")

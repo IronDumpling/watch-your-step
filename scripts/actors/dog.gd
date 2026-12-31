@@ -1,0 +1,150 @@
+extends RefCounted
+
+var game
+var paws = []
+var dog_stride = 0.0
+var dog_pair = 0
+var dogs = RandomNumberGenerator.new()
+var dog
+var dog_x = 0.0
+var next_dog
+var dog_entry = 0.0
+var dog_number = 0
+var dog_dir = 0
+var dog_extra = 0.0
+var dog_called = false
+const DOG_ENTRY = 1.6
+var dog_trail
+
+func setup(root):
+	game = root
+	dogs.seed = game.journal.run_seed+2
+	next_dog = game.cfg.dog
+	plan_dog()
+
+func plan_dog():
+	dog_number += 1
+	dog_dir = 0
+	if game.cfg.dog_cross>0 and dog_number%int(game.cfg.dog_cross)==0:
+		dog_dir = 1 if dogs.randi()%2 else -1
+	if dog_dir and game.road.kind(game.cfg,next_dog+game.cfg.dog_ahead)!=game.road.FULL:
+		dog_dir = 0
+	var edge = game.road_limit(next_dog+6)
+	dog_x = dogs.randf_range(-edge,edge)
+
+func interrupt_dog():
+	dog = null
+	next_dog = game.distance+game.cfg.repeat
+	plan_dog()
+
+# Contact spacing and deposits use distance along the same path in either direction.
+func dog_axis():
+	return Vector3.RIGHT*dog_dir if dog_dir else Vector3.BACK
+
+func dog_route_start():
+	if dog_dir:
+		var d = next_dog+game.cfg.dog_ahead
+		return Vector3(-dog_dir*game.width_at(d)*.5,0,-d)
+	return on_route(Vector3(dog_x,0,-next_dog-6))
+
+# Choose the same branch before and after entry. A longitudinal path
+# interpolates its lateral position on solid ground, never over a gap.
+func on_route(p):
+	if dog_dir:
+		return p
+	p.x = dog_x
+	var c = game.cfg
+	var road = game.road
+	var d = -p.z
+	for offset in [0,-1,1,-2,2,-3,3]:
+		var row = floori(d+.5)+offset
+		if road.kind(c,row) in [road.FULL,road.JUNCTION]:
+			continue
+		var lane = road.project(c,Vector3(dog_x,0,-row),.38,dog_x)
+		p.x = lerpf(lane.x,dog_x,smoothstep(.9,3.,absf(d-row)))
+		break
+	return p
+
+func dog_paw(center,foot):
+	var offset = dog.basis*foot.stain.position
+	return center+Vector3(offset.x,0,offset.z)
+
+func dog_drop_allowed(p):
+	return game.road.contains(game.cfg,p) and not game.objects.any(func(n):return n.global_position.distance_to(p)<1)
+
+func dog_contacts(old_pos):
+	var travel = (dog.position-old_pos).dot(dog_axis())
+	while dog_stride<=travel:
+		var center = old_pos.lerp(dog.position,dog_stride/maxf(.00001,travel))
+		for i in [[0,3],[1,2]][dog_pair]:
+			var foot = paws[i]
+			var p = dog_paw(center,foot)
+			game.movers.touch(foot,p)
+		dog_pair = 1-dog_pair
+		dog_stride += .35
+	dog_stride -= travel
+
+func dog_future(t):
+	var p = dog.position
+	if dog_entry>0:
+		var left = maxf(0,dog_entry-t)
+		p = dog_route_start()-dog_axis()*(left*game.cfg.speed+dog_extra*pow(left/DOG_ENTRY,2))
+		t = maxf(0,t-dog_entry)
+	p += dog_axis()*t*game.cfg.speed
+	return on_route(p)
+
+func tick(dt):
+	if not dog and game.distance>=next_dog:
+		dog_entry = DOG_ENTRY
+		dog_called = false
+		var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))
+		var start = dog_route_start()
+		var span = game.side_edge()-absf(start.x) if dog_dir else start.z-top.z+1.2
+		dog_extra = maxf(0,span-DOG_ENTRY*game.cfg.speed)
+		dog = game.group(game,on_route(start-dog_axis()*(DOG_ENTRY*game.cfg.speed+dog_extra)))
+		dog.rotation.y = dog_dir*PI*.5
+		game.sound.cue("dog",clampf(dog.position.x/maxf(.5,game.road_limit(-start.z)),-1,1),dog)
+		dog_trail = game.width_at(-start.z)*.5+.86 if dog_dir else 1.4
+		paws.clear()
+		dog_stride = 0
+		dog_pair = 0
+		game.art.puppy(dog)
+		for foot in paws:
+			foot.yaw = dog.rotation.y
+		# Align the approach gait with the original first pair at the road edge.
+		var approach = (start-dog.position).dot(dog_axis())
+		var strides = floori(approach/.35)
+		dog_stride = approach-strides*.35
+		dog_pair = strides%2
+		game.movers.register(dog,"狗狗",game.cfg.precision,0,game.art.DOG.y,dog_future,{"impact_sound":"hit_dog","mass":game.cfg.dog_mass,"interrupt":interrupt_dog,"automatic":false,"custom_contacts":true})
+	if dog:
+		if dog_entry>0:
+			var elapsed = minf(dt,dog_entry)
+			var entry_from = dog.position
+			dog.position = dog_future(elapsed)
+			dog_contacts(entry_from)
+			dog_entry -= elapsed
+			dt -= elapsed
+			if dog_entry>0:
+				game.art.trot(dog,TAU*(dog_stride/.7)+PI*dog_pair)
+				return
+		if not dog_called and (dog_dir!=0 or dog.position.z>=game.body.position.z-3):
+			dog_called = true
+			game.sound.cue("dog",dog.position.x/maxf(.5,game.road_limit(-dog.position.z)),dog)
+		var old_pos = dog.position
+		dog.position = dog_future(dt)
+		dog_contacts(old_pos)
+		game.art.trot(dog,TAU*(dog_stride/.7)+PI*dog_pair)
+		var travel = (dog.position-dog_route_start()).dot(dog_axis())
+		while travel>=dog_trail:
+			var p = dog.position-dog_axis()*(travel-dog_trail+.86)
+			dog_trail += game.cfg.trail
+			if dog_drop_allowed(p) and not game.ground.at(p):
+				for row in game.rows:
+					if absf(row.position.z-p.z)<=.5:
+						game.spawn_item(row,p.x,1).global_position = p
+						break
+		if (dog_dir and dog.position.x*dog_dir>=game.side_edge()) or game.below_screen(dog,.62,1.14):
+			game.movers.remove(dog)
+			dog.queue_free()
+			interrupt_dog()

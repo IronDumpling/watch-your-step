@@ -58,9 +58,9 @@ func run():
 	g.scan_left = 4
 	g.vacuum_left = 3
 	g.stop_left = 2
-	g.next_attack=0
+	g.single_bird.next_attack=0
 	g.traffic.next_crossing=2
-	g.next_dog=0
+	g.canine.next_dog=0
 	await create_timer(.2).timeout
 	await snap("effects")
 	g.shoes.discard(false)

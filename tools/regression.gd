@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Main = preload("res://Main.tscn")
-const Stride = preload("res://stride.gd")
+const Stride = preload("res://scripts/player/stride.gd")
 func _initialize():
 	run.call_deferred()
 
