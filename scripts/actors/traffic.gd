@@ -1,6 +1,7 @@
 extends RefCounted
 
 var game
+var route = preload("res://scripts/actors/ground_route.gd").new()
 var next_crossing
 var bike
 var direction = 1
@@ -25,6 +26,7 @@ func lead():
 	return game.cfg.bike_lead+RUN_IN*.8/game.cfg.bike_speed
 
 func build(row):
+	route.begin(game,"bike",-row.position.z)
 	half_width = game.width_at(-row.position.z)*.5
 	dirty = false
 	direction = -direction
@@ -35,10 +37,16 @@ func build(row):
 	edge = game.side_edge()
 	rang_near = false
 	next_sample = floori(minf(travel_x,-edge)/game.ground.WHEEL_STEP)*game.ground.WHEEL_STEP
-	bike = game.group(game,Vector3(direction*minf(travel_x,-edge),0,row.position.z))
-	game.sound.cue("bell",-direction,bike)
-	if direction<0:
-		bike.rotation.y = PI
+	if route.longitudinal:
+		travel_x = 0.
+		next_sample = 0.
+		bike = game.group(game,route.at(0.))
+		bike.rotation.y = route.heading(0.)-PI*.5
+	else:
+		bike = game.group(game,Vector3(direction*minf(travel_x,-edge),0,row.position.z))
+		if direction<0:
+			bike.rotation.y = PI
+	ring()
 	game.movers.register(bike,"自行车",game.cfg.bike_radius,0,game.art.BIKE.y,future,{"profile":"bike","impact_sound":"hit_bike","mass":game.cfg.bike_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
 	var m = game.art
 	var rear = Vector3(-.57,.33,0)
@@ -118,20 +126,30 @@ func path_time(x):
 		return x
 	return signf(x)*(inner+2*u/(1+sqrt(1+4*extra*u/(RUN_IN*RUN_IN))))
 
+func ring():
+	game.sound.cue("bell",bike.position.x/half_width if route.longitudinal else -direction,bike)
+
 func roll(radar=null):
 	var step = game.ground.WHEEL_STEP
 	var limit = bike.position.x*direction
-	if radar:
+	if route.longitudinal:
+		limit = travel_x+(radar.HORIZON*game.cfg.bike_speed if radar else 0.)
+	elif radar:
 		var end = minf(half_width+1.7+RUN_IN,travel_x+radar.HORIZON*game.cfg.bike_speed)
 		limit = game.crossing_x(end,half_width+1.7,RUN_IN,edge)
 	var cursor = next_sample
 	while cursor+step<=limit+.00001:
 		var center = cursor+step*.5
+		var yaw = route.heading(center)-PI*.5 if route.longitudinal else 0.
+		var origin = route.at(center) if route.longitudinal else Vector3(center*direction,0,bike.position.z)
 		for i in [1,0]:
-			var p = Vector3((center+wheels[i].position.x)*direction,0,bike.position.z)
+			var offset = wheels[i].position.x
+			var p = origin+Vector3.RIGHT.rotated(Vector3.UP,yaw)*offset if route.longitudinal else origin+Vector3.RIGHT*offset*direction
 			if radar:
-				radar.sample(maxf(0,path_time(cursor+step)-travel_x)/game.cfg.bike_speed,p,tires[i])
+				var along = cursor+step if route.longitudinal else path_time(cursor+step)
+				radar.sample(maxf(0,along-travel_x)/game.cfg.bike_speed,p,tires[i],yaw)
 			else:
+				tires[i].yaw = yaw
 				game.movers.touch(tires[i],p)
 				dirty = dirty or tires[i].amount>0
 		cursor += step
@@ -139,6 +157,8 @@ func roll(radar=null):
 		next_sample = cursor
 
 func future(t):
+	if route.longitudinal:
+		return route.at(travel_x+t*game.cfg.bike_speed)
 	var p = bike.position
 	p.x = direction*game.crossing_x(travel_x+t*game.cfg.bike_speed,half_width+1.7,RUN_IN,edge)
 	return p
@@ -161,18 +181,22 @@ func tick(dt):
 		next_crossing += int(game.cfg.cross_gap)
 		if not bike:
 			return
-	if travel_x>0:
+	if not route.longitudinal and travel_x>0:
 		edge = maxf(edge,game.side_edge())
-	var previous = bike.position.x
+	var previous = bike.position
 	travel_x += dt*game.cfg.bike_speed
 	bike.position = future(0)
-	animate(absf(bike.position.x-previous)/game.cfg.bike_speed)
-	if not rang_near and travel_x>=-half_width:
+	if route.longitudinal:
+		bike.rotation.y = route.heading(travel_x)-PI*.5
+	animate(bike.position.distance_to(previous)/game.cfg.bike_speed)
+	var near_player = bike.position.z>=game.body.position.z-3. if route.longitudinal else travel_x>=-half_width
+	if not rang_near and near_player:
 		rang_near = true
 		if (RUN_IN+1.7)/game.cfg.bike_speed>1.25:
-			game.sound.cue("bell",-direction,bike)
+			ring()
 	roll()
-	if travel_x>=half_width+1.7+RUN_IN and bike.position.x*direction>=game.side_edge():
+	var exited = game.below_screen(bike,1.,game.art.BIKE.y) if route.longitudinal else (travel_x>=half_width+1.7+RUN_IN and bike.position.x*direction>=game.side_edge())
+	if exited:
 		game.movers.remove(bike)
 		bike.queue_free()
 		bike = null

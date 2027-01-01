@@ -16,12 +16,39 @@ var dog_called = false
 const DOG_ENTRY = 1.6
 var dog_trail
 var hare = false
+var clusters = 0
+var emitted = 0
+
+func scattered():
+	return hare and game.cfg.get("hare_scatter",0)>0
+
+func plan_trail(start):
+	clusters = 0
+	emitted = 0
+	var width = game.width_at(-start.z)
+	dog_trail = width*.5+rear_offset() if dog_dir else 1.4
+	if scattered():
+		clusters = int(game.cfg.hare_count)
+		if dog_dir:
+			clusters = mini(clusters,1+floori((width-game.cfg.hare_diameter)/drop_gap()))
+			dog_trail -= (clusters-1)*drop_gap()*.5
+	elif hare and dog_dir and drop_gap()<=width-1.:
+		dog_trail -= drop_gap()*.5
+
+func portion():
+	if not scattered():
+		return 0
+	var total = int(game.cfg.hare_load)
+	return floori(float(total)/clusters)+int(emitted<total%clusters)
+
+func drop_position(center):
+	return on_route(center-dog_axis()*rear_offset())
 
 func speed():
 	return game.cfg.hare_speed if hare else game.cfg.speed
 
 func drop_gap():
-	return game.cfg.hare_gap if hare else game.cfg.trail
+	return game.cfg.hare_spacing if scattered() else (game.cfg.hare_gap if hare else game.cfg.trail)
 
 func rear_offset():
 	return .47 if hare else .86
@@ -93,6 +120,11 @@ func dog_paw(center,foot):
 	return center+Vector3(offset.x,0,offset.z)
 
 func dog_drop_allowed(p):
+	if scattered():
+		var radius = game.cfg.hare_diameter*.5
+		for edge in [Vector3.RIGHT,Vector3.LEFT,Vector3.BACK,Vector3.FORWARD]:
+			if not game.road.contains(game.cfg,p+edge*radius):
+				return false
 	return game.road.contains(game.cfg,p) and not game.objects.any(func(n):return n.global_position.distance_to(p)<1)
 
 func dog_contacts(old_pos):
@@ -130,10 +162,7 @@ func tick(dt,launch=false):
 		dog = game.group(game,on_route(start-dog_axis()*(DOG_ENTRY*speed()+dog_extra)))
 		dog.rotation.y = dog_dir*PI*.5
 		game.sound.cue("hare" if hare else "dog",clampf(dog.position.x/maxf(.5,game.road_limit(-start.z)),-1,1),dog)
-		dog_trail = game.width_at(-start.z)*.5+rear_offset() if dog_dir else 1.4
-		if hare and dog_dir and drop_gap()<=game.width_at(-start.z)-1.:
-			# Centre a spaced pair on short crossings, leaving room near the edges.
-			dog_trail -= drop_gap()*.5
+		plan_trail(start)
 		paws.clear()
 		dog_stride = 0
 		dog_pair = 0
@@ -172,12 +201,14 @@ func tick(dt,launch=false):
 		animate()
 		var travel = (dog.position-dog_route_start()).dot(dog_axis())
 		while travel>=dog_trail:
-			var p = dog.position-dog_axis()*(travel-dog_trail+rear_offset())
-			dog_trail += drop_gap()
+			var p = drop_position(dog.position-dog_axis()*(travel-dog_trail))
+			var units = portion()
+			emitted += 1
+			dog_trail = INF if clusters and emitted>=clusters else dog_trail+drop_gap()
 			if dog_drop_allowed(p) and not game.ground.at(p):
 				for row in game.rows:
 					if absf(row.position.z-p.z)<=.5:
-						game.rewards.spawn_item(row,p.x,1,hare).global_position = p
+						game.rewards.spawn_item(row,p.x,1,hare,units).global_position = p
 						break
 		if (dog_dir and dog.position.x*dog_dir>=game.side_edge()) or game.below_screen(dog,.62,1.14):
 			game.movers.remove(dog)

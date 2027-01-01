@@ -1,6 +1,7 @@
 extends RefCounted
 
 var game
+var route = preload("res://scripts/actors/ground_route.gd").new()
 var crossing
 var direction = 1
 var actor
@@ -21,13 +22,17 @@ func setup(root):
 	crossing = game.cfg.walker_start
 
 func build():
+	route.begin(game,"walker",crossing)
 	half = game.width_at(crossing)*.5
 	progress = -RUN_IN
 	edge = game.side_edge()
 	step_index = -10
-	actor = game.group(game,Vector3(-direction*maxf(half+1+RUN_IN,edge),0,-crossing))
+	if route.longitudinal:
+		progress = 0.
+		step_index = 0
+	actor = game.group(game,route.at(0.) if route.longitudinal else Vector3(-direction*maxf(half+1+RUN_IN,edge),0,-crossing))
 	game.movers.register(actor,"行人",.40,0,game.art.WALKER.y,future,{"profile":"walker","impact_sound":"hit_walker","mass":game.cfg.walker_mass,"interrupt":interrupt,"automatic":false,"custom_contacts":true})
-	actor.rotation.y = -direction*PI*.5
+	actor.rotation.y = yaw(0.)
 	legs.clear()
 	arms.clear()
 	shoes.clear()
@@ -59,11 +64,19 @@ func build():
 	for shoe in shoes:
 		shoe.yaw = actor.rotation.y
 
+func yaw(distance):
+	return PI+route.heading(distance) if route.longitudinal else -direction*PI*.5
+
 func foot_position(index):
+	if route.longitudinal:
+		var d = index*.44
+		return route.at(d)+Vector3((posmod(index,2)*2-1)*.13,0,-.28).rotated(Vector3.UP,yaw(d))
 	var x = game.crossing_x(index*.44-half-1,half+1,RUN_IN,edge)+.28
 	return Vector3(direction*x,0,-crossing+direction*(posmod(index,2)*2-1)*.13)
 
 func future(t):
+	if route.longitudinal:
+		return route.at(progress+t*game.cfg.walker_speed)
 	var p = actor.position
 	p.x = direction*game.crossing_x(progress+t*game.cfg.walker_speed-half-1,half+1,RUN_IN,edge)
 	return p
@@ -83,9 +96,11 @@ func tick(dt):
 			return
 		build()
 	progress+=dt*game.cfg.walker_speed
-	if progress>half+1:
+	if not route.longitudinal and progress>half+1:
 		edge = maxf(edge,game.side_edge())
 	actor.position = future(0)
+	if route.longitudinal:
+		actor.rotation.y = yaw(progress)
 	var beat = progress*PI/.44
 	actor.get_node("Vest").position.y = .69+.035*pow(sin(beat),2)
 	actor.get_node("Vest").rotation.y = .11*cos(beat)
@@ -100,9 +115,11 @@ func tick(dt):
 		var p = foot_position(step_index)
 		if (step_index+1)*.44>progress:
 			game.sound.cue("shoe",p.x/half,actor)
+		shoes[i].yaw = yaw(step_index*.44)
 		game.movers.touch(shoes[i],p)
 		step_index+=1
-	if progress>=half*2+2+RUN_IN and actor.position.x*direction>=game.side_edge():
+	var exited = game.below_screen(actor,.5,game.art.WALKER.y) if route.longitudinal else (progress>=half*2+2+RUN_IN and actor.position.x*direction>=game.side_edge())
+	if exited:
 		game.movers.remove(actor)
 		actor.queue_free()
 		interrupt()

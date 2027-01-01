@@ -48,6 +48,13 @@ func bound_hare(root,phase):
 		paw.position.y = .054+.052*(1.-cos(wave))
 		paw.rotation.x = sin(wave)*.48
 
+func scatter(root,diameter,count):
+	var size = diameter*minf(.35,1.95/count)
+	for i in count:
+		var a = TAU*i/count+.3
+		var r = (diameter-size)*(.31 if i%3==1 else .5)
+		ball(root,Vector3(cos(a)*r,size*.48,sin(a)*r),Vector3(size,size*.96,size),["563224","72442c","43261d"][i%3])
+
 func pellets(root):
 	# Concentric courses share the same ground footprint as the collision disk.
 	var colors = ["573120","71422a","48291f","663720"]

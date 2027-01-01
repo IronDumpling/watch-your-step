@@ -81,7 +81,7 @@ func reduce(patch, units, collect = Callable()):
 func contains(patch,pos):
 	var d = pos-patch.node.global_position
 	if patch.round:
-		return d.x*d.x+d.z*d.z<=.25
+		return d.x*d.x+d.z*d.z<=.25*patch.size.x*patch.size.x
 	if patch.has("angle"):
 		d = d.rotated(Vector3.UP,-patch.angle)
 	return absf(d.x)<=patch.size.x*.5 and absf(d.z)<=patch.size.y*.5

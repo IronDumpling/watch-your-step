@@ -174,6 +174,24 @@ func trigger_eta(at):
 		return "%.1f 秒"%((1-game.swing)*duration)
 	return "%.1f 米"%maxf(0,at-game.distance)
 
+func ground_notice(notices,controller,kind,label,active,d,lead,direction,tint):
+	var route = controller.route
+	var long_path = route.longitudinal if active else route.selected(game,kind,d)
+	var side = "左 → 右" if direction>0 else "右 → 左"
+	var status = "横穿中" if active else "%.1f 米"%maxf(0,d-lead-game.distance)
+	if long_path:
+		var x = route.lane if active else route.offset(game,kind,d)
+		side = ("左侧" if x<-.25 else ("右侧" if x>.25 else "中间"))+"迎面"
+		if active:
+			status = "行进中"
+		else:
+			for i in 6:
+				forecast_line(route.point(game.cfg,x,-d+i),route.point(game.cfg,x,-d+i+1),tint)
+	elif not active:
+		var edge = game.width_at(d)*.5*direction
+		forecast_line(Vector3(-edge,.1,-d),Vector3(edge,.1,-d),tint)
+	notices.append([label+"  "+side,status,tint])
+
 func forecast():
 	for mark in game.radar.marks:
 		var center = game.cam.unproject_position(mark[0]+Vector3.UP*.08)
@@ -184,7 +202,7 @@ func forecast():
 			half = Vector2(half.x,half.y/.777).rotated(-mark[4])*Vector2(1,.777)
 			draw_line(center-half,center+half,Color("ac52f690"),6)
 			continue
-		var r = 13 if mark[1] else 4
+		var r = maxf(4.,mark[3]*360./game.cam.size) if mark[1] and mark.size()>3 else (13 if mark[1] else 4)
 		draw_circle(center,r+1.5,Color("37135a"),false,3,true)
 		draw_circle(center,r,Color("e7a4ff"),false,2,true)
 	var range_m = game.cfg.scan_ahead
@@ -198,7 +216,7 @@ func forecast():
 		var lift = Vector3.UP*(.08 if not a.air else 0.0)
 		var p = a.node.position+lift
 		var tint = pink if a.air else MINT
-		var samples = 12 if a.has("axis_at") else 3
+		var samples = 12 if a.has("axis_at") or a.get("profile","") in ["walker","bike"] else 3
 		for i in samples:
 			var q = game.movers.future(a,(i+1)*3./samples)+lift
 			if samples==3 or i%4==3:
@@ -221,20 +239,11 @@ func forecast():
 		notices.append(["汽车  迎面","%.1f 米"%maxf(0,car.next_at-d),MINT])
 		forecast_line(Vector3(0,.1,-car.next_at-5),Vector3(0,.1,-car.next_at),MINT)
 	if w.actor or (w.crossing-w.lead()-d<=range_m and gate.allow("walker",w.crossing)):
-		var side = "左 → 右" if w.direction>0 else "右 → 左"
-		notices.append(["行人  "+side,"横穿中" if w.actor else "%.1f 米"%maxf(0,w.crossing-w.lead()-d),gold])
-		var offset = game.width_at(w.crossing)*.5*w.direction
-		if not w.actor:
-			forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
+		ground_notice(notices,w,"walker","行人",w.actor!=null,w.crossing,w.lead(),w.direction,gold)
 	var b = game.traffic
 	var road = -b.bike.position.z if b.bike else b.next_crossing
 	if b.bike or (road-b.lead()-d<=range_m and gate.allow("bike",road)):
-		var dir = b.direction if b.bike else -b.direction
-		var edge = game.width_at(road)*.5*dir
-		if not b.bike:
-			forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
-		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-b.lead()-d)
-		notices.append(["自行车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
+		ground_notice(notices,b,"bike","自行车",b.bike!=null,road,b.lead(),b.direction if b.bike else -b.direction,MINT)
 	if game.canine.dog_dir!=0 and (game.canine.dog or (game.canine.next_dog-d<=range_m and gate.allow("dog",game.canine.next_dog))):
 		var route = game.canine.dog_route_start()
 		notices.append([("野兔  " if game.canine.hare else "狗  ")+("左 → 右" if game.canine.dog_dir>0 else "右 → 左"),"横穿中" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
@@ -324,7 +333,7 @@ func draw_scan():
 		outline.append(outline[0])
 		draw_polyline(outline,Color("4a2236"),5,true)
 		draw_polyline(outline,Color("ff693e"),2.5,true)
-		if patch.round:
+		if patch.round and patch.size.x>=.7:
 			var tip=center-Vector2(0,radius.y+17+3*sin(game.scan_left*6))
 			draw_circle(tip,12,Color("b22d29"))
 			words("!",tip.x-10,tip.y+7,19,WHITE,20)

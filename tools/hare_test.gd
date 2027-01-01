@@ -8,6 +8,7 @@ func run():
 		var g = fixture()
 		var h = g.canine
 		g.cfg.hare_start = 0
+		g.cfg.hare_scatter = 0
 		g.cfg.hare_rate = 100
 		if dir==-1:
 			g.cfg.hare_gap = 1.5

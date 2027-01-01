@@ -1,11 +1,22 @@
 extends PanelContainer
 
 const SPEC = {
+	"walker_long":["行人纵向占比 · %",35,0,100,5],
+	"bike_long":["自行车纵向占比 · %",35,0,100,5],
+	"long_start":["纵向路线解锁 · 米",55,0,300,5],
+	"long_lane":["纵向路线离中线 · 米",.85,0,2.5,.05],
+	"long_blend":["窄路转向过渡 · 米",3.,2.,5.,.25],
+	"long_pad":["纵向入场屏外余量 · 米",1.35,1.,4.,.05],
+	"hare_scatter":["野兔 0 大堆 / 1 散粒",1,0,1,1],
+	"hare_spacing":["散粒簇间距 · 米",1.05,.7,2.5,.05],
+	"hare_count":["每只兔最多簇数",8,2,16,1],
+	"hare_diameter":["散粒簇直径 · 米",.42,.24,.6,.02],
+	"hare_grains":["每簇颗粒数",5,3,9,1],
 	"hare_start":["野兔解锁 · 米",65,0,500,5],
 	"hare_rate":["野兔替换犬事件 · %",30,0,100,5],
 	"hare_speed":["野兔冲刺 · 米/秒",3.45,1,6,.05],
-	"hare_gap":["野兔排便间隔 · 米",4,1.25,10,.25],
-	"hare_load":["兔粪每簇总量",1000,100,3000,50],
+	"hare_gap":["大堆排便间隔 · 米",4,1.25,10,.25],
+	"hare_load":["兔粪总量 · 每程或每堆",1000,100,3000,50],
 	"hare_mass":["野兔重量",.2,.1,1,.05],
 	"hare_radius":["野兔碰撞半径",.27,.15,.45,.01],
 	"strike_hare":["野兔 · 主动金币",1,0,15,1],
@@ -239,7 +250,7 @@ const SPEC = {
 	"heart_spacing":["生命类最小间距 · 米",30,0,120,1],
 	"scan_unlock":["探测器解锁 · 米",10,0,100,1],
 	"scan_ahead":["事件触发预警距离 · 米",12,4,24,1],
-	"walker_start":["行人首次横穿 · 米",39,5,150,1],
+	"walker_start":["行人首次出现 · 米",39,5,150,1],
 	"walker_gap":["行人间隔 · 米",19,9,90,1],
 	"walker_speed":["行人速度 · 米/秒",1.45,.7,4,.05],
 	"scan_time":["探测持续 · 现实秒",12,1,40,.5],
@@ -301,7 +312,7 @@ const SPEC = {
 	"narrow_start":["首次收窄 · 米",12,3,100,1],
 	"narrow_len":["窄路长度 · 米",5,2,10,1],
 	"narrow_gap":["收窄起点间隔 · 米",24,12,80,1],
-	"crossing":["首次自行车横穿 · 米",48,5,100,1],
+	"crossing":["首次自行车出现 · 米",48,5,100,1],
 	"cross_gap":["自行车间隔 · 米",11,6,60,1],
 	"bike_speed":["车速 · 米/秒",3.2,1.5,7,.1],
 	"smear":["脏车辙宽度 · 米",.54,.3,.8,.02],
@@ -600,7 +611,7 @@ func focus_events():
 func focus_collision():
 	filter_box.button_pressed = false
 	await get_tree().process_frame
-	scroll.scroll_vertical = int(inputs.hare_start.get_parent().position.y)
+	scroll.scroll_vertical = int(inputs.walker_long.get_parent().position.y)
 
 func filter_balance(on):
 	exercise_list.visible = not on

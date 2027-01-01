@@ -28,8 +28,11 @@ func crossing(g):
 	var w = g.walker
 	if w.actor:
 		var i = w.step_index
-		while i*.44<=minf(w.half*2+2+w.RUN_IN,w.progress+HORIZON*g.cfg.walker_speed):
-			sample((i*.44-w.progress)/g.cfg.walker_speed,w.foot_position(i),w.shoes[posmod(i,2)])
+		var end = w.progress+HORIZON*g.cfg.walker_speed
+		if not w.route.longitudinal:
+			end = minf(w.half*2+2+w.RUN_IN,end)
+		while i*.44<=end:
+			sample((i*.44-w.progress)/g.cfg.walker_speed,w.foot_position(i),w.shoes[posmod(i,2)],w.yaw(i*.44))
 			i+=1
 	if g.traffic.bike:
 		g.traffic.roll(self)
@@ -39,6 +42,7 @@ func paws(g):
 		return
 	var progress = (g.canine.dog.position-g.canine.dog_route_start()).dot(g.canine.dog_axis())
 	var trail = g.canine.dog_trail-progress
+	var emitted = g.canine.emitted
 	var pair = g.canine.dog_pair
 	var stride = g.canine.dog_stride
 	while true:
@@ -63,10 +67,11 @@ func paws(g):
 			pair = 1-pair
 			stride += .35
 		else:
-			var p = center-g.canine.dog_axis()*g.canine.rear_offset()
+			var p = g.canine.drop_position(center)
 			if g.canine.dog_drop_allowed(p):
-				sample(t,p)
-			trail += g.canine.drop_gap()
+				sample(t,p,null,g.cfg.hare_diameter if g.canine.scattered() else 0.)
+			emitted += 1
+			trail = INF if g.canine.clusters and emitted>=g.canine.clusters else trail+g.canine.drop_gap()
 
 func update(g,delta):
 	cooldown -= delta
@@ -87,7 +92,7 @@ func update(g,delta):
 		var patch = g.ground.at(p)
 		if not c:
 			if not patch:
-				marks.append([p,true,false])
+				marks.append([p,true,false,event[3]] if event[3]>0 else [p,true,false])
 			continue
 		if not loads.has(c):
 			loads[c] = [c.amount,c.last_source]

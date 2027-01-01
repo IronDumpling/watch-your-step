@@ -25,14 +25,15 @@ func road_pickup(kind):
 	elif kind in game.shoes.TYPES:
 		bonus_pool.last_shoe = maxf(bonus_pool.last_shoe,game.distance)
 
-func spawn_item(row,x,k,pellets=false):
+func spawn_item(row,x,k,pellets=false,portion=0):
 	k = game.health.resolve(k,-row.position.z,game.cfg)
 	game.record("spawn","%d %.5f %.5f"%[k,x,-row.position.z])
 	var n = game.group(row,Vector3(x,0,0))
 	n.set_meta("kind",k)
 	if pellets:
-		# A single one-metre deposit owns all pellets, including damage and suction.
-		game.ground.register(n,int(game.cfg.hare_load),Vector2.ONE,"踩到了野兔粪堆",Color("583322"),true)
+		# One deposit per cluster. Its real diameter also drives suction and markers.
+		var diameter = game.cfg.hare_diameter if portion>0 else 1.
+		game.ground.register(n,portion if portion>0 else int(game.cfg.hare_load),Vector2.ONE*diameter,"踩到了野兔粪堆",Color("583322"),true)
 		n.set_meta("pellets",true)
 	elif k<3:
 		n.scale = Vector3(1.20,1,1.20)
@@ -44,7 +45,10 @@ func spawn_item(row,x,k,pellets=false):
 			game.part(n,Vector3(cos(i*2.5)*.21,.045,sin(i*2.5)*.21),Vector3(.47,.12,.43),"fffefa",1)
 		game.part(n,Vector3(0,.09,0),Vector3(.35,.12,.33),"575746",1)
 	elif pellets:
-		game.art.pellets(n)
+		if portion>0:
+			game.art.scatter(n,game.cfg.hare_diameter,int(game.cfg.hare_grains))
+		else:
+			game.art.pellets(n)
 	elif k<2:
 		for i in range(3):
 			var w = .83-i*.2
@@ -61,7 +65,8 @@ func spawn_item(row,x,k,pellets=false):
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sprite.position.y = .55
 	if game.course.environment(-row.position.z)==0:
-		game.park.shade(n,1.1,1.0)
+		var shadow = game.cfg.hare_diameter if portion>0 else 1.
+		game.park.shade(n,1.1*shadow,shadow)
 	return n
 
 func reward(k,screen_origin=null,strike=false):
