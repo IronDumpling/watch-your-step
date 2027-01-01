@@ -55,11 +55,12 @@ func run():
 				break
 			k = pool.reward(cfg,d,false,label)
 			totals[0 if k in pool.TOOL_IDS else (1 if k in [4,8,9] else 2)] += 1
-			if label=="狗狗" and k==12:
+			if label in ["狗狗","野兔"] and k==12:
 				check(false,"dog EMP")
 				break
 	print("Full-pool independent draws ",totals)
-	check(abs(totals[1]-6000)<300 and abs(totals[2]-3000)<250,"distribution")
+	var draws = pool.WEIGHTS.size()*10000
+	check(abs(totals[1]-draws*.10)<300 and abs(totals[2]-draws*.05)<250,"distribution")
 	g.course.intro_slots = [30,52]
 	cfg.heart_chance = 1.
 	g.distance = 130

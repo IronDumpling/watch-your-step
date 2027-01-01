@@ -1,6 +1,16 @@
 extends PanelContainer
 
 const SPEC = {
+	"hare_start":["野兔解锁 · 米",65,0,500,5],
+	"hare_rate":["野兔替换犬事件 · %",30,0,100,5],
+	"hare_speed":["野兔冲刺 · 米/秒",3.45,1,6,.05],
+	"hare_gap":["野兔排便间隔 · 米",4,1.25,10,.25],
+	"hare_load":["兔粪每簇总量",1000,100,3000,50],
+	"hare_mass":["野兔重量",.2,.1,1,.05],
+	"hare_radius":["野兔碰撞半径",.27,.15,.45,.01],
+	"strike_hare":["野兔 · 主动金币",1,0,15,1],
+	"bump_hare":["野兔 · 被动金币",0,0,15,1],
+	"pose_hare":["野兔 · 姿势幅度",.45,0,3,.05],
 	"strike_dog":["狗 · 主动金币",1,0,15,1],
 	"bump_dog":["狗 · 被动金币",0,0,15,1],
 	"pose_dog":["狗 · 姿势幅度",0.65,0,3,.05],
@@ -590,7 +600,7 @@ func focus_events():
 func focus_collision():
 	filter_box.button_pressed = false
 	await get_tree().process_frame
-	scroll.scroll_vertical = int(inputs.strike_dog.get_parent().position.y)
+	scroll.scroll_vertical = int(inputs.hare_start.get_parent().position.y)
 
 func filter_balance(on):
 	exercise_list.visible = not on

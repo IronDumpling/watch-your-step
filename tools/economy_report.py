@@ -73,7 +73,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path)
     parser.add_argument("--mode", default="human", choices=["human","custom","simulation"])
-    parser.add_argument("--version", default="stance.07")
+    parser.add_argument("--version", default="hare.08")
     parser.add_argument("--rounded-audit", type=Path, help="UTF-8 stdout of rounded_audit.gd")
     args = parser.parse_args()
     rounded = set()

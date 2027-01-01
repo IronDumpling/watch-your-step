@@ -55,7 +55,7 @@ func pool(cfg,d):
 # Columns follow TOOL_IDS. Filter locked items before normalizing the row.
 const TOOL_IDS = [6,5,13,12]
 const WEIGHTS = {
-	"狗狗":[60,25,15,0], "行人":[20,50,30,0], "自行车":[45,15,10,30],
+	"野兔":[60,25,15,0], "狗狗":[60,25,15,0], "行人":[20,50,30,0], "自行车":[45,15,10,30],
 	"飞鸟":[10,25,55,10], "迁徙鸟":[10,25,55,10], "汽车":[10,30,10,50]
 }
 var intro_slots = []

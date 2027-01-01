@@ -237,13 +237,13 @@ func forecast():
 		notices.append(["自行车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
 	if game.canine.dog_dir!=0 and (game.canine.dog or (game.canine.next_dog-d<=range_m and gate.allow("dog",game.canine.next_dog))):
 		var route = game.canine.dog_route_start()
-		notices.append(["狗  "+("左 → 右" if game.canine.dog_dir>0 else "右 → 左"),"横穿中" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
+		notices.append([("野兔  " if game.canine.hare else "狗  ")+("左 → 右" if game.canine.dog_dir>0 else "右 → 左"),"横穿中" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
 		if not game.canine.dog:
 			forecast_line(route,Vector3(-route.x,0,route.z),cyan)
 	elif game.canine.dog or (game.canine.next_dog-d<=range_m and gate.allow("dog",game.canine.next_dog)):
 		var p = game.canine.dog.position if game.canine.dog else game.canine.dog_route_start()
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
-		notices.append(["狗  "+where+"迎面","已出现" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
+		notices.append([("野兔  " if game.canine.hare else "狗  ")+where+"迎面","已出现" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
 		for i in range(0 if game.canine.dog else 6):
 			var a = game.canine.on_route(p+Vector3.BACK*i)
 			var end_point = game.canine.on_route(p+Vector3.BACK*(i+1))
@@ -519,7 +519,7 @@ func advance_ui(dt):
 		lesson_left = maxf(0.,lesson_left-dt)
 		if game.cfg.hit_hint>0 and lesson_left<=0 and not learned.has("aim") and game.journal.mode in ["human","custom"]:
 			for a in game.movers.actors:
-				if a.get("profile","")=="dog" and game.body.position.distance_to(a.node.position)<game.reach()+2.:
+				if a.get("profile","") in ["dog","hare"] and game.body.position.distance_to(a.node.position)<game.reach()+2.:
 					teach("aim")
 					break
 	advance_pickups(dt)

@@ -43,30 +43,30 @@ func paws(g):
 	var stride = g.canine.dog_stride
 	while true:
 		var ahead = minf(stride,trail)
-		var t = ahead/g.cfg.speed
+		var t = ahead/g.canine.speed()
 		if g.canine.dog_entry>0:
 			# Invert the quadratic run-in used by dog_future.
 			var remaining = -progress-ahead
-			t = g.canine.dog_entry-remaining/g.cfg.speed
+			t = g.canine.dog_entry-remaining/g.canine.speed()
 			if remaining>0:
 				var a = g.canine.dog_extra/(g.canine.DOG_ENTRY*g.canine.DOG_ENTRY)
-				t = g.canine.dog_entry-2*remaining/(g.cfg.speed+sqrt(g.cfg.speed*g.cfg.speed+4*a*remaining))
+				t = g.canine.dog_entry-2*remaining/(g.canine.speed()+sqrt(g.canine.speed()*g.canine.speed()+4*a*remaining))
 		if t>HORIZON:
 			break
 		t = maxf(0,t)
 		var center = g.canine.dog_future(t)
 		if stride<=trail:
-			for i in [[0,3],[1,2]][pair]:
+			for i in g.canine.foot_pair(pair):
 				var foot = g.canine.paws[i]
 				var p = g.canine.dog_paw(center,foot)
 				sample(t,p,foot)
 			pair = 1-pair
 			stride += .35
 		else:
-			var p = center-g.canine.dog_axis()*.86
+			var p = center-g.canine.dog_axis()*g.canine.rear_offset()
 			if g.canine.dog_drop_allowed(p):
 				sample(t,p)
-			trail += g.cfg.trail
+			trail += g.canine.drop_gap()
 
 func update(g,delta):
 	cooldown -= delta

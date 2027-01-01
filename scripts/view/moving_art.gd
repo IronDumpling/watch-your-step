@@ -1,6 +1,7 @@
 extends "res://scripts/view/model_kit.gd"
 
 # Metres in local axes: width, height, length. Bird width is the spread span.
+const HARE = Vector3(.54,.94,.84)
 const DOG = Vector3(.60,.90,1.15)
 const WALKER = Vector3(.80,1.85,.65)
 const GULL = Vector3(1.60,.44,1.02)
@@ -11,6 +12,51 @@ const INK = "182b45"
 const MILK = "fff5dc"
 const COAT = "ed8932"
 const TEAL = "069eaa"
+
+func hare(root):
+	var fur = "bf8259"
+	var body = joint(root,"Bounce",Vector3(0,.255,-.04))
+	ball(body,Vector3.ZERO,Vector3(.46,.41,.59),fur)
+	ball(body,Vector3(0,.025,-.302),Vector3(.195,.19,.18),MILK)
+	var head = joint(body,"Head",Vector3(0,.165,.224))
+	ball(head,Vector3.ZERO,Vector3(.435,.385,.38),"e5ab74")
+	ball(head,Vector3(0,-.055,.145),Vector3(.284,.17,.132),MILK)
+	ball(head,Vector3(0,-.012,.213),Vector3(.067,.046,.04),"733832")
+	for side in [-1,1]:
+		var ear = joint(head,"Ear"+str(side),Vector3(side*.083,.108,-.026))
+		ear.rotation.z = -side*.25
+		ball(ear,Vector3(0,.165,0),Vector3(.126,.395,.11),fur)
+		ball(ear,Vector3(0,.176,.032),Vector3(.078,.302,.065),"ff9985")
+		ball(head,Vector3(side*.143,.034,.134),Vector3(.057,.082,.056),INK)
+		ball(head,Vector3(side*.147,.05,.16),Vector3.ONE*.02,MILK)
+		ball(body,Vector3(side*.16,-.04,-.13),Vector3(.207,.31,.31),fur)
+		for end in [-1,1]:
+			var paw = ball(root,Vector3(side*.125,.054,end*.17),Vector3(.137,.108,.218 if end<0 else .15),MILK)
+			ball(paw,Vector3(0,.077,-.022),Vector3(.11,.186,.115),fur)
+			g.canine.paws.append(g.ground.moving_carrier(g.ground.paw,Vector2(.27,.28),int(g.cfg.paw_loss),paw,Vector3(0,-.021,.032),Vector3(.137,.065,.105)))
+
+func bound_hare(root,phase):
+	var body = root.get_node("Bounce")
+	var hop = pow(sin(phase),2)
+	body.position.y = .255+.075*hop
+	body.rotation.x = .16*cos(phase)
+	for side in [-1,1]:
+		body.get_node("Head/Ear"+str(side)).rotation.x = -.42+.34*sin(phase-.55)
+	for i in 4:
+		var paw = g.canine.paws[i].stain
+		var wave = phase+PI*(i%2)
+		paw.position.y = .054+.052*(1.-cos(wave))
+		paw.rotation.x = sin(wave)*.48
+
+func pellets(root):
+	# Concentric courses share the same ground footprint as the collision disk.
+	var colors = ["573120","71422a","48291f","663720"]
+	for layer in [[12,.395,.095],[7,.218,.105],[1,0.,.105],[9,.287,.24],[4,.122,.266],[3,.095,.381]]:
+		for i in layer[0]:
+			var a = TAU*i/layer[0]+layer[2]*11.
+			var size = .194+.013*sin(4.*a)
+			var p = Vector3(cos(a)*layer[1],layer[2]+.012*cos(i*7.),sin(a)*layer[1])
+			ball(root,p,Vector3(size,size*.94,size),colors[(i+layer[0])%4])
 
 func puppy(root):
 	var body = joint(root,"Bounce",Vector3(0,.35,-.06))
