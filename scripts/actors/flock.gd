@@ -79,6 +79,30 @@ func start_blockade():
 		points.append(Vector3((lane.x+lane.y)*.5,0,-fork_entry-.1-i*gap))
 	fork_wave(points,side,game.cfg.flock_warning,0.)
 
+# Commit one visible road pickup only when the first dense strike lands.
+func blockade_reward():
+	var practice = game.encounter
+	if practice and practice.id!=practice.BLOCKED:
+		return
+	var end = practice.end_fork if practice else fork_exit
+	var last = strikes.back().p
+	var row_id = mini(end-1,ceili(-last.z+1.))
+	if not practice and row_id<=game.cfg.first_item:
+		return
+	var kind = 11 if practice or row_id>=game.cfg.container_unlock else 6
+	game.grow(row_id+1)
+	# Prefer a clear space after the barrier, still on the committed branch.
+	for j in range(row_id,end):
+		if j>=game.next_row:
+			game.grow(j+1)
+		var p = Vector3(last.x,0,-j)
+		if game.objects.any(func(item):return item.global_position.distance_to(p)<.95):
+			continue
+		for row in game.rows:
+			if row.position.z==-j:
+				game.spawn_item(row,last.x,kind)
+				return
+
 func frame_approach():
 	var focus = watch_entry if watch_entry>=0 else fork_entry
 	if focus<0:
@@ -219,6 +243,8 @@ func tick(dt):
 		if t<1:
 			continue
 		s.done=true
+		if scripted and wave==0:
+			blockade_reward()
 		wave=maxi(wave,s.wave+1)
 		s.ring.queue_free()
 		s.drop.queue_free()

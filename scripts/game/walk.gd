@@ -299,8 +299,8 @@ func road_limit(d):
 func keep_inside(p):
 	return road.project(cfg,p)
 
-func grow():
-	var horizon = distance+17
+func grow(min_horizon=0.):
+	var horizon = maxf(distance+17,min_horizon)
 	if encounter and not encounter.volley.is_empty():
 		horizon = maxf(horizon,encounter.last_drop+1.)
 	while next_row < horizon:
