@@ -56,6 +56,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path)
     parser.add_argument("--mode", default="human", choices=["human","custom","simulation"])
-    parser.add_argument("--version", default="impact.02")
+    parser.add_argument("--version", default="fall.04")
     args = parser.parse_args()
     report(args.runs, args.mode, args.version)

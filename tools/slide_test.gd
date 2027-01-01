@@ -9,7 +9,7 @@ func down():
 	g.pose(0)
 	g.fall.request(0.)
 	g.fall.begin(g)
-	g.advance(.32)
+	g.advance(g.fall.motion.duration+.01)
 	assert(g.fall.waiting())
 	return g
 
@@ -150,7 +150,7 @@ func run():
 	g.fall.begin(g)
 	push(g,Vector3.LEFT*3.)
 	assert(g.fall.state==g.fall.DROP)
-	g.advance(.31)
+	g.advance(g.fall.motion.duration+.01)
 	assert(g.fall.state==g.fall.SLIDE)
 	var before = g.fall.center
 	g.menu.open("pause")

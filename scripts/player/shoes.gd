@@ -115,6 +115,7 @@ func equip(k):
 	return NAMES[k]+(" · 耐久已补满" if same else " · "+effect())
 
 func discard(toss,replacing=false):
+	game.balance.last_jump_x = 0.
 	if kind and not replacing:
 		game.hud.change_shoe(kind,true)
 	if kind==4:
@@ -163,7 +164,7 @@ func land(side,p,raised=false,both=false,event=0,standing=false,spent=false):
 		# Both soles transfer independently, but a jump only costs one durability.
 		for i in 2:
 			var hit = game.ground.touch(contacts[i],game.jump_foot(p,i),event)
-			if hit!="":
+			if hit!="" and not (standing and event>0 and game.fall.motion.contacted.has(contacts[i].last_source)):
 				reason = hit
 				dirty_side = i
 	else:

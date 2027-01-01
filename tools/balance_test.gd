@@ -69,6 +69,8 @@ func run():
 	g.reward(9)
 	g.advance(.22)
 	stride(g,60,50.)
+	assert(b.unstable and b.last.drift>0. and b.last.risk>=g.cfg.b_safe)
+	stride(g,60,0.)
 	assert(not b.unstable and b.previous==Vector2.ZERO)
 	g.free()
 	g = fixture()

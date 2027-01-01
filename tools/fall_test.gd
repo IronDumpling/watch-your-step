@@ -59,8 +59,8 @@ func run():
 		for i in int(fps*.25):
 			g.advance(1./fps)
 		g.stride_input(false)
-		assert(g.fall.state==g.fall.CRAWL)
-		for i in fps:
+		assert(g.fall.state in [g.fall.TURN,g.fall.CRAWL])
+		for i in fps*2:
 			g.advance(1./fps)
 			if g.fall.state==g.fall.CRAWL:
 				var f = g.fall
@@ -81,7 +81,7 @@ func run():
 	for i in 2:
 		g.stride_input(true)
 		g.stride_input(false)
-	for i in 90:
+	for i in 130:
 		g.advance(1./60)
 	assert(not g.fall.active() and g.stride.queue.is_empty() and g.journal.angles.is_empty())
 	print("PASS buffered crawl and next step")
@@ -91,7 +91,7 @@ func run():
 	fail_step(g,60)
 	var n = g.group(g,g.fall.center+Vector3.FORWARD*.3)
 	var patch = g.ground.register(n,100,Vector2.ONE*1.3,"mud",Color.WHITE)
-	g.advance(.31)
+	g.advance(g.fall.motion.duration+.01)
 	assert(g.health.hp==1 and not g.dead)
 	var left = patch.amount
 	g.advance(.25)
@@ -113,9 +113,11 @@ func run():
 	g.reward(8)
 	fail_step(g,60)
 	var wear = g.shoes.remaining
+	# Force a palm-first landing for this rain-boot protection check.
+	g.fall.motion.kind = g.fall.motion.FRONT
 	var hand = g.fall.points[0]
 	g.ground.register(g.group(g,hand),40,Vector2.ONE*.12,"mud",Color.WHITE)
-	g.advance(.32)
+	g.advance(g.fall.motion.duration+.01)
 	assert(g.dead and g.shoes.remaining==wear)
 	print("PASS grace distance, unprotected hands with rain boots")
 	g.free()
@@ -126,7 +128,7 @@ func run():
 	g.charge = 1.
 	g.step()
 	g.ground.register(g.group(g,g.target),120,Vector2.ONE*2.,"mud",Color.WHITE)
-	for i in 45:
+	for i in 68:
 		g.advance(1./60)
 	assert(not g.dead and g.fall.waiting() and g.fall.spent)
 	g.cfg.sweeper_on = 1
@@ -142,19 +144,19 @@ func run():
 	stride(g,60,-36.)
 	stride(g,60,-24.)
 	assert(g.fall.active())
-	g.advance(.35)
+	g.advance(g.fall.motion.duration+.01)
 	wear = g.shoes.remaining
 	assert(g.shoes.lift==0.)
 	g.journal.angles = [0.]
 	g.stride_input(true)
-	for i in 130:
+	for i in 180:
 		g.advance(1./60.)
 	assert(g.shoes.lift>0. and g.shoes.remaining==wear and not g.fall.active())
 	print("PASS stilt height, full charge and no extra wear")
 	g.free()
 	g = fixture()
 	fail_step(g,60)
-	g.advance(.35)
+	g.advance(g.fall.motion.duration+.01)
 	g.menu.open("pause")
 	var age = g.fall.age
 	g._process(.35)

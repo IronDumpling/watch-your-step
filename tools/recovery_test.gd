@@ -108,7 +108,12 @@ func run():
 		if g.recovery.active:
 			break
 	assert(g.recovery.active and g.recovery.axis.z>.95 and g.target.z>g.feet[1-g.side].position.z)
-	print("PASS incoming car produces backward step ",g.recovery.load_left)
+	for i in 60:
+		frame(g,1./60.)
+		if g.fall.active():
+			break
+	assert(g.fall.active() and g.fall.motion.kind==g.fall.motion.BACK)
+	print("PASS incoming car produces backward step and back fall")
 	g.free()
 	g = fresh()
 	cross(g,60)

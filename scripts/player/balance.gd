@@ -5,6 +5,7 @@ var unstable = false
 var tries = 0
 var direction = 0.
 var previous = Vector2.ZERO
+var last_jump_x = 0.
 var preview = {}
 var locked = {}
 var last = {}
@@ -28,7 +29,14 @@ func setup(g):
 func ramp(value,lo,hi):
 	return clampf((value-lo)/maxf(.001,hi-lo),0.,1.)
 
-func stance(g,base,p,jump,clipped):
+func height_scale(g,seconds):
+	var c = g.cfg
+	return minf(c.b_height_cap,1.+g.shoes.height_after(seconds)*c.b_height)
+
+func impact_scale(g):
+	return height_scale(g,0.)*(1.-g.cfg.b_traction if g.shoes.kind==8 else 1.)
+
+func stance(g,base,p,jump,clipped,landing=false):
 	var c = g.cfg
 	var v = Vector2(p.x-base.x,base.z-p.z)
 	var w = .34 if jump else v.x*(1 if g.side else -1)
@@ -40,15 +48,25 @@ func stance(g,base,p,jump,clipped):
 	if heading!=Vector2.ZERO and previous!=Vector2.ZERO:
 		turn = ramp(absf(rad_to_deg(previous.angle_to(heading))),c.b_turn,c.b_turn_end)
 	var pose = maxf(wide,cross)*(c.b_stance+c.b_span*span)
-	var height = minf(c.b_height_cap,1.+g.shoes.height_after(g.stride_duration())*c.b_height)
+	# Only a real two-foot launch has landing velocity. A recoil or a
+	# stationary contact can also use a two-foot stance.
+	var vx = v.x/g.stride_duration() if jump and landing else 0.
+	var drift = 0.
+	if jump and landing:
+		var opposite = absf(last_jump_x) if vx*last_jump_x<0 else 0.
+		drift = ramp(absf(vx)+opposite*c.b_jump_turn,c.b_jump_safe,c.b_jump_peak)
+		pose += c.b_jump_weight*drift
+	var height = height_scale(g,g.stride_duration() if landing else 0.)
+	if g.shoes.kind==8:
+		height *= 1.-c.b_grip
 	return {"w":w,"wide":wide,"cross":cross,"span":span,"turn":turn,"pose":pose,
-		"heading":heading,"height":height,"x":signf(v.x),"clipped":clipped,
+		"heading":heading,"height":height,"vx":vx,"drift":drift,"x":signf(v.x),"clipped":clipped,
 		"side":g.side,"target":p,"base":base,"jump":jump,"raw":p}
 
 func evaluate(g,s,force,sign_x):
 	var c = g.cfg
 	s.force = force
-	s.risk = clampf(s.height*(s.pose+c.b_turn_weight*s.turn+force),0.,1.)
+	s.risk = clampf(s.height*(s.pose+c.b_turn_weight*s.turn)+force,0.,1.)
 	s.dir = sign_x if force>s.pose+c.b_turn_weight*s.turn else s.x
 	if s.dir==0:
 		s.dir = direction if direction!=0 else (1. if s.side else -1.)
@@ -60,10 +78,10 @@ func predict(g,base,raw,launch):
 		return
 	var clipped = not raw.is_equal_approx(g.target)
 	var jump = g.shoes.kind==9
-	var s = stance(g,base,g.target,jump,clipped)
+	var s = stance(g,base,g.target,jump,clipped,true)
 	if clipped:
 		# A forced correction at a narrowing cannot add stance risk.
-		s.pose = minf(s.pose,stance(g,base,raw,jump,true).pose)
+		s.pose = minf(s.pose,stance(g,base,raw,jump,true,true).pose)
 		s.raw = raw
 	preview = evaluate(g,s,0.,0.)
 	if launch:
@@ -110,7 +128,7 @@ func settle(g,s,active):
 		if tries<=0:
 			failures += 1
 			if c.b_mode==2 and c.b_fall and g.distance>=c.b_intro:
-				g.fall.request(direction)
+				g.fall.request(direction,Vector3(direction,0,-.45),s)
 				unstable = false
 				notice_left = 0.
 				report(g,s,"fall")
@@ -130,6 +148,7 @@ func land(g):
 	locked = {}
 	impulse = 0.
 	previous = s.heading
+	last_jump_x = s.get("vx",0.)
 	if g.recoil.pending>0 and g.distance>0:
 		report(g,s,"pushed")
 		return
@@ -141,6 +160,7 @@ func after_push(g):
 	if g.cfg.b_mode==0:
 		return
 	previous = Vector2.ZERO
+	last_jump_x = 0.
 	var s = stance(g,g.feet[0].position,g.feet[1].position,true,false)
 	settle(g,evaluate(g,s,impulse,incoming),false)
 	impulse = 0.
@@ -161,7 +181,7 @@ func contact(g,a,factor,risk_scale=1.):
 		return
 	var x = path.normalized().x
 	var support = support_scale(g,x)
-	var value = minf(c.b_hit_cap,c.b_hit*a.mass/c.player_mass*factor*absf(x)*support)*risk_scale
+	var value = minf(c.b_hit_cap,c.b_hit*a.mass/c.player_mass*factor*absf(x)*support)*risk_scale*impact_scale(g)
 	if value<=0:
 		return
 	g.record("balance_hit","%s %.3f %.3f"%[a.label,value,x])
@@ -178,6 +198,8 @@ func contact(g,a,factor,risk_scale=1.):
 func tick(g,dt):
 	notice_left = maxf(0.,notice_left-dt)
 	var c = g.cfg
+	if g.swing<0 and not g.recovery.active:
+		last_jump_x *= pow(.5,dt/c.b_decay)
 	var moving = unstable and c.b_mode==2
 	var fade = c.b_rise if moving else c.b_release
 	amount = move_toward(amount,1. if moving else 0.,dt/fade)

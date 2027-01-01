@@ -102,7 +102,49 @@ const SPEC = {
 	"b_feedback":["滑行反馈强度",1,0,2,.05],
 	"b_fall":["补救失败摔倒 · 开关",1,0,1,1],
 	"b_intro":["免摔距离 · 米",0,0,100,1],
-	"b_drop":["扑倒 · 秒",.28,.1,1,.01],
+	"b_drop":["前扑 · 秒",.50,.2,1.5,.01],
+	"b_side_sec":["侧扑 · 秒",.55,.2,1.5,.01],
+	"b_split_sec":["劈叉 · 秒",.65,.2,1.5,.01],
+	"b_trip_sec":["绊倒 · 秒",.55,.2,1.5,.01],
+	"b_back_sec":["后摔 · 秒",.65,.2,1.5,.01],
+	"b_drop_world":["摔倒时世界速度倍率",.60,.1,1,.05],
+	"b_landing":["落地时刻 · 动画比例",.78,.58,.92,.01],
+	"b_bounce":["触地回弹 · 米",.045,0,.12,.005],
+	"b_idle":["倒地小动作幅度",1.,0,2,.05],
+	"b_idle_hz":["倒地小动作频率 · Hz",1.15,.3,3,.05],
+	"b_side_up":["侧身撑地 · 秒",.28,.12,.9,.01],
+	"b_split_up":["劈叉收腿 · 秒",.32,.12,.9,.01],
+	"b_trip_up":["跪姿前倾 · 秒",.18,.08,.8,.01],
+	"b_prone_legs":["趴地双腿后伸 · 米",.65,.30,.82,.01],
+	"b_side_reach":["侧躺肩部侧距 · 米",.46,.3,.60,.01],
+	"b_turn_arc":["翻身接触侧距 · 米",.32,.1,.55,.01],
+	"b_roll_distance":["撞击翻身距离 · 米",.58,.15,1.2,.01],
+	"b_roll_hit":["倒地翻滚冲量阈值",3.3,.5,10,.1],
+	"b_roll_side":["翻滚最小横向分量",.42,0,1,.02],
+	"b_side_skid":["侧躺滑行冲量倍率",1.05,.3,1.5,.05],
+	"b_split_skid":["劈叉滑行冲量倍率",.74,.3,1.5,.05],
+	"b_trip_skid":["跪地滑行冲量倍率",.84,.3,1.5,.05],
+	"b_back_skid":["仰躺滑行冲量倍率",1.12,.3,1.5,.05],
+	"b_front_skid":["前扑滑行冲量倍率",1.,.3,1.5,.05],
+	"b_back_cone":["后摔方向半角 · 度",48,10,75,1],
+	"b_side_angle":["侧扑起始夹角 · 度",54,25,85,1],
+	"b_pose_min":["劈叉 / 绊脚最低姿势值",.58,.1,1,.01],
+	"b_back_time":["仰躺翻身 · 秒",.46,.18,1,.01],
+	"b_back_camera":["后摔镜头后移 · 米",.44,0,.85,.01],
+	"b_back_pitch":["后仰最大角度 · 度",79,58,84,1],
+	"b_back_reach":["后摔双腿前伸 · 米",.66,.32,.85,.01],
+	"b_roll":["翻身侧倾 · 度",64,20,80,1],
+	"b_side_roll":["侧扑肩部倾斜 · 度",52,15,75,1],
+	"b_split_width":["劈叉单腿伸展 · 米",.82,.42,1.1,.01],
+	"b_trip_cross":["绊脚交叠 · 米",.17,.05,.32,.01],
+	"b_trip_lift":["绊脚后脚抬高 · 米",.28,.05,.5,.01],
+	"b_body_patch":["臀背接触宽度 · 米",.38,.16,.54,.01],
+	"b_grip":["雨靴降低站姿风险比例",.16,0,.7,.01],
+	"b_traction":["雨靴降低冲击比例",.28,0,.8,.01],
+	"b_jump_safe":["弹跳安全横速 · 米/秒",1.65,0,5,.05],
+	"b_jump_peak":["弹跳满风险横速 · 米/秒",4.45,.5,10,.05],
+	"b_jump_turn":["弹跳反向惯性保留",.42,0,1,.01],
+	"b_jump_weight":["弹跳侧偏风险权重",.95,0,2,.01],
 	"b_shift":["侧扑偏移 · 米",.16,0,.35,.01],
 	"b_shake":["摔倒震动强度",.77,0,1,.01],
 	"b_top":["撑地头顶高出骨盆 · 米",.68,.45,1,.01],
@@ -113,7 +155,7 @@ const SPEC = {
 	"b_knee":["膝盖前伸 · 米",.15,.04,.24,.01],
 	"b_knee_x":["膝盖侧距 · 米",.13,.08,.24,.01],
 	"b_knee_size":["膝印宽 · 米",.16,.08,.25,.01],
-	"b_loss":["手膝每次留污量",3,1,30,1],
+	"b_loss":["身体每次留污量",3,1,30,1],
 	"b_min":["短爬最短 · 米",.20,.05,.6,.01],
 	"b_max":["短爬最长 · 米",.65,.2,1.2,.01],
 	"b_angle":["短爬转向 · 度",55,0,85,1],
@@ -134,8 +176,8 @@ const SPEC = {
 	"b_turn_end":["转向满值 · 度",120,1,180,1],
 	"b_turn_weight":["连续转向权重",.20,0,1,.01],
 	"b_min_move":["忽略微调 · 米",.12,0,.8,.01],
-	"b_height":["增高每米风险增幅",.12,0,1,.01],
-	"b_height_cap":["高度倍率上限",1.2,1,2,.01],
+	"b_height":["增高每米风险增幅",.30,0,1,.01],
+	"b_height_cap":["高度倍率上限",1.4,1,2,.01],
 	"b_hit":["来向冲击权重",.55,0,2,.01],
 	"b_hit_cap":["冲击风险上限",.65,0,1,.01],
 	"b_same":["受力侧支撑倍率",.8,0,2,.05],
@@ -435,6 +477,12 @@ func setup(font,saved={}):
 		for key in old_defaults:
 			if is_equal_approx(cfg.get_value("game",key,-1.),old_defaults[key]):
 				cfg.erase_section_key("game",key)
+	if not cfg.has_section_key("game","b_drop_world") and is_equal_approx(cfg.get_value("game","b_drop",-1.),.28):
+		cfg.erase_section_key("game","b_drop")
+	if not cfg.has_section_key("game","b_grip"):
+		for key in ["b_height","b_height_cap"]:
+			if is_equal_approx(cfg.get_value("game",key,-1.),.12 if key=="b_height" else 1.2):
+				cfg.erase_section_key("game",key)
 	if not cfg.has_section_key("game","health_gap"):
 		var prior = {"heart_chance":.1,"shoe_chance":.12,"container_share":.5,"shoe_spacing":45,"container_unlock":10}
 		for key in prior:
@@ -487,12 +535,13 @@ func setup(font,saved={}):
 	graph.default_color = Color("16e8bd")
 	right.add_child(note)
 	filter_box = CheckBox.new()
-	filter_box.text = "只看失衡、回稳与摔倒"
+	filter_box.text = "只看失衡与摔倒"
 	filter_box.toggled.connect(filter_balance)
 	var shortcuts = HBoxContainer.new()
 	right.add_child(shortcuts)
 	shortcuts.add_child(filter_box)
 	button(shortcuts,"碰撞参数",focus_collision)
+	button(shortcuts,"摔倒与鞋",focus_fall)
 	balance_stats = Label.new()
 	balance_stats.add_theme_font_size_override("font_size",16)
 	right.add_child(balance_stats)
@@ -502,6 +551,13 @@ func setup(font,saved={}):
 	button(right,"取消并继续   F1",cancel)
 	redraw(0)
 	hide()
+
+func focus_fall():
+	filter_box.button_pressed = true
+	# Filtering invalidates both the list layout and the scroll range.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = int(inputs.b_drop.get_parent().position.y)
 
 func focus_collision():
 	filter_box.button_pressed = false
@@ -526,7 +582,12 @@ func refresh_stats():
 	if not s.is_empty():
 		balance_stats.text += "\n横跨 %.2f  交叉 %.2f  急转 %.2f  冲击 %.2f"%[s.wide,s.cross,s.turn,s.force]
 
-	var hit = get_parent().fall.slide.last_hit
+	var fall = get_parent().fall
+	var hit = fall.slide.last_hit
+	if fall.active():
+		hit = fall.motion.label()+"  "+hit
+	elif not b.preview.is_empty():
+		hit = "姿势倍率 %.2f   弹跳侧偏 %.2f"%[b.preview.height,b.preview.get("drift",0.)]
 	if not movers.last_contact.is_empty():
 		balance_stats.text += "\n"+movers.last_contact
 	if get_parent().recovery.active:
@@ -563,7 +624,7 @@ func save():
 	if inputs.b_exact.value>inputs.b_window.value or inputs.b_window.value>inputs.b_widest.value or inputs.b_good.value>inputs.b_perfect.value:
 		note.text = "请检查回稳窗口和普通、完美消减的大小顺序"
 		return
-	for pair in [["b_short","b_far"],["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
+	for pair in [["b_jump_safe","b_jump_peak"],["b_short","b_far"],["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
 		if inputs[pair[0]].value>=inputs[pair[1]].value:
 			note.text = SPEC[pair[0]][0]+" 必须小于满值"
 			return

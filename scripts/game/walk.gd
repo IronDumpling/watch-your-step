@@ -797,7 +797,7 @@ func advance(delta):
 	recovery.burst = maxf(0.,recovery.burst-delta)
 	if swing<0 and not recovery.active:
 		recovery.stride_velocity *= pow(.5,delta/cfg.b_decay)
-	var dt = (delta-slow_dt*(1.0-cfg.slow))*recovery.world
+	var dt = fall.world_seconds(self,delta)*recovery.world
 	var charge_dt = delta-slow_dt*(1.0-cfg.clock_charge)
 	stride.advance(charge_dt)
 	if encounter:

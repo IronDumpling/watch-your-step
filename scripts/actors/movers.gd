@@ -73,7 +73,7 @@ func advance_clock(delta,dt,world=1.):
 	frame_seconds = delta
 	var frozen = minf(delta,game.stop_left)
 	game.stop_left -= frozen
-	electric_dt = (delta-frozen-maxf(0,minf(delta,game.slow_left)-frozen)*(1-game.cfg.slow))*world
+	electric_dt = game.fall.world_seconds(game,delta,frozen)*world
 	for a in actors:
 		if a.automatic:
 			a.node.position = a.path.call(electric_dt if a.electric else dt)

@@ -17,7 +17,10 @@ var resume = 0
 var initial_weight = 1.
 var rise_age = 0.
 var chest = []
-var prints = {}
+var rolling = false
+var roll_progress = 0.
+var roll_distance = 0.
+var roll_start = 0.
 var last_hit = ""
 
 func setup(g):
@@ -30,6 +33,8 @@ func smear(node,tint,g,width):
 
 func reset():
 	pending = Vector3.ZERO
+	rolling = false
+	roll_progress = 0.
 	grace = 0.
 	velocity = Vector3.ZERO
 
@@ -53,11 +58,13 @@ func hit(g,a,q,p,relative):
 	var c = g.cfg
 	var normal = g.movers.contact_offset(a,q,p)
 	var kick = impulse(c,a.mass,relative,normal)*(c.bump_push*.01)
+	if f.motion.resting(f):
+		kick *= f.motion.skid_scale(g)
 	var strength = kick.length()
 	var feedback = clampf(strength/c.b_interrupt,.08,1.)
 	if grace>0 or strength<=c.b_min_hit:
 		return feedback
-	if f.state==f.DROP:
+	if f.state in [f.DROP,f.TURN]:
 		# Let the original foot, hand and knee contacts finish exactly once.
 		if strength>pending.length():
 			pending = kick
@@ -91,7 +98,9 @@ func begin(g,kick):
 		travel = 0.
 		origin = f.center
 		velocity = Vector3.ZERO
-		prints.clear()
+		f.motion.traces.clear()
+		rolling = false
+		roll_progress = 0.
 		hold = c.b_pause*c.bump_pause*.01 if kick.length()>=c.b_pause_hit else 0.
 	if kick.length()>=c.b_interrupt:
 		resume = f.WAIT
@@ -102,6 +111,12 @@ func begin(g,kick):
 	speed = velocity.length()
 	remaining = speed/c.b_drag
 	sample_index = 1
+	if resume==f.WAIT and not rolling and f.motion.kind!=f.motion.FRONT and speed>=c.b_roll_hit and absf(heading.x)>=c.b_roll_side:
+		rolling = true
+		roll_distance = maxf(.15,minf(c.b_roll_distance,speed*speed/(2.*c.b_drag)))
+		roll_start = travel
+		f.motion.roll_side = signf(heading.x)
+		f.motion.begin_turn()
 	last_hit = "冲击 %.2f 米/秒" % kick.length()
 	g.record("slide_hit","%.4f %.4f %.4f"%[kick.x,kick.z,travel])
 
@@ -119,31 +134,17 @@ func sample(g,p):
 		# During a late rise the soles support the slide.
 		f.spent = g.shoes.land(g.side,p,false,true,f.event,true,f.spent)
 		return
-	var locations = f.supports(g,p)
-	for i in 3:
-		locations.append(p+Vector3((i-1)*c.b_chest/3.,0,-(c.b_palm+c.b_knee)*.5))
-	var reason = ""
-	for i in locations.size():
-		var q = locations[i]
-		var carrier = f.contacts[i] if i<4 else chest[i-4]
-		var old = carrier.last_source
-		var patch = g.ground.at(q,f.event)
-		# Sample tightly for hazards, but leave spaced prints on clean ground.
-		if not patch and prints.has(i) and prints[i].distance_to(q)<c.b_smear:
-			carrier.last_source = -1
-			continue
-		if i>=4:
-			carrier.yaw = atan2(heading.x,heading.z)
-		var before = carrier.amount
-		var hit = g.ground.touch(carrier,q,f.event)
-		if carrier.amount<before:
-			prints[i] = q
-		if hit!="" and old!=carrier.last_source:
-			reason = hit
-	if reason!="" and not f.spent:
-		f.spent = true
-		g.sound.play("splat")
-		g.damage(reason)
+	f.motion.sample(g,f,p,roll_progress)
+
+func roll_to(g,p,distance):
+	if not rolling:
+		return
+	var f = g.fall
+	roll_progress = clampf((distance-roll_start)/roll_distance,0.,1.)
+	var saved = f.center
+	f.center = p
+	f.motion.sweep_turn(g,f,roll_progress)
+	f.center = saved
 
 func advance(g,dt):
 	var f = g.fall
@@ -166,7 +167,9 @@ func advance(g,dt):
 	while sample_index*spacing<=d+.000001:
 		var point = constrained(g,anchor,anchor+heading*spacing)
 		if not point.is_equal_approx(anchor):
-			sample(g,point)
+			roll_to(g,point,travel+point.distance_to(f.center))
+			if not g.dead:
+				sample(g,point)
 		anchor = point
 		sample_index += 1
 		if g.dead:
@@ -177,6 +180,9 @@ func advance(g,dt):
 		done = true
 		remaining = 0.
 	var next = constrained(g,anchor,anchor+heading*maxf(0.,d-(sample_index-1)*spacing))
+	roll_to(g,next,travel+next.distance_to(f.center))
+	if g.dead:
+		return
 	if done and not next.is_equal_approx(anchor):
 		sample(g,next)
 		if g.dead:
@@ -189,6 +195,10 @@ func advance(g,dt):
 	f.pose(g,0.)
 	if not done:
 		return
+	if rolling and roll_progress>=.999:
+		f.motion.finish_turn()
+	rolling = false
+	roll_progress = 0.
 	velocity = Vector3.ZERO
 	grace = c.b_grace
 	f.state = resume

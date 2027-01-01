@@ -3,6 +3,7 @@ extends RefCounted
 # Road coordinates: +x right, -z forward. Each beat owns one button edge.
 var active = false
 var axis = Vector3.FORWARD
+var cause = {}
 var kick = Vector3.ZERO
 var stride_velocity = Vector3.ZERO
 var load_left = 0.
@@ -37,7 +38,7 @@ func impact(g,a,risk_scale=1.):
 	# The actor displacement already includes the clock and electrical stoppage.
 	var v = (a.node.position-a.before)/g.movers.frame_seconds
 	v.y = 0.
-	var j = v*(2.*a.mass/(a.mass+g.cfg.player_mass))*g.cfg.b_force*risk_scale
+	var j = v*(2.*a.mass/(a.mass+g.cfg.player_mass))*g.cfg.b_force*risk_scale*g.balance.impact_scale(g)
 	kick = (kick+j).limit_length(g.cfg.b_load)
 
 func begin(g):
@@ -56,6 +57,7 @@ func begin(g):
 		run = s.target-s.base
 		run.y = 0.
 		risk = s.height*(s.pose+c.b_turn_weight*s.turn)
+	cause = s.duplicate() if risk>force.length() else {}
 	var inertia = run.normalized()*risk+stride_velocity*c.b_momentum+force
 	stride_velocity = Vector3.ZERO
 	load_left = minf(c.b_load,maxf(c.b_enter,inertia.length()))
@@ -180,7 +182,7 @@ func finish_beat(g):
 	var success = grade in ["good","perfect"]
 	var falling = not success and c.b_fall and g.distance>=c.b_intro
 	if falling:
-		g.fall.request(axis.x)
+		g.fall.request(axis.x,axis*load_left+kick,cause if kick.length()<load_left else {})
 	var hurt = g.land_on_floor(g.target,raised,both,g.fall.event if falling else 0)
 	g.side = 1-g.side
 	g.movers.payout()
@@ -209,12 +211,14 @@ func finish_beat(g):
 		g.impact.pulse(g,(.36 if perfect else .14)*c.b_flash)
 		if load_left>c.b_finish:
 			axis = residual.normalized()
+			cause = {}
 			start_beat(g)
 			return
 	active = false
 	world = 1.
 	b.unstable = false
 	b.previous = Vector2.ZERO
+	b.last_jump_x = 0.
 	b.preview = {}
 	if not success:
 		b.failures += 1
