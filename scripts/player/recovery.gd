@@ -2,6 +2,7 @@ extends RefCounted
 
 # Road coordinates: +x right, -z forward. Each beat owns one button edge.
 var active = false
+var first_elapsed = 0.
 var axis = Vector3.FORWARD
 var cause = {}
 var kick = Vector3.ZERO
@@ -63,6 +64,7 @@ func begin(g):
 	load_left = minf(c.b_load,maxf(c.b_enter,inertia.length()))
 	axis = inertia.normalized() if inertia.length()>.001 else Vector3(b.direction,0,-.5).normalized()
 	active = true
+	first_elapsed = 0.
 	b.unstable = true
 	b.tries = 0
 	b.notice_left = 0.
@@ -144,12 +146,17 @@ func radius(g):
 func press(g):
 	if not active or grade!="":
 		return
+	# The stride latch still owns the press until release. No buffered parry.
+	if number==1 and not cued and first_elapsed+.000001<g.cfg.get("b_first_grace",0.):
+		g.record("brace_ignored",first_elapsed)
+		return
 	grade = "early" if not cued else ("perfect" if exact(g) else "good")
 	g.record("brace","%d %s %.5f"%[number,grade,duration-age])
 	if grade=="early":
 		g.sound.play("snap")
 
 func advance(g,dt,slow_dt,world_dt):
+	first_elapsed += dt
 	var previous_age = age
 	age += dt-slow_dt*(1.-1./g.cfg.b_clock)
 	if grade=="" and previous_age<duration:
@@ -195,7 +202,8 @@ func finish_beat(g):
 		g.gathering = .19
 	perfect = grade=="perfect"
 	var error = minf(1.,g.target.distance_to(ideal)/step_size)
-	var spread = (g.target.x-anchor.x)*(-1. if g.side else 1.)
+	var delta = Vector2(g.target.x-anchor.x,anchor.z-g.target.z)
+	var spread = b.local_step(g,delta,b.facing).x*(-1. if g.side else 1.)
 	var stance = 0. if both else maxf(b.ramp(spread,c.b_wide,c.b_wide_end),b.ramp(-spread,c.b_cross,c.b_cross_end))
 	var gain = (c.b_perfect if perfect else c.b_good)*maxf(.15,1.-error*c.b_penalty-stance*c.b_support)
 	var motion = g.target-anchor
@@ -218,6 +226,7 @@ func finish_beat(g):
 	world = 1.
 	b.unstable = false
 	b.previous = Vector2.ZERO
+	b.course_yaw = b.facing
 	b.last_jump_x = 0.
 	b.preview = {}
 	if not success:

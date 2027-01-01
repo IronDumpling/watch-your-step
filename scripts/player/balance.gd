@@ -5,6 +5,8 @@ var unstable = false
 var tries = 0
 var direction = 0.
 var previous = Vector2.ZERO
+var facing = 0.
+var course_yaw = 0.
 var last_jump_x = 0.
 var preview = {}
 var locked = {}
@@ -36,13 +38,49 @@ func height_scale(g,seconds):
 func impact_scale(g):
 	return height_scale(g,0.)*(1.-g.cfg.b_traction if g.shoes.kind==8 else 1.)
 
+# Positive angles point to the right in (road X, forward) space.
+# Only completed steps steer the next stride. Moving the cursor never turns the hips.
+func facing_at(g,landing):
+	if not g.cfg.get("b_local",0) or g.cfg.b_mode==0:
+		return 0.
+	if not landing:
+		return facing
+	return move_toward(facing,course_yaw,deg_to_rad(g.cfg.b_yaw_speed)*g.stride_duration())
+
+func local_step(g,v,yaw):
+	if not g.cfg.get("b_local",0):
+		return v
+	return v.rotated(yaw*g.cfg.b_yaw_weight)
+
+func commit_heading(g,s):
+	facing = s.yaw
+	if not g.cfg.get("b_local",0) or s.clipped:
+		return
+	# Displacement of the same foot spans the left/right pair and cancels gait sway.
+	var motion = s.travel
+	# At rest the feet start side by side. There is no preceding stride to average.
+	if previous==Vector2.ZERO and not s.jump:
+		motion = s.heading * motion.length()
+	if motion.length()<g.cfg.b_min_move or motion.y<=0.:
+		return
+	var limit = deg_to_rad(g.cfg.b_yaw_limit)
+	var goal = clampf(atan2(motion.x,motion.y),-limit,limit)
+	course_yaw = lerpf(course_yaw,goal,1.-g.cfg.b_yaw_memory)
+
+func reset_heading():
+	facing = 0.
+	course_yaw = 0.
+
 func stance(g,base,p,jump,clipped,landing=false):
 	var c = g.cfg
 	var v = Vector2(p.x-base.x,base.z-p.z)
-	var w = .34 if jump else v.x*(1 if g.side else -1)
+	var yaw = facing_at(g,landing)
+	var local = local_step(g,v,yaw)
+	var sign_side = 1 if g.side else -1
+	var w = .34 if jump else local.x*sign_side
 	var wide = ramp(w,c.b_wide,c.b_wide_end)
 	var cross = ramp(-w,c.b_cross,c.b_cross_end)
-	var span = 0. if jump else ramp(absf(v.y)/g.reach(),c.b_long,1.)
+	var span = 0. if jump else ramp(absf(local.y)/g.reach(),c.b_long,1.)
 	var heading = Vector2.ZERO if jump or clipped or v.length()<c.b_min_move else v.normalized()
 	var turn = 0.
 	if heading!=Vector2.ZERO and previous!=Vector2.ZERO:
@@ -59,7 +97,7 @@ func stance(g,base,p,jump,clipped,landing=false):
 	var height = height_scale(g,g.stride_duration() if landing else 0.)
 	if g.shoes.kind==8:
 		height *= 1.-c.b_grip
-	return {"w":w,"wide":wide,"cross":cross,"span":span,"turn":turn,"pose":pose,
+	return {"world_w":.34 if jump else v.x*sign_side,"yaw":yaw,"w":w,"wide":wide,"cross":cross,"span":span,"turn":turn,"pose":pose,
 		"heading":heading,"height":height,"vx":vx,"drift":drift,"x":signf(v.x),"clipped":clipped,
 		"side":g.side,"target":p,"base":base,"jump":jump,"raw":p}
 
@@ -86,12 +124,15 @@ func predict(g,base,raw,launch):
 	preview = evaluate(g,s,0.,0.)
 	if launch:
 		locked = preview.duplicate()
+		var start = base if jump else g.feet[g.side].position
+		locked.travel = Vector2(g.target.x-start.x,start.z-g.target.z)
 		impulse = 0.
 		incoming = 0.
 
 func report(g,s,result):
 	last = s.duplicate()
 	last.result = result
+	g.record("stance_frame","yaw=%.2f world=%.3f local=%.3f"%[rad_to_deg(s.yaw),s.world_w,s.w])
 	g.record("balance","%s foot=%d raw=%.3f,%.3f actual=%.3f,%.3f w=%.3f W=%.3f C=%.3f L=%.3f T=%.3f I=%.3f H=%.3f R=%.3f dir=%d left=%d"%[
 		result,s.side,s.raw.x,s.raw.z,s.target.x,s.target.z,s.w,s.wide,s.cross,s.span,s.turn,s.force,s.height,s.risk,s.dir,tries])
 
@@ -100,6 +141,7 @@ func message(g,text):
 	notice_left = g.cfg.b_notice
 
 func recover(g):
+	course_yaw = facing
 	unstable = false
 	tries = 0
 	message(g,"站稳了")
@@ -147,6 +189,7 @@ func land(g):
 	var s = evaluate(g,locked,impulse,incoming)
 	locked = {}
 	impulse = 0.
+	commit_heading(g,s)
 	previous = s.heading
 	last_jump_x = s.get("vx",0.)
 	if g.recoil.pending>0 and g.distance>0:
@@ -160,6 +203,7 @@ func after_push(g):
 	if g.cfg.b_mode==0:
 		return
 	previous = Vector2.ZERO
+	reset_heading()
 	last_jump_x = 0.
 	var s = stance(g,g.feet[0].position,g.feet[1].position,true,false)
 	settle(g,evaluate(g,s,impulse,incoming),false)

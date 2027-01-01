@@ -7,13 +7,13 @@ func setup(root):
 	game = root
 	bonus_pool.rng.seed = game.journal.run_seed+3
 
-func collision_prize(d,basic=false,label=""):
+func collision_prize(d,basic=false,label="",defer_tool=false):
 	if game.encounter and game.encounter.opt.prize_d>0:
 		d = maxf(d,game.encounter.opt.prize_d)
 	var slots = game.course.intro_slots
 	var ready = game.course.fixed_zone>=0 or (slots.size()==2 and d>=slots[1]+game.cfg.heart_spacing)
 	var prize = bonus_pool.reward(game.cfg,d,basic,label,ready)
-	if prize in bonus_pool.TOOL_IDS:
+	if not defer_tool and prize in bonus_pool.TOOL_IDS:
 		game.course.latest_tool = maxf(game.course.latest_tool,d)
 	return game.health.resolve(prize,d,game.cfg)
 

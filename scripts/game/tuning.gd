@@ -29,9 +29,9 @@ const SPEC = {
 	"strike_fx":["主动金星范围",1,0,2,.05],
 	"bump_fx":["被动扬尘范围",1,0,2,.05],
 	"hit_fx_time":["撞击特效时长 · 秒",.32,.12,.65,.01],
-	"strike_shake":["主动震动时长倍率",.68,.2,2,.05],
-	"bump_shake":["被动震动时长倍率",1.18,.2,2,.05],
-	"strike_pop":["主动奖励弹出倍率",1.28,.6,2,.05],
+	"strike_shake":["主动震动时长倍率",.68,.2,2,.01],
+	"bump_shake":["被动震动时长倍率",1.18,.2,2,.01],
+	"strike_pop":["主动奖励弹出倍率",1.28,.6,2,.01],
 	"strike_squash":["主动压扁幅度",.38,0,.7,.02],
 	"bump_roll":["被动翻滚 · 圈",.52,0,1.5,.02],
 	"hit_pose_time":["受撞动作时长 · 秒",.40,.15,.8,.01],
@@ -42,6 +42,7 @@ const SPEC = {
 	"hit_rebound":["主动踩下回弹倍率",1,0,2,.05],
 	"strike_item":["主动 · 道具概率 %",100,0,100,5],
 	"bump_item":["被动 · 道具概率 %",100,0,100,5],
+	"bump_replace":["被动碰撞允许替换 · 开关",0,0,1,1],
 	"bump_basic":["被动基础池  1 开 / 0 关",1,0,1,1],
 	"strike_push":["主动 · 击退强度 %",60,0,200,5],
 	"bump_push":["被动 · 击退强度 %",100,0,200,5],
@@ -49,6 +50,12 @@ const SPEC = {
 	"bump_risk":["被动 · 失衡冲击 %",100,0,200,5],
 	"strike_pause":["主动 · 停顿时长 %",60,0,200,5],
 	"bump_pause":["被动 · 停顿时长 %",100,0,200,5],
+	"b_local":["站姿  0 道路 / 1 身体朝向",1,0,1,1],
+	"b_yaw_speed":["身体转向上限 · 度/秒",90,10,240,5],
+	"b_yaw_limit":["身体偏转上限 · 度",50,0,75,1],
+	"b_yaw_memory":["方向惯性 · 保留比例",.35,0,.95,.05],
+	"b_yaw_weight":["朝向对站姿的影响",.8,0,1,.05],
+	"b_first_grace":["首拍输入宽限 · 秒（0 关）",.1,0,.3,.01],
 	"b_mode":["失衡  0 关 / 1 记录 / 2 开",2,0,2,1],
 	"b_enter":["进入失衡阈值",.70,.1,1,.01],
 	"b_safe":["回稳需低于",.55,.01,1,.01],
@@ -122,9 +129,9 @@ const SPEC = {
 	"b_roll_hit":["倒地翻滚冲量阈值",3.3,.5,10,.1],
 	"b_roll_side":["翻滚最小横向分量",.42,0,1,.02],
 	"b_side_skid":["侧躺滑行冲量倍率",1.05,.3,1.5,.05],
-	"b_split_skid":["劈叉滑行冲量倍率",.74,.3,1.5,.05],
-	"b_trip_skid":["跪地滑行冲量倍率",.84,.3,1.5,.05],
-	"b_back_skid":["仰躺滑行冲量倍率",1.12,.3,1.5,.05],
+	"b_split_skid":["劈叉滑行冲量倍率",.74,.3,1.5,.01],
+	"b_trip_skid":["跪地滑行冲量倍率",.84,.3,1.5,.01],
+	"b_back_skid":["仰躺滑行冲量倍率",1.12,.3,1.5,.01],
 	"b_front_skid":["前扑滑行冲量倍率",1.,.3,1.5,.05],
 	"b_back_cone":["后摔方向半角 · 度",48,10,75,1],
 	"b_side_angle":["侧扑起始夹角 · 度",54,25,85,1],
@@ -528,14 +535,14 @@ func setup(font,saved={}):
 		inputs[key] = input
 		input.value_changed.connect(redraw)
 	var right = VBoxContainer.new()
-	right.add_theme_constant_override("separation",12)
+	right.add_theme_constant_override("separation",7)
 	layout.add_child(right)
 	var header = Label.new()
-	header.text = "开发者面板    /    已暂停\n\n蓄力曲线     时间 → 步幅占比"
+	header.text = "开发者面板    /    已暂停\n蓄力曲线     时间 → 步幅占比"
 	right.add_child(header)
 	var plot = ColorRect.new()
 	plot.color = Color("234259")
-	plot.custom_minimum_size = Vector2(390,155)
+	plot.custom_minimum_size = Vector2(390,90)
 	right.add_child(plot)
 	plot.add_child(graph)
 	graph.width = 4
@@ -550,6 +557,7 @@ func setup(font,saved={}):
 	button(shortcuts,"碰撞参数",focus_collision)
 	button(shortcuts,"事件节奏",focus_events)
 	button(shortcuts,"摔倒与鞋",focus_fall)
+	button(right,"站姿与回稳输入",focus_stance)
 	balance_stats = Label.new()
 	balance_stats.add_theme_font_size_override("font_size",16)
 	right.add_child(balance_stats)
@@ -559,6 +567,12 @@ func setup(font,saved={}):
 	button(right,"取消并继续   F1",cancel)
 	redraw(0)
 	hide()
+
+func focus_stance():
+	filter_box.button_pressed = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = int(inputs.b_local.get_parent().position.y)
 
 func focus_fall():
 	filter_box.button_pressed = true
@@ -598,6 +612,8 @@ func refresh_stats():
 
 	var fall = get_parent().fall
 	var hit = fall.slide.last_hit
+	if inputs.b_local.value>0 and not b.preview.is_empty():
+		balance_stats.text += "\n朝向 %.1f°   脚距 %.2f → %.2f 米"%[rad_to_deg(b.preview.yaw),b.preview.world_w,b.preview.w]
 	if fall.active():
 		hit = fall.motion.label()+"  "+hit
 	elif not b.preview.is_empty():
@@ -615,7 +631,7 @@ func redraw(_v):
 		v[key] = inputs[key].value
 	graph.clear_points()
 	for i in 101:
-		graph.add_point(Vector2(5+i*3.8,150-145*curve(i*.01,v)))
+		graph.add_point(Vector2(5+i*3.8,85-80*curve(i*.01,v)))
 	note.text = "满蓄后 %.2f 秒自动迈步\n普通步幅 %.2f – %.2f 米\n\n左栏滚动查看更多参数\n1 格 = 1 米，方向倍率 1 为原角度" % [v.delay,v.min_step,v.max_step]
 
 func defaults():

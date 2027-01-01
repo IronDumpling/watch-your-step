@@ -36,7 +36,7 @@ func stride(g,fps,angle,charge=1.):
 func fail_step(g,fps):
 	stride(g,fps,-55.)
 	assert(g.balance.unstable)
-	stride(g,fps,-25.)
+	stride(g,fps,55.) # Reverse sharply even in the body-relative frame.
 	assert(g.fall.active())
 
 func run():
@@ -106,7 +106,7 @@ func run():
 	g = fixture()
 	g.cfg.b_intro = 15.
 	stride(g,60,-55.)
-	stride(g,60,-25.)
+	stride(g,60,55.)
 	assert(not g.fall.active() and g.balance.last.result=="would_fall")
 	g.free()
 	g = fixture()
@@ -124,7 +124,7 @@ func run():
 	g = fixture()
 	g.reward(8)
 	stride(g,60,-55.)
-	g.journal.angles = [deg_to_rad(-25.)]
+	g.journal.angles = [deg_to_rad(55.)]
 	g.charge = 1.
 	g.step()
 	g.ground.register(g.group(g,g.target),120,Vector2.ONE*2.,"mud",Color.WHITE)
@@ -142,7 +142,7 @@ func run():
 	g = fixture()
 	g.reward(4)
 	stride(g,60,-36.)
-	stride(g,60,-24.)
+	stride(g,60,36.)
 	assert(g.fall.active())
 	g.advance(g.fall.motion.duration+.01)
 	wear = g.shoes.remaining

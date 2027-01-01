@@ -387,6 +387,8 @@ func pose(t):
 		body.position = keep_inside(body.position)
 	body.position.y = foot_level()+torso_height(t,maxf(charge,0))+shoes.lift
 	var sway = .08+deg_to_rad(cfg.stilt_sway)*shoes.lift/cfg.stilt_lift
+	if not fall.active():
+		body.rotation.y = -lerpf(balance.facing,balance.locked.get("yaw",balance.facing),t)
 	body.rotation.z = 0.0 if shoes.kind==9 else (sway if side else -sway)*sin(t*PI)
 	hero.animate(t)
 	if not fall.active():

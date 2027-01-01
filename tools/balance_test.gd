@@ -96,6 +96,7 @@ func run():
 	g = fixture()
 	b = g.balance
 	g.cfg.b_tries = 2
+	g.cfg.b_local = 0 # Original road-axis retry and contact sequence.
 	stride(g,60,-55.)
 	stride(g,60,-25.)
 	assert(b.unstable and b.tries==1 and b.failures==0)

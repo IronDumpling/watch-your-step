@@ -10,12 +10,14 @@ def rows(path):
         yield from csv.DictReader(handle)
 
 
-def report(folder, mode, version):
+def report(folder, mode, version, rounded=frozenset()):
     counts = defaultdict(Counter)
     traffic = defaultdict(Counter)
+    tools = defaultdict(Counter)
     runs = 0
     for run in rows(folder / "summary.csv"):
-        if run["version"] != version or run["mode"] != mode:
+        include = run["mode"] == "custom" and run["run"] in rounded
+        if run["version"] != version or (run["mode"] != mode and not include):
             continue
         end = float(run["meters"])
         log = folder / (run["run"] + ".csv")
@@ -24,6 +26,7 @@ def report(folder, mode, version):
         runs += 1
         for start in range(0, int(end)+1, 100):
             counts[start]["meters"] += min(100, end-start)
+        held = None
         for e in rows(log):
             start = int(max(0, float(e["meters"]))) // 100 * 100
             bucket = counts[start]
@@ -33,20 +36,34 @@ def report(folder, mode, version):
                 category = "health" if item in {"3","11"} else "shoe" if item in {"4","8","9"} else "tool"
                 bucket[source] += 1
                 bucket[category] += 1
+                if category == "tool":
+                    if held:
+                        tools[held]["replaced_by_" + source] += 1
+                    held = source
+                    tools[source]["received"] += 1
             elif event == "target":
                 traffic[detail]["spawn"] += 1
             elif event == "contact":
                 source, label, coins, prize = detail.split()
                 traffic[label][source.rstrip("_")] += 1
                 bucket[source+"coins"] += int(coins.split("=")[1])
-            elif event in {"use","unused_swap"}:
+            elif event in {"use","unused_swap","bump_kept","brace_ignored","recovery_begin"}:
                 bucket[event] += 1
+                if event == "use" and held:
+                    tools[held]["used"] += 1
+                    held = None
+        if held:
+            tools[held]["held_at_end"] += 1
     print(mode, "runs", runs)
-    keys = "road strike bump health shoe tool use unused_swap strike_coins bump_coins".split()
+    keys = "road strike bump health shoe tool use unused_swap bump_kept brace_ignored recovery_begin strike_coins bump_coins".split()
     print("start_m exposure_m per_100m:", *keys)
     for start, c in sorted(counts.items()):
         if c["meters"] > 0:
             print(start, round(c["meters"],1), *(round(c[k]*100/c["meters"],2) for k in keys))
+    metrics = "received used replaced_by_road replaced_by_strike replaced_by_bump held_at_end".split()
+    print("tool_source", *metrics)
+    for source, c in sorted(tools.items()):
+        print(source, *(c[k] for k in metrics))
     print("target spawned strikes bumps")
     for label, c in sorted(traffic.items()):
         print(label, c["spawn"], c["strike"], c["bump"])
@@ -56,6 +73,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path)
     parser.add_argument("--mode", default="human", choices=["human","custom","simulation"])
-    parser.add_argument("--version", default="pace.06")
+    parser.add_argument("--version", default="stance.07")
+    parser.add_argument("--rounded-audit", type=Path, help="UTF-8 stdout of rounded_audit.gd")
     args = parser.parse_args()
-    report(args.runs, args.mode, args.version)
+    rounded = set()
+    if args.rounded_audit:
+        if args.mode != "human" or args.version not in ("pace.06", "fall.04"):
+            parser.error("rounded audit requires human mode and pace.06 or fall.04")
+        for line in args.rounded_audit.read_text(encoding="utf-8-sig").splitlines():
+            fields = line.split()
+            if len(fields) == 3 and fields[:2] == ["ROUNDED_ONLY", args.version]:
+                rounded.add(fields[2])
+    report(args.runs, args.mode, args.version, rounded)

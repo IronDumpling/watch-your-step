@@ -296,8 +296,13 @@ func collect(a,origin=null,strike=true):
 	var d = game.distance
 	var chance = game.cfg[prefix+"item"]
 	var prize = -1
-	if chance>=100 or (chance>0 and payout_rng.randi_range(0,99)<chance):
-		prize = game.rewards.collision_prize(d,not strike and game.cfg.bump_basic>0,a.get("label",""))
+	# Reserve tools already won this stride, including an active hit still in flight.
+	var protect = not strike and not game.cfg.get("bump_replace",1)
+	var blocked = protect and (game.held!=0 or pending.any(func(e):return e[0] in game.rewards.bonus_pool.TOOL_IDS))
+	if blocked:
+		game.record("bump_kept",game.held)
+	elif chance>=100 or (chance>0 and payout_rng.randi_range(0,99)<chance):
+		prize = game.rewards.collision_prize(d,not strike and game.cfg.bump_basic>0,a.get("label",""),protect)
 	var item_name = game.hud.ACTIVES.get(prize,{3:"红心",4:"高跷鞋",8:"雨靴",9:"弹簧鞋",11:"生命容器"}.get(prize,"无道具"))
 	last_contact = "%s · %s   +%d 金币   %s"%["主动" if strike else "被动",a.get("label","目标"),coins,item_name]
 	if game.encounter:
@@ -307,13 +312,19 @@ func collect(a,origin=null,strike=true):
 		for i in coins:
 			game.hud.fly_coin(origin,strike)
 	if prize>=0:
-		pending.append([prize,origin,prefix])
+		pending.append([prize,origin,prefix,d if protect and prize in game.rewards.bonus_pool.TOOL_IDS else -1.])
 
 func payout():
 	# Never change the footwear or launch origin during a stride.
 	if game.swing>=0:
 		return
 	for entry in pending:
+		if entry[3]>=0:
+			# A road pickup can fill the slot between contact and landing.
+			if game.held:
+				game.record("bump_kept",game.held)
+				continue
+			game.course.latest_tool = maxf(game.course.latest_tool,entry[3])
 		game.record("award",entry[2]+str(entry[0]))
 		game.rewards.reward(entry[0],entry[1],entry[2]=="strike_")
 	pending.clear()

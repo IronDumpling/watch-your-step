@@ -250,6 +250,7 @@ func advance(g,dt,charge_dt):
 				state = WALK
 				g.jump_center = center
 				g.balance.previous = Vector2.ZERO
+				g.balance.reset_heading()
 				g.balance.last_jump_x = 0.
 				g.balance.recover(g)
 				g.aim.show()

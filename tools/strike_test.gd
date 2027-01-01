@@ -62,6 +62,7 @@ func run():
 	g.course.intro_slots = [30,52]
 	g.cfg.heart_chance = 1.
 	g.cfg.container_share = 1.
+	g.cfg.bump_replace = 1 # Exercise legacy multi-award behavior.
 	for i in 12:
 		m.collect({"paid":false,"label":"bump"},null,false)
 	check(m.pending.size()==12 and m.earned==0,"items without coins")
