@@ -13,6 +13,7 @@ def rows(path):
 def report(folder, mode, version, rounded=frozenset()):
     counts = defaultdict(Counter)
     traffic = defaultdict(Counter)
+    animal_routes = defaultdict(Counter)
     tools = defaultdict(Counter)
     runs = 0
     for run in rows(folder / "summary.csv"):
@@ -41,6 +42,9 @@ def report(folder, mode, version, rounded=frozenset()):
                         tools[held]["replaced_by_" + source] += 1
                     held = source
                     tools[source]["received"] += 1
+            elif event == "animal_route":
+                species, direction = detail.split()
+                animal_routes[species][direction] += 1
             elif event == "target":
                 traffic[detail]["spawn"] += 1
             elif event == "contact":
@@ -64,6 +68,10 @@ def report(folder, mode, version, rounded=frozenset()):
     print("tool_source", *metrics)
     for source, c in sorted(tools.items()):
         print(source, *(c[k] for k in metrics))
+    if animal_routes:
+        print("animal crossing oncoming actual_cross_pct")
+        for species, c in sorted(animal_routes.items()):
+            print(species, c["crossing"], c["oncoming"], round(100*c["crossing"]/sum(c.values()), 1))
     print("target spawned strikes bumps")
     for label, c in sorted(traffic.items()):
         print(label, c["spawn"], c["strike"], c["bump"])
@@ -73,7 +81,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", type=Path)
     parser.add_argument("--mode", default="human", choices=["human","custom","simulation"])
-    parser.add_argument("--version", default="flight.10")
+    parser.add_argument("--version", default="routes.11")
     parser.add_argument("--rounded-audit", type=Path, help="UTF-8 stdout of rounded_audit.gd")
     args = parser.parse_args()
     rounded = set()

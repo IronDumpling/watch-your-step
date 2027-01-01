@@ -34,7 +34,6 @@ func configure(g):
 		g.cfg.hare_rate = 100
 		g.cfg.hare_start = 0
 		g.cfg.repeat = 3
-		g.cfg.dog_cross = 2
 		g.canine.next_dog = 0
 		g.canine.plan_dog()
 		g.canine.dog_dir = 1 if mode==1 else 0

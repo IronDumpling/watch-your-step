@@ -10,6 +10,7 @@ var dog_x = 0.0
 var next_dog
 var dog_entry = 0.0
 var dog_number = 0
+var crossing_credit = [0,0]
 var dog_dir = 0
 var dog_extra = 0.0
 var dog_called = false
@@ -69,14 +70,28 @@ func setup(root):
 	next_dog = game.cfg.dog
 	plan_dog()
 
+# Count planned slots, not frames. Terrain and pacing vetoes never create a debt.
+func wants_crossing():
+	var c = game.cfg
+	if not c.get("animal_split",0):
+		return c.dog_cross>0 and dog_number%int(c.dog_cross)==0
+	var species = int(hare)
+	crossing_credit[species] += int(c.hare_cross_pct if hare else c.dog_cross_pct)
+	if crossing_credit[species]<100:
+		return false
+	crossing_credit[species] -= 100
+	return true
+
 func plan_dog():
 	dog_number += 1
 	# One slot and one route RNG for both species. Selection never rerolls the route.
 	var rate = game.cfg.get("hare_rate",0)
 	hare = not game.encounter and rate>0 and next_dog>=game.cfg.hare_start and posmod(hash([game.journal.run_seed,dog_number,"hare"]),100)<rate
 	dog_dir = 0
-	if game.cfg.dog_cross>0 and dog_number%int(game.cfg.dog_cross)==0:
-		dog_dir = 1 if dogs.randi()%2 else -1
+	if wants_crossing():
+		# Changing one species' quota must not perturb later lane or side draws.
+		var roll = hash([game.journal.run_seed,dog_number,"animal_side"]) if game.cfg.get("animal_split",0) else dogs.randi()
+		dog_dir = 1 if roll%2 else -1
 	if dog_dir and game.road.kind(game.cfg,next_dog+game.cfg.dog_ahead)!=game.road.FULL:
 		dog_dir = 0
 	var edge = game.road_limit(next_dog+6)
@@ -153,6 +168,7 @@ func tick(dt,launch=false):
 		if not launch and not game.pacing.allow("dog",next_dog):
 			interrupt_dog()
 			return
+		game.record("animal_route",("hare" if hare else "dog")+(" crossing" if dog_dir else " oncoming"))
 		dog_entry = DOG_ENTRY
 		dog_called = false
 		var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))

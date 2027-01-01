@@ -8,7 +8,8 @@ const NEW_KEYS = ["b_local","b_yaw_speed","b_yaw_limit","b_yaw_memory","b_yaw_we
 	"hare_start","hare_rate","hare_speed","hare_gap","hare_load","hare_mass","hare_radius","strike_hare","bump_hare","pose_hare",
 	"walker_long","bike_long","long_start","long_lane","long_blend","long_pad",
 	"hare_scatter","hare_spacing","hare_count","hare_diameter","hare_grains",
-	"bird_long","flock_long","air_start","air_pad","bird_cruise","flock_cruise","flock_pitch","flock_cross_pitch","flock_wing"]
+	"bird_long","flock_long","air_start","air_pad","bird_cruise","flock_cruise","flock_pitch","flock_cross_pitch","flock_wing",
+	"animal_split","dog_cross_pct","hare_cross_pct"]
 
 const PACE_KEYS = ["intro_thin","thin_until","thin_end","protect_balance","protect_fall","protect_tail","flock_retry"]
 

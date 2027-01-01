@@ -29,6 +29,10 @@ const SPEC = {
 	"long_lane":["纵向路线离中线 · 米",.85,0,2.5,.05],
 	"long_blend":["窄路转向过渡 · 米",3.,2.,5.,.25],
 	"long_pad":["纵向入场屏外余量 · 米",1.35,1.,4.,.05],
+	"animal_split":["犬兔路线 1 独立 / 0 共用",1,0,1,1],
+	"dog_cross_pct":["犬横穿占比 · %",50,0,100,5],
+	"hare_cross_pct":["野兔横穿占比 · %",50,0,100,5],
+	"dog_cross":["共用模式 · 每几只横穿",2,0,10,1],
 	"hare_scatter":["野兔 0 大堆 / 1 散粒",1,0,1,1],
 	"hare_spacing":["散粒簇间距 · 米",1.05,.7,2.5,.05],
 	"hare_count":["每只兔最多簇数",8,2,16,1],
@@ -382,7 +386,6 @@ const SPEC = {
 	"duration":["子弹时间 · 现实秒",6,1,30,.5],
 	"radius":["鸟袭半径",.92,.4,1.5,.02],
 	"dog":["狗首次出现 · 米",25,0,120,1],
-	"dog_cross":["每几只狗横穿一次 · 0 关闭",2,0,10,1],
 	"dog_ahead":["横穿狗前方距离 · 米",3,1,6,.5],
 	"repeat":["狗间隔 · 米",12,2,40,1],
 	"speed":["狗速度 · 米/秒",1.65,.6,4,.05],
@@ -510,6 +513,9 @@ func setup(font,saved={}):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	# Preserve an explicitly customized legacy cadence until independent mode is selected.
+	if not cfg.has_section_key("game","animal_split") and cfg.get_value("game","dog_cross",2)!=2:
+		cfg.set_value("game","animal_split",0)
 	if not cfg.has_section_key("game","space_version"):
 		for key in ["b_exact","b_window"]:
 			if is_equal_approx(cfg.get_value("game",key,-1.),.075 if key=="b_exact" else .18):
