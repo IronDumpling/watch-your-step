@@ -1,6 +1,28 @@
 extends PanelContainer
 
 const SPEC = {
+	"bird_long":["单鸟纵向占比 · %",35,0,100,5],
+	"flock_long":["普通鸟群纵向占比 · %",35,0,100,5],
+	"air_start":["纵向飞行解锁 · 米",70,0,500,5],
+	"air_pad":["空中入场屏外余量 · 米",1.,.65,4,.05],
+	"bird_cruise":["纵向单鸟巡航 · 米/秒",4.,2,8,.1],
+	"flock_cruise":["纵向鸟群巡航 · 米/秒",3.4,2,8,.1],
+	"flock_pitch":["纵向队形排距 · 米",1.55,1.25,2.,.05],
+	"flock_cross_pitch":["横飞队形排距 · 米",1.2,1.,1.25,.05],
+	"flock_wing":["鸟群半展宽 · 米",1.,.75,1.5,.05],
+	"flight":["鸟投放前秒数",1.25,.5,4,.05],
+	"fall":["鸟粪下落秒数",.4,.2,2,.05],
+	"bird_height":["单鸟飞行高度 · 米",2.8,.25,5,.05],
+	"bird_radius":["单鸟碰撞半径 · 米",.44,.1,.9,.01],
+	"bird_thickness":["单鸟身体厚度 · 米",.44,.15,.9,.01],
+	"flock_warning":["鸟群预警 · 秒",1.6,.7,3,.1],
+	"flock_height":["鸟群飞行高度 · 米",2.7,.25,5,.05],
+	"flock_radius":["鸟群单只碰撞半径 · 米",.36,.1,.9,.01],
+	"flock_thickness":["鸟群单只身体厚度 · 米",.35,.15,.9,.01],
+	"bird":["鸟首次出现 · 米",42,0,100,1],
+	"period":["鸟间隔 · 米",9,2,40,1],
+	"flock_start":["首次迁徙鸟群 · 米",60,5,300,1],
+	"flock_gap":["鸟群间隔 · 米",65,15,300,1],
 	"walker_long":["行人纵向占比 · %",35,0,100,5],
 	"bike_long":["自行车纵向占比 · %",35,0,100,5],
 	"long_start":["纵向路线解锁 · 米",55,0,300,5],
@@ -285,10 +307,7 @@ const SPEC = {
 	"protect_fall":["倒地至起身保护 · 开关",1,0,1,1],
 	"protect_tail":["恢复后保护 · 现实秒",.5,0,3,.05],
 	"flock_retry":["错过鸟群后离岔间距 · 米",4,1,16,.5],
-	"flock_start":["首次迁徙鸟群 · 米",60,5,300,1],
 	"fork_lead":["无尽封路鸟群提前 · 米",10,8,14,.5],
-	"flock_gap":["鸟群间隔 · 米",65,15,300,1],
-	"flock_warning":["鸟群预警 · 秒",1.6,.7,3,.1],
 	"piles0":["0–29 米   粪堆数 ±1",7,2,18,1],
 	"loot0":["0–29 米   候选位 +0~1",2,1,9,1],
 	"piles1":["30–59 米   粪堆数 ±1",10,2,18,1],
@@ -350,12 +369,6 @@ const SPEC = {
 	"spring":["弹簧鞋耐久 · 跳",10,1,80,1],
 	"jump_height":["弹跳高度 · 米",1.15,.2,2.5,.05],
 	"body_radius":["玩家身体碰撞半径 · 米",.26,.1,.55,.01],
-	"bird_height":["单鸟飞行高度 · 米",2.8,.25,5,.05],
-	"bird_radius":["单鸟碰撞半径 · 米",.44,.1,.9,.01],
-	"bird_thickness":["单鸟身体厚度 · 米",.44,.15,.9,.01],
-	"flock_height":["鸟群飞行高度 · 米",2.7,.25,5,.05],
-	"flock_radius":["鸟群单只碰撞半径 · 米",.36,.1,.9,.01],
-	"flock_thickness":["鸟群单只身体厚度 · 米",.35,.15,.9,.01],
 	"jump_time":["弹跳滞空时间 · 秒",.48,.3,.85,.01],
 	"jump_bonus":["弹簧鞋跳距增量",.9,.1,1.5,.05],
 	"vac_seconds":["吸尘器持续 · 现实秒",5,1,30,.5],
@@ -367,10 +380,6 @@ const SPEC = {
 	"slow":["闹钟环境倍率",.25,.1,.9,.05],
 	"clock_charge":["闹钟蓄力倍率",.7,.3,1,.05],
 	"duration":["子弹时间 · 现实秒",6,1,30,.5],
-	"bird":["鸟首次出现 · 米",42,0,100,1],
-	"period":["鸟间隔 · 米",9,2,40,1],
-	"flight":["鸟投放前秒数",1.25,.5,4,.05],
-	"fall":["鸟粪下落秒数",.4,.2,2,.05],
 	"radius":["鸟袭半径",.92,.4,1.5,.02],
 	"dog":["狗首次出现 · 米",25,0,120,1],
 	"dog_cross":["每几只狗横穿一次 · 0 关闭",2,0,10,1],
@@ -578,7 +587,10 @@ func setup(font,saved={}):
 	button(shortcuts,"碰撞参数",focus_collision)
 	button(shortcuts,"事件节奏",focus_events)
 	button(shortcuts,"摔倒与鞋",focus_fall)
-	button(right,"站姿与回稳输入",focus_stance)
+	var quick = HBoxContainer.new()
+	right.add_child(quick)
+	button(quick,"站姿与回稳输入",focus_stance)
+	button(quick,"飞行路线",focus_air)
 	balance_stats = Label.new()
 	balance_stats.add_theme_font_size_override("font_size",16)
 	right.add_child(balance_stats)
@@ -607,6 +619,12 @@ func focus_events():
 	await get_tree().process_frame
 	await get_tree().process_frame
 	scroll.scroll_vertical = int(inputs.intro_thin.get_parent().position.y)
+
+func focus_air():
+	filter_box.button_pressed = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = int(inputs.bird_long.get_parent().position.y)
 
 func focus_collision():
 	filter_box.button_pressed = false

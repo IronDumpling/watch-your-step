@@ -131,14 +131,14 @@ func run():
 
 	g = fixture()
 	g.flock.start()
-	assert(g.movers.actors.size()==9)
+	assert(g.movers.actors.size()==5 and g.flock.strikes.size()==5)
 	var flock_p = g.movers.future(g.movers.actors[0],.12)
 	g.flock.tick(.12)
 	assert(flock_p.is_equal_approx(g.flock.birds[0].node.position))
 	for a in g.movers.actors:
 		g.movers.collect(a)
 		g.movers.collect(a)
-	assert(g.movers.earned==27 and g.movers.pending.size()==9)
+	assert(g.movers.earned==15 and g.movers.pending.size()==5)
 	g.free()
 	print("PASS ground landing, single rewards, walking under birds, spring jump, flock paths")
 

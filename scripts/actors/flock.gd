@@ -17,6 +17,8 @@ var strikes = []
 var wave = 0
 var last_hit = -1
 const SPEED = 3.4
+const Air = preload("res://scripts/actors/air_route.gd")
+var longitudinal = false
 
 func setup(root):
 	game = root
@@ -143,18 +145,52 @@ func start():
 			crowded += signf(q.x)
 	if crowded!=0:
 		side = signf(crowded)
-	for j in range(-4,5):
-		var d = center-j*1.25
-		var lane = absf(j)
-		var x = 0.0
-		var delay = game.cfg.flock_warning+lane*.47
-		var p = null
-		if lane<=2:
-			# Aim at a single side, leaving the opposite side clear of this volley.
-			var limit = game.road_limit(d)
-			x = side*minf(1.2,limit)*(.92 if lane!=1 else .66)
-			p = game.keep_inside(Vector3(x,0,-d))
-		add_bird(j,d,x,delay,lane,p)
+	longitudinal = Air.selected(game,"flock",next_at)
+	# Exactly one bird per mark, with a common release time and approach.
+	var points = formation(side)
+	for i in points.size():
+		var p = points[i]
+		add_bird(i,-p.z,p.x,game.cfg.flock_warning,0,p)
+	align_formation()
+	expires = game.cfg.flock_warning+maxf(4.75,game.cfg.fall+.1)
+
+func formation(side):
+	var c = game.cfg
+	var points = []
+	var edge = c.width*.5-.5
+	var span = minf(c.flock_wing,edge-.5)
+	var center = side*(edge-span)
+	var far = game.distance+4.4
+	for j in [0,-1,1,-2,2]:
+		var i = absf(j)
+		var x = center+signf(j)*span*[0.,.64,1.][i]
+		var d = far-(2-i)*c.flock_pitch
+		if not longitudinal:
+			x = center+direction*span*(1-i)
+			d = far-(2-j)*c.flock_cross_pitch
+		if c.width<4 or game.road_limit(d)<edge:
+			return narrow_line(side)
+		points.append(Vector3(x,0,-d))
+	return points
+
+func narrow_line(side):
+	# A V across a bottleneck could close both lanes. Follow one deck edge.
+	var points = []
+	for i in 5:
+		var d = game.distance+4.4-i*1.15
+		var spans = game.road.spans(game.cfg,d)
+		var lane = spans[0 if side<0 else -1]
+		var x = lane.x+.5 if side<0 else lane.y-.5
+		points.append(game.keep_inside(Vector3(x,0,-d)))
+	return points
+
+func align_formation():
+	var shared = 0.
+	for b in birds:
+		shared = maxf(shared,b.extra)
+	for b in birds:
+		b.extra = shared
+		b.node.position = future(0.,b)
 
 # A practice wave changes only starting geometry and release times.
 # The normal mover, interrupt, radar, damage and deposit paths stay live.
@@ -163,6 +199,7 @@ var expires = 0.
 var warning = 0.
 
 func fork_wave(points,heading,lead,stagger):
+	longitudinal = false
 	scripted = true
 	active = true
 	age = 0.
@@ -175,10 +212,12 @@ func fork_wave(points,heading,lead,stagger):
 		var delay = lead+i*stagger
 		add_bird(i,-p.z,p.x,delay,i,p)
 		expires = delay+game.cfg.fall+1.
+	if is_zero_approx(stagger):
+		align_formation()
 
 func add_bird(j,d,x,delay,lane,p):
 	var bird = game.group(game,Vector3.ZERO)
-	game.art.gull(bird,game.cfg.flock_thickness,direction,true,j==0)
+	game.art.gull(bird,game.cfg.flock_thickness,1 if longitudinal else direction,true,j==0)
 	if p!=null:
 		var ring = game.group(game,p)
 		game.part(ring,Vector3.UP*.08,Vector3(1.23,.3,1.23),game.RED,3)
@@ -188,9 +227,16 @@ func add_bird(j,d,x,delay,lane,p):
 	var offset = x-direction*SPEED*delay
 	var extra = maxf(0,game.side_edge()+direction*offset)
 	bird.position = Vector3(offset-direction*extra,game.cfg.flock_height,-d)
+	var point = Vector3(x,game.cfg.flock_height,-d)
+	if longitudinal:
+		if p!=null:
+			point = p+Vector3.UP*game.cfg.flock_height
+		extra = Air.approach(game,point,delay,game.cfg.flock_cruise)
+		bird.position = Air.position_at(point,0.,delay,game.cfg.flock_cruise,extra)
+		bird.rotation.y = -PI*.5
 	if (scripted and birds.is_empty()) or (not scripted and j==0):
-		game.sound.cue("bird",-direction,bird)
-	birds.append({"node":bird,"offset":offset,"extra":extra,"delay":delay,"index":j})
+		game.sound.cue("bird",game.sound.bearing(bird.position-game.body.position) if longitudinal else -direction,bird)
+	birds.append({"node":bird,"point":point,"offset":offset,"extra":extra,"delay":delay,"index":j})
 	game.movers.register(bird,"迁徙鸟",game.cfg.flock_radius,-game.cfg.flock_thickness*.5,game.cfg.flock_thickness*.5,future.bind(birds.back()),{"profile":"bird","impact_sound":"hit_bird","mass":game.cfg.bird_mass,"interrupt":interrupt.bind(bird),"automatic":false,"air":true})
 
 func cancel_pending():
@@ -212,6 +258,8 @@ func interrupt(node):
 			strike.drop.queue_free()
 
 func future(t,b):
+	if longitudinal:
+		return Air.position_at(b.point,age+t,b.delay,game.cfg.flock_cruise,b.extra)
 	var remaining = maxf(0,1-(age+t)/b.delay)
 	var p = b.node.position
 	p.x = b.offset+direction*(SPEED*(age+t)-b.extra*remaining*remaining)
@@ -269,9 +317,9 @@ func tick(dt):
 			last_hit=s.wave
 			game.damage("被迁徙鸟群击中")
 		game.bird_pile(s.p)
-	if age>(expires if scripted else game.cfg.flock_warning+4.75):
+	if age>expires:
 		for b in birds:
-			game.depart(b.node,Vector3.RIGHT*direction*SPEED,age*14+b.index*.7)
+			game.depart(b.node,Vector3.BACK*game.cfg.flock_cruise if longitudinal else Vector3.RIGHT*direction*SPEED,age*14+b.index*.7)
 		birds.clear()
 		strikes.clear()
 		active=false

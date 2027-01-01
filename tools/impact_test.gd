@@ -80,7 +80,7 @@ func run():
 	for a in g.movers.actors.duplicate():
 		if a.node==attack.source:
 			g.movers.launch(a)
-	assert(attack.done and g.flock.birds.size()==8)
+	assert(attack.done and g.flock.birds.size()==4 and g.flock.strikes.size()==5)
 	g.flock.tick(.1)
 	g.flock.tick(g.cfg.flock_warning+5)
 	g.exits(6)

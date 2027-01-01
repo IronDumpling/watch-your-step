@@ -192,6 +192,14 @@ func ground_notice(notices,controller,kind,label,active,d,lead,direction,tint):
 		forecast_line(Vector3(-edge,.1,-d),Vector3(edge,.1,-d),tint)
 	notices.append([label+"  "+side,status,tint])
 
+func air_notice(notices,kind,label,d,direction,tint):
+	var longitudinal = preload("res://scripts/actors/air_route.gd").selected(game,kind,d)
+	var heading = "前方迎面" if longitudinal else ("左 → 右" if direction>0 else "右 → 左")
+	notices.append([label+"  "+heading,trigger_eta(d),tint])
+	# Only the direction is known before the target locks.
+	if not longitudinal:
+		forecast_line(Vector3(-direction*2,0,-d),Vector3(direction*2,0,-d),tint)
+
 func forecast():
 	for mark in game.radar.marks:
 		var center = game.cam.unproject_position(mark[0]+Vector3.UP*.08)
@@ -270,19 +278,17 @@ func forecast():
 				draw_circle(point,10,pink,false,3)
 				time_label(point,eta)
 		if soon<INF:
-			notices.append(["鸟群  下次落地","%.1f 秒"%soon,pink])
+			notices.append(["迎面鸟群  落地" if flock.longitudinal else "鸟群  下次落地","%.1f 秒"%soon,pink])
 	elif game.single_bird.warning:
 		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.single_bird.clock)
-		notices.append(["单鸟  落地","%.1f 秒"%eta,pink])
+		notices.append(["迎面单鸟  落地" if game.single_bird.longitudinal else "单鸟  落地","%.1f 秒"%eta,pink])
 		time_label(game.cam.unproject_position(game.single_bird.warning.position),eta)
 	elif flock.fork_entry>=0 and gate.allow("fork",flock.fork_entry) and flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
 		notices.append(["鸟群  前方分岔",trigger_eta(flock.next_at),pink])
 	elif flock.fork_entry<0 and gate.allow("flock",flock.next_at) and flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
-		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),trigger_eta(flock.next_at),pink])
-		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
+		air_notice(notices,"flock","鸟群",flock.next_at,-flock.direction,pink)
 	elif game.single_bird.next_attack-d<=range_m and gate.allow("bird",game.single_bird.next_attack):
-		notices.append(["单鸟  左 → 右",trigger_eta(game.single_bird.next_attack),pink])
-		forecast_line(Vector3(-2,0,-game.single_bird.next_attack),Vector3(2,0,-game.single_bird.next_attack),pink)
+		air_notice(notices,"bird","单鸟",game.single_bird.next_attack,1,pink)
 	var y = 286
 	box(994,y,266,75+maxi(1,notices.size())*28,INK)
 	words("距触发点   /   前方 %.0f 米"%range_m,1010,y+30,17,MINT)

@@ -53,7 +53,7 @@ func _ready():
 		var path = "res://audio/"+id+".wav"
 		# A fresh source checkout may not yet have editor imports. Exports use remapped resources.
 		var source = AudioStreamWAV.load_from_file(path) if FileAccess.file_exists(path) else load(path)
-		for side in range(-4,5) if id in ["dog","shoe","bell"] else [-4,4]:
+		for side in range(-4,5):
 			clips[id+str(side)] = stereo_clip(source,side*.25)
 
 func build_impacts():

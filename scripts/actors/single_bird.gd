@@ -1,6 +1,10 @@
 extends RefCounted
 
 var game
+const Air = preload("res://scripts/actors/air_route.gd")
+var longitudinal = false
+var release_point = Vector3.ZERO
+var extra = 0.
 var bird_start_x
 var bird
 var warning
@@ -13,6 +17,8 @@ func setup(root):
 	next_attack = game.cfg.bird
 
 func bird_future(t):
+	if longitudinal:
+		return Air.position_at(release_point,clock+t,game.cfg.flight,game.cfg.bird_cruise,extra)
 	var p = bird.position
 	p.x = bird_start_x+(clock+t)*(warning.position.x-bird_start_x)/game.cfg.flight
 	return p
@@ -40,11 +46,18 @@ func tick(dt):
 			next_attack = game.distance+game.cfg.period
 			return
 		clock = 0
+		longitudinal = Air.selected(game,"bird",next_attack)
 		bird_start_x = -game.side_edge()
 		bird = game.group(game,Vector3(bird_start_x,game.cfg.bird_height,game.body.position.z))
 		game.movers.register(bird,"飞鸟",game.cfg.bird_radius,-game.cfg.bird_thickness*.5,game.cfg.bird_thickness*.5,bird_future,{"profile":"bird","impact_sound":"hit_bird","mass":game.cfg.bird_mass,"interrupt":interrupt_bird.bind(bird),"automatic":false,"air":true})
-		game.sound.cue("bird",-1,bird)
 		warning = game.group(game,Vector3(game.body.position.x,0,game.body.position.z))
+		if longitudinal:
+			warning.position = game.keep_inside(warning.position)
+			release_point = warning.position+Vector3.UP*game.cfg.bird_height
+			extra = Air.approach(game,release_point,game.cfg.flight,game.cfg.bird_cruise)
+			bird.position = bird_future(0.)
+			bird.rotation.y = -PI*.5
+		game.sound.cue("bird",game.sound.bearing(bird.position-game.body.position) if longitudinal else -1,bird)
 		game.part(warning,Vector3.UP*.06,Vector3(game.cfg.radius*2,.28,game.cfg.radius*2),game.RED,3)
 		game.art.gull(bird,game.cfg.bird_thickness,1)
 		drop = game.part(game,Vector3.ZERO,Vector3(.25,.46,.25),"ffffff",1)
@@ -66,6 +79,6 @@ func tick(dt):
 			game.damage("被鸟粪击中")
 		game.bird_pile(p)
 		if bird:
-			game.depart(bird,Vector3.RIGHT*speed,clock*16)
+			game.depart(bird,Vector3.BACK*game.cfg.bird_cruise if longitudinal else Vector3.RIGHT*speed,clock*16)
 			bird = null
 		clear_attack()
