@@ -78,6 +78,9 @@ func tick(dt):
 		crossing = game.road.crossing(game.cfg,crossing)
 		if game.distance<crossing-lead():
 			return
+		if not game.pacing.allow("walker",crossing):
+			crossing += game.cfg.walker_gap
+			return
 		build()
 	progress+=dt*game.cfg.walker_speed
 	if progress>half+1:

@@ -208,18 +208,19 @@ func forecast():
 			p = q
 	var car = game.car
 	var entry = {} if car.node else car.upcoming(range_m)
+	var gate = game.pacing
 	if car.node:
 		notices.append(["汽车  转入" if car.turning else ("汽车  横穿" if car.side else "汽车  迎面"),"短路中" if game.stop_left>0 else "行驶中",MINT])
-	elif not entry.is_empty() and entry.d-game.cfg.road_lead<=maxf(d,car.next_at):
+	elif not entry.is_empty() and gate.allow("junction",entry.d) and entry.d-game.cfg.road_lead<=maxf(d,car.next_at):
 		var incoming = "左侧" if entry.side>0 else "右侧"
 		notices.append(["汽车  "+incoming+("转入" if entry.turn else "横穿"),"%.1f 米"%maxf(0.,entry.d-game.cfg.road_lead-d),MINT])
 		forecast_line(Vector3(-entry.side*4,.1,-entry.d),Vector3(0 if entry.turn else entry.side*4,.1,-entry.d),MINT)
 		if entry.turn:
 			forecast_line(Vector3(0,.1,-entry.d),Vector3(0,.1,3-entry.d),MINT)
-	elif car.next_at-d<=range_m:
+	elif car.next_at-d<=range_m and gate.allow("car",car.next_at):
 		notices.append(["汽车  迎面","%.1f 米"%maxf(0,car.next_at-d),MINT])
 		forecast_line(Vector3(0,.1,-car.next_at-5),Vector3(0,.1,-car.next_at),MINT)
-	if w.actor or w.crossing-w.lead()-d<=range_m:
+	if w.actor or (w.crossing-w.lead()-d<=range_m and gate.allow("walker",w.crossing)):
 		var side = "左 → 右" if w.direction>0 else "右 → 左"
 		notices.append(["行人  "+side,"横穿中" if w.actor else "%.1f 米"%maxf(0,w.crossing-w.lead()-d),gold])
 		var offset = game.width_at(w.crossing)*.5*w.direction
@@ -227,19 +228,19 @@ func forecast():
 			forecast_line(Vector3(-offset,.1,-w.crossing),Vector3(offset,.1,-w.crossing),gold)
 	var b = game.traffic
 	var road = -b.bike.position.z if b.bike else b.next_crossing
-	if b.bike or road-b.lead()-d<=range_m:
+	if b.bike or (road-b.lead()-d<=range_m and gate.allow("bike",road)):
 		var dir = b.direction if b.bike else -b.direction
 		var edge = game.width_at(road)*.5*dir
 		if not b.bike:
 			forecast_line(Vector3(-edge,.1,-road),Vector3(edge,.1,-road),MINT)
 		var status = "横穿中" if b.bike else "%.1f 米"%maxf(0,road-b.lead()-d)
 		notices.append(["自行车  "+("左 → 右" if dir>0 else "右 → 左"),status,MINT])
-	if game.canine.dog_dir!=0 and (game.canine.dog or game.canine.next_dog-d<=range_m):
+	if game.canine.dog_dir!=0 and (game.canine.dog or (game.canine.next_dog-d<=range_m and gate.allow("dog",game.canine.next_dog))):
 		var route = game.canine.dog_route_start()
 		notices.append(["狗  "+("左 → 右" if game.canine.dog_dir>0 else "右 → 左"),"横穿中" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
 		if not game.canine.dog:
 			forecast_line(route,Vector3(-route.x,0,route.z),cyan)
-	elif game.canine.dog or game.canine.next_dog-d<=range_m:
+	elif game.canine.dog or (game.canine.next_dog-d<=range_m and gate.allow("dog",game.canine.next_dog)):
 		var p = game.canine.dog.position if game.canine.dog else game.canine.dog_route_start()
 		var where = "左侧" if p.x<-.25 else ("右侧" if p.x>.25 else "中间")
 		notices.append(["狗  "+where+"迎面","已出现" if game.canine.dog else "%.1f 米"%maxf(0,game.canine.next_dog-d),cyan])
@@ -265,12 +266,12 @@ func forecast():
 		var eta = game.radar.seconds(game,game.cfg.flight+game.cfg.fall-game.single_bird.clock)
 		notices.append(["单鸟  落地","%.1f 秒"%eta,pink])
 		time_label(game.cam.unproject_position(game.single_bird.warning.position),eta)
-	elif flock.fork_entry>=0 and flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
+	elif flock.fork_entry>=0 and gate.allow("fork",flock.fork_entry) and flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
 		notices.append(["鸟群  前方分岔",trigger_eta(flock.next_at),pink])
-	elif flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
+	elif flock.fork_entry<0 and gate.allow("flock",flock.next_at) and flock.next_at<=game.single_bird.next_attack and flock.next_at-d<=range_m:
 		notices.append(["鸟群  "+("左 → 右" if flock.direction<0 else "右 → 左"),trigger_eta(flock.next_at),pink])
 		forecast_line(Vector3(flock.direction*2,0,-flock.next_at),Vector3(-flock.direction*2,0,-flock.next_at),pink)
-	elif game.single_bird.next_attack-d<=range_m:
+	elif game.single_bird.next_attack-d<=range_m and gate.allow("bird",game.single_bird.next_attack):
 		notices.append(["单鸟  左 → 右",trigger_eta(game.single_bird.next_attack),pink])
 		forecast_line(Vector3(-2,0,-game.single_bird.next_attack),Vector3(2,0,-game.single_bird.next_attack),pink)
 	var y = 286

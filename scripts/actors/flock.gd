@@ -62,6 +62,14 @@ func reserve_side():
 		return 1
 	return 1 if (int(game.journal.run_seed)+fork_entry)%2 else -1
 
+# A delayed regular wave can reach the next fork after its safe window.
+# Consuming another full interval here can phase-lock every wave to a fork.
+func after_fork():
+	var retry = game.cfg.get("flock_retry",4.)
+	var target = maxf(game.distance,fork_exit)+retry
+	game.single_bird.next_attack = maxf(game.single_bird.next_attack,target)
+	schedule(target)
+
 func finish_cycle():
 	var base = maxf(game.distance,fork_entry)
 	game.single_bird.next_attack = maxf(game.distance+game.cfg.period,fork_exit+1.)
@@ -80,7 +88,7 @@ func start_blockade():
 	var side = reserve_side()
 	var length = fork_exit-fork_entry
 	if side==0 or game.furthest>=fork_entry-4 or length<5:
-		finish_cycle()
+		after_fork()
 		return
 	var lane = game.road.spans(game.cfg,fork_entry)[0 if side<0 else 1]
 	var mid = fork_entry+floori((length-1)*.5)
@@ -214,6 +222,9 @@ func tick(dt):
 		if game.distance<next_at or game.single_bird.warning:
 			return
 		if fork_entry>=0:
+			if not game.pacing.allow("fork",fork_entry):
+				after_fork()
+				return
 			watch_entry = fork_entry
 			start_blockade()
 			if not active:
@@ -223,9 +234,12 @@ func tick(dt):
 			var nominal = next_at
 			schedule(game.distance)
 			if fork_entry>=0:
-				finish_cycle()
+				after_fork()
 				return
 			next_at = nominal
+			if not game.pacing.allow("flock",nominal):
+				finish_cycle()
+				return
 			start()
 	if scripted and fork_entry>=0 and wave==0 and game.furthest>=fork_entry-4:
 		cancel_pending()
@@ -266,4 +280,7 @@ func tick(dt):
 			scripted = false
 			return
 		scripted = false
-		finish_cycle()
+		if fork_entry>=0 and wave==0:
+			after_fork()
+		else:
+			finish_cycle()

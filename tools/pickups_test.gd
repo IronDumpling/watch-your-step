@@ -34,15 +34,15 @@ func run():
 	g.aim.hide()
 	g.land()
 	g.aim.hide()
-	assert(g.held==6 and m.wallet_total()==29 and h.visible_balance()==28)
-	assert(h.pickups.size()==2 and h.pickups[0].origin==h.pickups[1].origin)
-	assert(h.pickups[0].dest==h.wallet_center() and h.pickups[1].dest==h.ACTIVE_SLOT)
+	assert(g.held==6 and m.wallet_total()==30 and h.visible_balance()==28)
+	assert(h.pickups.size()==3 and h.pickups[0].origin==h.pickups[2].origin)
+	assert(h.pickups[0].dest==h.wallet_center() and h.pickups[1].dest==h.wallet_center() and h.pickups[2].dest==h.ACTIVE_SLOT)
 	var render = "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 	for i in 26:
 		if i>0:
 			m.fx.fly(.04)
 			h.advance_ui(.04)
-		assert(h.visible_balance()==(28 if i<14 else 29))
+		assert(h.visible_balance()==(28 if i<14 else (29 if i<17 else 30)))
 		if render:
 			h.queue_redraw()
 			await RenderingServer.frame_post_draw
@@ -66,13 +66,13 @@ func run():
 	for i in 3:
 		m.earned+=1
 		h.fly_coin(origin)
-	assert(h.visible_balance()==29)
-	h.advance_ui(.57)
 	assert(h.visible_balance()==30)
-	h.advance_ui(.09)
+	h.advance_ui(.57)
 	assert(h.visible_balance()==31)
+	h.advance_ui(.09)
+	assert(h.visible_balance()==32)
 	h.advance_ui(.1)
-	assert(h.visible_balance()==32 and h.pickups.is_empty() and g.held==0)
+	assert(h.visible_balance()==33 and h.pickups.is_empty() and g.held==0)
 	g.reward(6,origin)
 	g.reward(12,origin)
 	assert(h.outgoing.back().action=="swap" and h.pickups.size()==1)

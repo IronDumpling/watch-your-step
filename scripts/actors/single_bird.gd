@@ -36,6 +36,9 @@ func tick(dt):
 	if game.flock.active:
 		return
 	if not warning and game.distance>=next_attack:
+		if not game.pacing.allow("bird",next_attack):
+			next_attack = game.distance+game.cfg.period
+			return
 		clock = 0
 		bird_start_x = -game.side_edge()
 		bird = game.group(game,Vector3(bird_start_x,game.cfg.bird_height,game.body.position.z))

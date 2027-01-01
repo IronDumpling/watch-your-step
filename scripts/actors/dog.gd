@@ -95,6 +95,9 @@ func dog_future(t):
 
 func tick(dt,launch=false):
 	if not dog and (launch or (not game.encounter and game.distance>=next_dog)):
+		if not launch and not game.pacing.allow("dog",next_dog):
+			interrupt_dog()
+			return
 		dog_entry = DOG_ENTRY
 		dog_called = false
 		var top = Plane(Vector3.UP,0).intersects_ray(game.cam.project_ray_origin(Vector2.ZERO),game.cam.project_ray_normal(Vector2.ZERO))

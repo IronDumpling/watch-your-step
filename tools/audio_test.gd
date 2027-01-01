@@ -31,6 +31,7 @@ func run():
 	root.add_child(g)
 	g.set_process(false)
 	g.journal.close_run(g,"fixture")
+	g.cfg.intro_thin = 0 # This fixture needs every directional cue.
 	var s = g.sound
 	s.muted = false
 	s.master = 1

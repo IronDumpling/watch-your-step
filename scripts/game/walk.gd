@@ -6,6 +6,7 @@ var art = preload("res://scripts/view/moving_art.gd").new()
 var hero = preload("res://scripts/view/hero.gd").new()
 var body = Node3D.new()
 var crown_height = 0.0
+var pacing = preload("res://scripts/actors/event_pacing.gd").new()
 var flock = preload("res://scripts/actors/flock.gd").new()
 var canine = preload("res://scripts/actors/dog.gd").new()
 var single_bird = preload("res://scripts/actors/single_bird.gd").new()
@@ -231,6 +232,7 @@ func _ready():
 	rewards.setup(self)
 	ground.setup(self)
 	suction.setup(self)
+	pacing.setup(self)
 	movers.setup(self)
 	car.setup(self)
 	movers.add_controller(car,true)
@@ -791,6 +793,7 @@ func resolve_movers(dt):
 func advance(delta):
 	hero.tick(delta)
 	balance.tick(self,delta)
+	pacing.tick(delta)
 	scan_left = maxf(0,scan_left-delta)
 	feedback_time -= delta
 	var slow_dt = minf(delta,slow_left)
@@ -867,6 +870,7 @@ func advance(delta):
 	if not dead:
 		sweeper.tick(movers.electric_dt)
 	if scan_left>0 and not dead:
+		pacing.forecast()
 		radar.update(self,delta)
 	movers.fx.markers(delta)
 	movers.fx.electricity(delta)

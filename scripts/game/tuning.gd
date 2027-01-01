@@ -250,6 +250,13 @@ const SPEC = {
 	"car_speed":["汽车速度 · 米/秒",3.6,.5,9,.1],
 	"bike_lead":["自行车提前出现 · 米",1.65,.6,5,.05],
 	"bike_radius":["踩车奖励半径 · 米",.46,.15,.8,.01],
+	"intro_thin":["开局普通事件减量 · %",30,0,100,5],
+	"thin_until":["开局减量保持至 · 米",60,0,400,5],
+	"thin_end":["恢复完整密度 · 米",120,5,600,5],
+	"protect_balance":["失衡与回稳保护 · 开关",1,0,1,1],
+	"protect_fall":["倒地至起身保护 · 开关",1,0,1,1],
+	"protect_tail":["恢复后保护 · 现实秒",.5,0,3,.05],
+	"flock_retry":["错过鸟群后离岔间距 · 米",4,1,16,.5],
 	"flock_start":["首次迁徙鸟群 · 米",60,5,300,1],
 	"fork_lead":["无尽封路鸟群提前 · 米",10,8,14,.5],
 	"flock_gap":["鸟群间隔 · 米",65,15,300,1],
@@ -541,6 +548,7 @@ func setup(font,saved={}):
 	right.add_child(shortcuts)
 	shortcuts.add_child(filter_box)
 	button(shortcuts,"碰撞参数",focus_collision)
+	button(shortcuts,"事件节奏",focus_events)
 	button(shortcuts,"摔倒与鞋",focus_fall)
 	balance_stats = Label.new()
 	balance_stats.add_theme_font_size_override("font_size",16)
@@ -558,6 +566,12 @@ func focus_fall():
 	await get_tree().process_frame
 	await get_tree().process_frame
 	scroll.scroll_vertical = int(inputs.b_drop.get_parent().position.y)
+
+func focus_events():
+	filter_box.button_pressed = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = int(inputs.intro_thin.get_parent().position.y)
 
 func focus_collision():
 	filter_box.button_pressed = false
@@ -624,7 +638,7 @@ func save():
 	if inputs.b_exact.value>inputs.b_window.value or inputs.b_window.value>inputs.b_widest.value or inputs.b_good.value>inputs.b_perfect.value:
 		note.text = "请检查回稳窗口和普通、完美消减的大小顺序"
 		return
-	for pair in [["b_jump_safe","b_jump_peak"],["b_short","b_far"],["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
+	for pair in [["thin_until","thin_end"],["b_jump_safe","b_jump_peak"],["b_short","b_far"],["b_min","b_max"],["b_wide","b_wide_end"],["b_cross","b_cross_end"],["b_turn","b_turn_end"]]:
 		if inputs[pair[0]].value>=inputs[pair[1]].value:
 			note.text = SPEC[pair[0]][0]+" 必须小于满值"
 			return

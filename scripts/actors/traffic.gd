@@ -151,6 +151,9 @@ func tick(dt):
 		next_crossing = game.road.crossing(game.cfg,next_crossing)
 		if next_crossing-game.distance>lead():
 			return
+		if not game.pacing.allow("bike",next_crossing):
+			next_crossing += int(game.cfg.cross_gap)
+			return
 		for row in game.rows:
 			if -row.position.z==next_crossing:
 				build(row)

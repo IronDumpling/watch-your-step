@@ -202,11 +202,16 @@ func tick(dt):
 		var entry = upcoming(0.)
 		if not entry.is_empty():
 			last_cross = entry.d
+			if not game.pacing.allow("junction",entry.d):
+				return
 			build(entry.side,entry.d,entry.turn)
 		elif game.distance>=next_at:
 			for j in range(-7,14):
 				if r.divided(r.kind(c,game.distance+j)):
 					return
+			if not game.pacing.allow("car",next_at):
+				next_at = game.distance+c.car_gap
+				return
 			build()
 		else:
 			return
