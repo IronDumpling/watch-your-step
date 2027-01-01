@@ -21,7 +21,7 @@ const OPTIONS = {
 	"item":["起始主动道具",{0:"无",6:"吸尘器",5:"闹钟",12:"EMP",13:"探测器"}],
 	"approach":["分岔起点 · 米",8,7,10,1],
 	"bank":["鸟袭支路 · 镜像前",{1:"右支路",-1:"左支路"}],
-	"block_n":["封路落点数",3,3,5,1],
+	"block_n":["封路每侧落点数",3,3,5,1],
 	"block_gap":["封路间隔 · 米",.8,.6,.9,.05],
 	"block_warn":["封路预警 · 秒",1.25,.8,2.5,.05],
 	"inside":["进路后触发深度 · 米",0,0,2,.25],
@@ -109,11 +109,15 @@ func configure(g,settings):
 		center = int(opt.approach)
 		var dense = id==BLOCKED
 		attack_at = 0. if dense else center-.5+opt.inside
-		var first = center+.5 if dense else center+opt.inside+opt.lead
-		var gap = opt.block_gap if dense else opt.empty+1.
-		for i in int(opt.block_n if dense else opt.drops):
-			last_drop = first+i*gap
-			volley.append(Vector3(sign_x*opt.bank*1.5,0,-last_drop))
+		var x = sign_x*opt.bank*1.5
+		if dense:
+			var count = int(opt.block_n)
+			var mid = center+ceili(1.+(count-1)*opt.block_gap)
+			volley = g.flock.blockade(x,mid,count,opt.block_gap)
+		else:
+			for i in int(opt.drops):
+				volley.append(Vector3(x,0,-center-opt.inside-opt.lead-i*(opt.empty+1.)))
+		last_drop = -volley.back().z
 		end_fork = maxi(center+5,ceili(last_drop+2.))
 		for j in range(center,end_fork):
 			c.practice_tiles[j] = g.road.FORK

@@ -157,7 +157,7 @@ func run():
 			for leg in ([0] if brief else [0,1]):
 				for trial in ([[0.,1.,5.]] if brief else [[0.,1.,5.],[.32,1.25,3.],[-.32,.9,7.]]):
 					for bonus in ([false,true] if id in [4,11,LAB.SPARSE] else [false]):
-						var g = fixture({"id":id,"mirror":mirror,"leg":leg,"order":int(id==11 and bonus),"x":mirror*trial[0],"pace":trial[1]})
+						var g = fixture({"id":id,"drops":4 if "--four" in args else 3,"mirror":mirror,"leg":leg,"order":int(id==11 and bonus),"x":mirror*trial[0],"pace":trial[1]})
 						g.cfg.sweeper_gap = trial[2]
 						var result = walk_fork(g,mirror,bonus) if id in [LAB.BLOCKED,LAB.SPARSE] else walk(g,mirror,bonus and id==4)
 						total += 1

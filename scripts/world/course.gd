@@ -276,6 +276,10 @@ func populate(game,row,d):
 				continue
 			if kind in TOOL_IDS and d-latest_tool<game.cfg.tool_gap and d!=scanner_row:
 				continue
+		# Keep the middle of a scheduled blockade clear without rerolling the course.
+		var flock = game.get("flock")
+		if kind>=3 and flock and flock.fork_exit-flock.fork_entry>=5 and d==flock.fork_entry+floori((flock.fork_exit-flock.fork_entry-1)*.5):
+			continue
 		game.spawn_item(row,x,kind)
 
 func scenery(g,row,d,side,edge):

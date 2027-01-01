@@ -27,7 +27,7 @@ func endless():
 			if hit_at<0 and g.flock.wave>0:
 				hit_at=g.distance
 				var extra = g.objects.filter(func(n):return n not in before)
-				check(extra.size()==1 and extra[0].get_meta("kind")==11 and extra[0].global_position.x==g.flock.strikes[0].p.x,"endless reward")
+				check(g.flock.strikes.size()==6 and extra.size()==1 and -extra[0].global_position.z==62 and not g.ground.at(extra[0].global_position) and extra[0].get_meta("kind")==11 and extra[0].global_position.x==g.flock.strikes[0].p.x,"endless reward")
 		check(starts==1 and hit_at>=50 and hit_at<56,"one early volley or safe cutoff at "+str(speed))
 		g.free()
 	for late in [false,true]:
@@ -55,7 +55,7 @@ func run():
 	for bank in [-1,1]:
 		var route = fixture({"id":LAB.BLOCKED,"bank":bank,"item":6})
 		var initial = route.health.capacity
-		for d in range(1,14):
+		for d in range(1,16):
 			if d==8:
 				route.activate()
 				advance(route,.5)
@@ -65,27 +65,29 @@ func run():
 			var ok = stride_to(route,Vector3(x,0,-d)-route.feet[1-route.side].position)
 			if not ok or route.dead:
 				break
-		check(route.distance>12.9 and route.health.capacity==initial+1 and route.health.hp==1 and not route.journal.stats.hurt,"vacuum crossing "+str(bank))
+		check(route.distance>14.9 and route.health.capacity==initial+1 and route.health.hp==1 and not route.journal.stats.hurt,"vacuum crossing "+str(bank))
 		route.free()
 	for zone in 5:
 		for bank in [-1,1]:
 			var g = fixture({"id":LAB.BLOCKED,"bank":bank,"zone":zone,"block_gap":.9})
 			var e = g.encounter
 			advance(g,2.)
-			check(g.ground.patches.size()==3,"early deposits")
+			check(g.ground.patches.size()==6,"early deposits")
 			check(g.objects.size()==1,"one reward")
 			var prize = g.objects.front()
 			var p0 = prize.global_position
-			check(prize.get_meta("kind")==11 and p0.x==bank*1.5 and -p0.z>=e.last_drop+1. and -p0.z<e.end_fork,"reward beyond barrier")
+			check(prize.get_meta("kind")==11 and p0.x==bank*1.5 and p0.z==e.volley[2].z-1. and p0.z==e.volley[3].z+1. and not g.ground.at(p0),"reward between barriers")
 			check(not g.floor_items(Vector3(-p0.x,0,p0.z),false).has(prize),"no opposite pickup")
 			var blocked = true
-			for i in range(181):
-				var d = -e.volley[0].z+i*.01
+			for i in range(362):
+				var d = -e.volley[0 if i<181 else 3].z+(i%181)*.01
 				for x in [1.31,1.5,1.69]:
 					if not g.ground.at(Vector3(bank*x,0,-d)) or g.ground.at(Vector3(-bank*x,0,-d)):
 						blocked = false
 			check(blocked,"one closed lane "+str(zone,bank))
 			g.body.position = e.volley[0]+Vector3.BACK*1.2
+			g.suction.drain(3.)
+			g.body.position = p0
 			g.suction.drain(3.)
 			check(g.ground.patches.is_empty() and g.floor_items(p0,false).has(prize),"vacuum route")
 			advance(g,5.)

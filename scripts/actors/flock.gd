@@ -67,41 +67,43 @@ func finish_cycle():
 	game.single_bird.next_attack = maxf(game.distance+game.cfg.period,fork_exit+1.)
 	schedule(base+game.cfg.flock_gap)
 
+# The middle metre belongs to the reward. Each side is its own continuous barrier.
+static func blockade(x,mid,count,gap):
+	var points = []
+	for side in [-1,1]:
+		for i in count:
+			var index = count-1-i if side<0 else i
+			points.append(Vector3(x,0,-mid-side*(1.+index*gap)))
+	return points
+
 func start_blockade():
 	var side = reserve_side()
-	if side==0 or game.furthest>=fork_entry-4:
+	var length = fork_exit-fork_entry
+	if side==0 or game.furthest>=fork_entry-4 or length<5:
 		finish_cycle()
 		return
 	var lane = game.road.spans(game.cfg,fork_entry)[0 if side<0 else 1]
-	var points = []
-	var gap = minf(.8,(fork_exit-fork_entry-.8)*.5)
-	for i in 3:
-		points.append(Vector3((lane.x+lane.y)*.5,0,-fork_entry-.1-i*gap))
+	var mid = fork_entry+floori((length-1)*.5)
+	var gap = minf(.8,(mid-fork_entry-1.)*.5)
+	var points = blockade((lane.x+lane.y)*.5,mid,3,gap)
+	game.grow(ceili(-points.back().z)+1)
 	fork_wave(points,side,game.cfg.flock_warning,0.)
 
-# Commit one visible road pickup only when the first dense strike lands.
+# Use the original targets even if a bird was intercepted.
 func blockade_reward():
 	var practice = game.encounter
 	if practice and practice.id!=practice.BLOCKED:
 		return
-	var end = practice.end_fork if practice else fork_exit
-	var last = strikes.back().p
-	var row_id = mini(end-1,ceili(-last.z+1.))
+	var half = strikes.size()>>1
+	var center = strikes[half-1].p.lerp(strikes[half].p,.5)
+	var row_id = roundi(-center.z)
 	if not practice and row_id<=game.cfg.first_item:
 		return
 	var kind = 11 if practice or row_id>=game.cfg.container_unlock else 6
-	game.grow(row_id+1)
-	# Prefer a clear space after the barrier, still on the committed branch.
-	for j in range(row_id,end):
-		if j>=game.next_row:
-			game.grow(j+1)
-		var p = Vector3(last.x,0,-j)
-		if game.objects.any(func(item):return item.global_position.distance_to(p)<.95):
-			continue
-		for row in game.rows:
-			if row.position.z==-j:
-				game.spawn_item(row,last.x,kind)
-				return
+	for row in game.rows:
+		if row.position.z==-row_id:
+			game.spawn_item(row,center.x,kind)
+			return
 
 func frame_approach():
 	var focus = watch_entry if watch_entry>=0 else fork_entry
