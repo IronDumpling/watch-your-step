@@ -358,7 +358,12 @@ func spawn_item(row,x,k):
 	return rewards.spawn_item(row,x,k)
 
 func stride_duration():
-	return cfg.jump_time if shoes.kind==9 else cfg.swing/stride.pace(self)
+	if shoes.kind==9:
+		return cfg.jump_time
+	# The support foot stays planted during a swing. Use the reachable landing,
+	# including road clipping, for both the prediction and the animation.
+	var meters = target.distance_to(feet[1-side].position)
+	return stride.walk_seconds(cfg,meters,stride.pace(self))
 
 func stride_rise(phase):
 	return jump_height(phase) if shoes.kind==9 else 0.0

@@ -5,6 +5,14 @@ import path from 'node:path'
 const dir=process.argv[2], read=f=>fs.readFileSync(path.join(dir,f))
 const c=JSON.parse(read('rules.json')), data=read('roads.bin')
 const clamp=(x,m)=>Math.max(-m,Math.min(m,x))
+function swingTime(jump,pace,meters){
+ if(jump)return c.jump_time
+ const normal=c.swing/pace
+ if(!c.short_on||meters>=c.short_end)return normal
+ const u=Math.max(0,(meters-c.min_step)/(c.short_end-c.min_step))
+ const slow=Math.max(normal,c.short_time/(1+(pace-1)*c.short_bonus))
+ return slow+(normal-slow)*u*u*(3-2*u)
+}
 const width=d=>Math.round(d)>=c.narrow_start && (Math.round(d)-c.narrow_start)%c.narrow_gap<c.narrow_len?c.narrow_width:c.width
 const edge=d=>(Math.min(width(d-.499),width(d+.499))-1)/2
 const kinds=[3,4,5,6,8,9,11,12,13]
@@ -102,7 +110,7 @@ function run(seed,skill,[a,first],start,end){
   if(vac>0)patches=patches.filter(p=>p.z<d||Math.hypot(p.px-x,p.z-d)>c.vac_range||Math.abs(p.px-x)>(p.z-d)*Math.tan(c.vac_angle*Math.PI/360))
   const pace=c.pace_span?1+(c.pace_max-1)*Math.min(1,Math.max(0,(d-c.pace_start)/c.pace_span)):1
   const charge=c.time/pace
-  const jump=shoe===9, swing=jump?c.jump_time:c.swing/pace
+  const jump=shoe===9
   let best=-Infinity,nx=x,z=d,ratio=hold,safe=false
   const mistake=rand()<error
   for(const r of [hold,.48,1,.08]){
@@ -110,7 +118,9 @@ function run(seed,skill,[a,first],start,end){
    const stride=c.min_step+(c.max_step+(jump?c.jump_bonus:shoe===4?c.stilt_bonus:0)-c.min_step)*f
    for(const angle of [0,.28,-.28,.65,-.65,1,-1]){
     let dest=d+Math.cos(angle)*stride,px=clamp(x+Math.sin(angle)*stride,edge(dest))
-    if(Math.hypot(px-x,dest-d)>stride+.001)continue
+    const meters=Math.hypot(px-x,dest-d)
+    if(meters>stride+.001)continue
+    const swing=swingTime(jump,pace,meters)
     let p=jump?(at(px-.17,dest)||at(px+.17,dest)):at(px,dest)
     if(!p)safe=true
     const hidden=p&&p.k===2&&Math.floor(dest/(c.zone_length||30))%5===3&&!scan
@@ -130,6 +140,7 @@ function run(seed,skill,[a,first],start,end){
    nx=clamp(nx+(rand()-.5)*.48,edge(z))
   }
   if(best===-Infinity){cause='geometry';break}
+  const swing=swingTime(jump,pace,Math.hypot(nx-x,z-d))
   const dt=Math.max(0,ratio*charge/(slow>0?c.clock_charge:1)-(steps?buffer:0))+idle+swing
   const wd=dt-Math.min(dt,slow)*(1-c.slow)
   t+=dt;world+=wd;steps++

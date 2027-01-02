@@ -18,6 +18,17 @@ func run():
 		if g.panel.visible:
 			break
 	var valid = g.panel.visible==dev and not g.show_input and (g.panel.inputs.size()>0)==dev
+	if dev:
+		g.panel.filter_box.button_pressed = true
+		await g.panel.focus_short()
+		await process_frame
+		for key in ["short_on","short_time","short_end","short_bonus"]:
+			var field = g.panel.inputs[key]
+			assert(field.is_visible_in_tree() and g.panel.scroll.get_global_rect().encloses(field.get_global_rect()))
+		g.panel.inputs.short_end.value = g.panel.inputs.min_step.value
+		g.panel.save()
+		assert(g.panel.visible and g.panel.note.text.contains("最小步幅"))
+		g.panel.cancel()
 	if not dev:
 		valid = valid and g.cfg.sweeper_on and g.cfg.push_on and g.cfg.first_item==15 and g.panel.get_child_count()==0
 	g.panel.hide()

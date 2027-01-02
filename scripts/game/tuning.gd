@@ -350,6 +350,11 @@ const SPEC = {
 	"angle":["转向上限 · 度",68,20,80,1],
 	"min_step":["最小步幅",.45,.2,.7,.05],
 	"max_step":["最大步幅",1.4,.8,2,.05],
+	"swing":["迈步秒数",.28,.1,.6,.01],
+	"short_on":["小碎步限速 · 1 开 0 关",1,0,1,1],
+	"short_time":["最短步耗时 · 秒",.38,.1,.8,.01],
+	"short_end":["恢复正常步速 · 米",.65,.3,1.4,.01],
+	"short_bonus":["最短步享受加速比例",0,0,1,.05],
 	"pace_start":["步速提升起点 · 米",100,0,800,10],
 	"pace_span":["步速提升区间 · 米",600,50,2000,10],
 	"pace_max":["最高步速倍率",1.9,1,2.5,.05],
@@ -357,7 +362,6 @@ const SPEC = {
 	"ease_in":["起步缓慢程度",2,1,5,.1],
 	"ease_out":["末段缓慢程度",2,1,5,.1],
 	"delay":["满蓄自动出脚延迟 · 秒",.12,0,.6,.01],
-	"swing":["迈步秒数",.28,.1,.6,.01],
 	"lives":["初始生命与容量",1,1,9,1],
 	"extra":["每次拾取增加红心",1,1,5,1],
 	"flash":["闪屏强度",.65,0,1,.05],
@@ -517,6 +521,10 @@ func setup(font,saved={}):
 	scroll.add_child(list)
 	var cfg = ConfigFile.new()
 	cfg.load(PATH)
+	if not cfg.has_section_key("game","short_end"):
+		var minimum = cfg.get_value("game","min_step",SPEC.min_step[1])
+		if minimum>=SPEC.short_end[1]:
+			cfg.set_value("game","short_end",minimum+.2)
 	# Preserve an explicitly customized legacy cadence until independent mode is selected.
 	if not cfg.has_section_key("game","animal_split") and cfg.get_value("game","dog_cross",2)!=2:
 		cfg.set_value("game","animal_split",0)
@@ -601,6 +609,7 @@ func setup(font,saved={}):
 	right.add_child(quick)
 	button(quick,"站姿与回稳输入",focus_stance)
 	button(quick,"飞行路线",focus_air)
+	button(quick,"小碎步",focus_short)
 	balance_stats = Label.new()
 	balance_stats.add_theme_font_size_override("font_size",16)
 	right.add_child(balance_stats)
@@ -610,6 +619,12 @@ func setup(font,saved={}):
 	button(right,"取消并继续   F1",cancel)
 	redraw(0)
 	hide()
+
+func focus_short():
+	filter_box.button_pressed = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	scroll.scroll_vertical = int(inputs.min_step.get_parent().position.y)
 
 func focus_stance():
 	filter_box.button_pressed = true
@@ -681,7 +696,11 @@ func redraw(_v):
 	graph.clear_points()
 	for i in 101:
 		graph.add_point(Vector2(5+i*3.8,85-80*curve(i*.01,v)))
-	note.text = "满蓄后 %.2f 秒自动迈步\n普通步幅 %.2f – %.2f 米\n\n左栏滚动查看更多参数\n1 格 = 1 米，方向倍率 1 为原角度" % [v.delay,v.min_step,v.max_step]
+	var timing = "小碎步限速关闭"
+	if v.short_on:
+		var speed = v.min_step/maxf(v.swing,v.short_time)
+		timing = "起步点按 %.2f 米/秒 · %.2f 米恢复正常" % [speed,v.short_end]
+	note.text = "满蓄后 %.2f 秒自动迈步\n普通步幅 %.2f – %.2f 米\n%s\n左栏滚动查看更多参数\n1 格 = 1 米，方向倍率 1 为原角度" % [v.delay,v.min_step,v.max_step,timing]
 
 func defaults():
 	reset_fields(true)
@@ -700,6 +719,9 @@ func cancel():
 	hide()
 
 func save():
+	if inputs.short_on.value>0 and inputs.short_end.value<=inputs.min_step.value:
+		note.text = "恢复正常步速的距离必须大于最小步幅"
+		return
 	if inputs.b_exact.value>inputs.b_window.value or inputs.b_window.value>inputs.b_widest.value or inputs.b_good.value>inputs.b_perfect.value:
 		note.text = "请检查回稳窗口和普通、完美消减的大小顺序"
 		return

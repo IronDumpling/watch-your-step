@@ -68,7 +68,7 @@ func run():
 	print("Burst pending after 12 extra taps: ",g.stride.queue.size())
 	assert(g.stride.queue.size()==1)
 	for i in 3:
-		g._process(.29)
+		g._process(g.stride_duration()+.01)
 	assert(g.journal.stats.land==2 and g.swing<0 and g.stride.queue.is_empty())
 	g.reward(9)
 	key(g,true)

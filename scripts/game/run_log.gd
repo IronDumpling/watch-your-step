@@ -1,6 +1,6 @@
 extends RefCounted
 
-const VERSION = "routes.11"
+const VERSION = "stride.12"
 const ROOT = "user://runs/"
 var run_seed = randi()
 var id = ""

@@ -124,7 +124,7 @@ func run():
 	g.stride_input(false)
 	g.advance(.09)
 	assert(g.balance.unstable and g.swing==0)
-	g.advance(.31)
+	g.advance(g.stride_duration()+.01)
 	assert(not g.balance.unstable and g.balance.last.result=="recovered")
 	if g.panel.developer_build():
 		g.panel.show()

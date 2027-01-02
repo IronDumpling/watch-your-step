@@ -30,7 +30,7 @@ func crossing_step(fps,centered):
 	var bike = g.traffic.bike
 	# The bike sweeps through the torso. In the first case it clears the foot
 	# before touchdown; in the second it would still be under the foot.
-	g.traffic.travel_x = -(.19+g.cfg.bike_speed*g.cfg.swing if centered else .48)
+	g.traffic.travel_x = -(.19+g.cfg.bike_speed*g.stride.walk_seconds(g.cfg,.32,1.) if centered else .48)
 	g.traffic.tick(0)
 	g.step()
 	g.target = Vector3(.19,0,-.32 if centered else -.45)

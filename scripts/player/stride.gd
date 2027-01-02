@@ -19,6 +19,15 @@ func pace(g):
 func charge_duration(g):
 	return g.cfg.time/pace(g)
 
+func walk_seconds(c,meters,rate):
+	var normal = c.swing/rate
+	# Old replay files predate short-step timing.
+	if not c.get("short_on",0) or meters>=c.short_end:
+		return normal
+	var short_rate = lerpf(1.,rate,c.short_bonus)
+	var slow = maxf(normal,c.short_time/short_rate)
+	return lerpf(slow,normal,smoothstep(c.min_step,c.short_end,meters))
+
 func input(g,down):
 	# _input filters key echo. A fresh press after a forced launch belongs
 	# to the next stride even if focus changes swallowed the previous release.
