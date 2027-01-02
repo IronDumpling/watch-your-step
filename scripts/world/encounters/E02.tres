@@ -1,0 +1,12 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/encounters/definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+code = "E02"
+title = "绕一步"
+task = "绕开单侧污染"
+difficulty = 1
+source_kind = 0
+checks = PackedStringArray("bare_walk", "both_feet")

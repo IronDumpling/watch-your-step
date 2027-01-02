@@ -452,8 +452,12 @@ func practice_fields(list,saved):
 
 func show_fields(index):
 	var code = PRACTICE.id[1].keys()[index]
-	var relevant = preload("res://scripts/world/encounter.gd").RELEVANT
+	const Drills = preload("res://scripts/world/encounter.gd")
+	var relevant = Drills.RELEVANT
+	var labels = {"trigger":"段内触发里程 · 米","start":"每段准备 · 米","exit":"终点恢复 · 米","bike_delay":"E11 自行车延迟 · 秒","source":"绕步与逆序污源偏移 · 米"}
 	for key in controls:
+		if key in labels:
+			controls[key].get_parent().get_child(0).text = labels[key] if code==Drills.SERIES else PRACTICE[key][0]
 		var matches = not relevant.has(key) or code in relevant[key]
 		controls[key].get_parent().visible = key=="id" or (index>0 and matches)
 	scroll.scroll_vertical = 0

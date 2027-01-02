@@ -1,0 +1,13 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/encounters/definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+code = "E06"
+title = "追车尾"
+task = "绕过或截停自行车"
+difficulty = 2
+source_kind = 0
+bike = true
+checks = PackedStringArray("bare_walk", "cut_bike")

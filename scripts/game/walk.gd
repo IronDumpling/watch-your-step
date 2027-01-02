@@ -216,6 +216,8 @@ func _ready():
 		get_tree().set_meta("practice_boot",true)
 		var args = OS.get_cmdline_user_args()
 		var drill = 15 if "--fork-a" in args else (151 if "--fork-b" in args else 13)
+		if "--series" in args:
+			drill = preload("res://scripts/world/encounter.gd").SERIES
 		if "--impact" in args:
 			drill = 8
 		get_tree().set_meta("practice",{"id":drill})

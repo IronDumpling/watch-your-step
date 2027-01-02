@@ -1,0 +1,12 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/encounters/definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+code = "rest"
+title = "恢复段"
+task = "保持步态，留意残余污迹"
+difficulty = 0
+deck = "full"
+checks = PackedStringArray("bare_walk", "carry_over")

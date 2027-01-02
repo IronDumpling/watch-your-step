@@ -42,7 +42,7 @@ func stride_to(g,v):
 
 func thread_tires(g,side):
 	# Wait on the outside, cross one track and walk between the two dirty tires.
-	var route = [[.11,1.],[.74,2.],[1.04,3.],[1.17,3.85],[.27,4.7],[.265,5.22],[.0,6.55],[.16,7.65]]
+	var route = [[.11,1.],[.74,2.],[.98,3.],[1.05,3.85],[.27,4.7],[.265,5.22],[.0,6.55],[.16,7.65]]
 	for j in 7:
 		route.append([-.16 if j%2==0 else .16,8.75+j*1.1])
 	for p in route:
@@ -144,7 +144,7 @@ func run():
 		return
 	brief = "--brief" in OS.get_cmdline_user_args()
 	for id in LAB.TITLES:
-		if id<0:continue
+		if id<0 or id==LAB.SERIES:continue # Continuous routes have a dedicated integration suite.
 		var args = OS.get_cmdline_user_args()
 		if "--part" in args and str(id) not in args:continue
 		for mirror in [1,-1]:

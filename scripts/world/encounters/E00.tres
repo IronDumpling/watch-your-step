@@ -1,0 +1,12 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/encounters/definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+code = "E00"
+title = "汇合喘息"
+task = "从支路汇合，调整步姿"
+difficulty = 0
+deck = "merge"
+checks = PackedStringArray("bare_walk", "both_exits")

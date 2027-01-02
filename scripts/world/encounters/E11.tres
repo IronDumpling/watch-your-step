@@ -1,0 +1,15 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/encounters/definition.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+code = "E11"
+title = "白脚印过街"
+task = "观察犬印如何变成车辙"
+difficulty = 3
+source_kind = 2
+source_ahead = 1.1
+bike = true
+dog = true
+checks = PackedStringArray("bare_walk", "cut_dog", "cut_bike", "reverse")
