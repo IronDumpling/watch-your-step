@@ -4,6 +4,11 @@ extends RefCounted
 var held = false
 var queue = []
 
+# Only the next stride can be prepared. A new press replaces the previous
+# intention, including its charge and release state.
+func buffer(seconds, released):
+	queue.assign([{"time":seconds,"released":released}])
+
 # Peak distance only changes at a landing, never in mid-swing.
 func pace(g):
 	if g.cfg.has("practice_pace"):
@@ -30,7 +35,7 @@ func input(g,down):
 		return "recovering"
 	if g.swing>=0 or g.recoil.active or g.fall.busy():
 		if down:
-			queue.append({"time":0.0,"released":false})
+			buffer(0.0,false)
 			return "queued"
 		if not queue.is_empty() and not queue.back().released:
 			queue.back().released = true

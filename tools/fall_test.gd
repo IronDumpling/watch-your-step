@@ -77,14 +77,17 @@ func run():
 		g.free()
 	var g = fixture()
 	fail_step(g,60)
-	g.journal.angles = [0.,0.]
+	# Both taps arrive during the drop. Only the crawl should launch.
+	g.journal.angles = [0.]
 	for i in 2:
 		g.stride_input(true)
 		g.stride_input(false)
+	assert(g.stride.queue.size()==1)
 	for i in 130:
 		g.advance(1./60)
 	assert(not g.fall.active() and g.stride.queue.is_empty() and g.journal.angles.is_empty())
-	print("PASS buffered crawl and next step")
+	assert(g.swing<0 and g.charge<0)
+	print("PASS buffered crawl without an extra standing step")
 	g.free()
 	g = fixture()
 	g.health.hp = 2

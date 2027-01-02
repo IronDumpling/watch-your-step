@@ -72,7 +72,7 @@ func begin(g):
 	b.impulse = 0.
 	g.gathering = 0.
 	if g.charge>=0:
-		g.stride.queue.push_front({"time":g.elapsed,"released":not g.stride.held})
+		g.stride.buffer(g.elapsed,not g.stride.held)
 		g.charge = -1.
 	number = 0
 	g.record("recovery_begin","%.5f %.5f %.5f"%[axis.x,axis.z,load_left])

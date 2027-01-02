@@ -86,7 +86,7 @@ func begin(g,kick):
 		rise_age = f.age if f.state==f.RISE else 0.
 		resume = f.WAIT if f.state==f.WAIT else f.RISE
 		if g.charge>=0:
-			g.stride.queue.push_front({"time":g.elapsed,"released":not g.stride.held})
+			g.stride.buffer(g.elapsed,not g.stride.held)
 			g.charge = -1.
 		f.marker.hide()
 		f.state = f.SLIDE

@@ -62,12 +62,14 @@ func run():
 	key(g,true)
 	key(g,false)
 	item(g,6)
-	for i in 2:
+	for i in 12:
 		key(g,true)
 		key(g,false)
+	print("Burst pending after 12 extra taps: ",g.stride.queue.size())
+	assert(g.stride.queue.size()==1)
 	for i in 3:
 		g._process(.29)
-	assert(g.journal.stats.land==3 and g.swing<0)
+	assert(g.journal.stats.land==2 and g.swing<0 and g.stride.queue.is_empty())
 	g.reward(9)
 	key(g,true)
 	key(g,false)
@@ -130,7 +132,7 @@ func run():
 				g.journal.pending.clear()
 				g.journal.angles.clear()
 				var taps = 1+i%3
-				var expected = []
+				var expected = 0.
 				for j in taps:
 					if j==0 and i%2==0:
 						item(g,k)
@@ -138,21 +140,21 @@ func run():
 					if j==0 and i%2:
 						item(g,k)
 					var frames = ((i*7+j)%maxi(1,int(fps*.08)))
-					expected.append(frames*dt*(g.cfg.clock_charge if k==5 else 1))
+					expected = frames*dt*(g.cfg.clock_charge if k==5 else 1)
 					for frame in frames:
 						g.stride.advance(dt*(g.cfg.clock_charge if k==5 else 1))
 					if j<taps-1 or i%5:
 						key(g,false)
-				for j in taps:
-					g.swing = -1
-					g.stride.landed(g)
-					assert(g.stride.queue.size()==taps-j-1)
-					assert(is_equal_approx(g.elapsed,expected[j]))
-					if j==taps-1 and i%5==0:
-						assert(g.charge>=0 and g.swing<0)
-						key(g,false)
-					assert(g.swing==0)
-				assert(g.journal.angles.size()==taps and not g.stride.held)
+					assert(g.stride.queue.size()==1)
+				g.swing = -1
+				g.stride.landed(g)
+				assert(g.stride.queue.is_empty())
+				assert(is_equal_approx(g.elapsed,expected))
+				if i%5==0:
+					assert(g.charge>=0 and g.swing<0)
+					key(g,false)
+				assert(g.swing==0)
+				assert(g.journal.angles.size()==1 and not g.stride.held)
 				cases+=1
 	g.free()
 	print("PASS input cases=",cases)

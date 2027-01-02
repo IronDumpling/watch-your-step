@@ -32,7 +32,7 @@ func begin(g):
 	if duration==0 and hold<=0:
 		return false
 	if g.charge>=0:
-		g.stride.queue.push_front({"time":g.elapsed,"released":not g.stride.held})
+		g.stride.buffer(g.elapsed,not g.stride.held)
 		g.charge = -1
 	if duration>0:
 		g.gathering = 0
